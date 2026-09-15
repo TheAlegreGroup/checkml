@@ -1,6 +1,6 @@
 ---
 title: CheckML
-emoji: 🐨
+emoji: 📊
 colorFrom: blue
 colorTo: green
 sdk: gradio
