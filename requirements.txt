@@ -1,0 +1,9 @@
+# Web interface
+gradio==6.14.0
+plotly>=6.0,<7
+rdkit>=2024.3,<2027
+pypdf>=5.0,<7
+
+# ROBERT development branch. Once the Space works, replace ddg_branch with a
+# tested commit SHA so that future changes cannot unexpectedly break the build.
+robert @ git+https://github.com/jvalegre/robert.git@ddg_branch
