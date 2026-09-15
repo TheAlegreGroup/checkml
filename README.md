@@ -1,6 +1,6 @@
 ---
 title: CheckML
-emoji: 🩺
+emoji: ✅
 colorFrom: red
 colorTo: indigo
 sdk: gradio
