@@ -2396,8 +2396,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="External test dataset (.csv, optional)",
                 file_types=[".csv"],
                 type="filepath",
-                info="Equivalent to EVALUATE's csv_test option.",
             )
+            gr.Markdown("Optional: equivalent to EVALUATE's `csv_test` input.")
             gr.Markdown(
                 "ROBERT uses its EVALUATE defaults: seed 0 and 10 repeated "
                 "5-fold validations. If the main CSV contains a `Set` column, "
