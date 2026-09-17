@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import hashlib
+import inspect
 import os
 import queue
 import re
@@ -44,18 +45,20 @@ JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
 MAX_LOG_CHARS = 120_000
 MAX_GALLERY_IMAGES = 24
 
-REGRESSION_MODELS = ["RF", "GB", "NN", "MVL", "GP", "AdaB"]
-CLASSIFICATION_MODELS = ["RF", "GB", "NN", "AdaB"]
-REGRESSION_DEFAULT_MODELS = ["RF", "GB", "NN", "MVL"]
-CLASSIFICATION_DEFAULT_MODELS = ["RF", "GB", "NN", "AdaB"]
-SPLIT_ARGUMENTS = {
-    "EVEN": "even",
-    "RND": "RND",
-    "STRATIFIED": "stratified",
-    "KN": "KN",
-    "EXTRA_Q1": "extra_q1",
-    "EXTRA_Q5": "extra_q5",
-}
+MODEL_SOURCE_DEFAULT = "Default (MVL, no hyperparameters to tune)"
+MODEL_SOURCE_PICKER = "Pick a scikit-learn model"
+MODEL_SOURCE_CSV = "From a hyperparameters CSV (param,value)"
+MODEL_SOURCE_FILE = "From a saved model file (joblib/pickle)"
+# Loading pickle/joblib supplied by anonymous users can execute arbitrary code.
+# Keep the easyROB option available for private/trusted deployments only.
+ALLOW_PICKLE_MODELS = os.getenv("CHECKML_ALLOW_PICKLE_MODELS", "0") == "1"
+MODEL_SOURCE_CHOICES = [
+    MODEL_SOURCE_DEFAULT,
+    MODEL_SOURCE_PICKER,
+    MODEL_SOURCE_CSV,
+]
+if ALLOW_PICKLE_MODELS:
+    MODEL_SOURCE_CHOICES.append(MODEL_SOURCE_FILE)
 INTERACTIVE_VIEWS = [
     "Observed vs predicted",
     "Outlier analysis",
@@ -520,13 +523,11 @@ HOVER_PANEL_JS = r"""
 
 
 def _empty_column_controls(
-) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dropdown, gr.Dropdown, gr.Dropdown]:
+) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dropdown]:
     return (
         gr.Dropdown(choices=[], value=None),
         gr.Dropdown(choices=[], value=None),
         gr.Dropdown(choices=[], value=None),
-        gr.Dropdown(choices=[], value=[]),
-        gr.Dropdown(choices=[], value=[]),
     )
 
 
@@ -583,21 +584,17 @@ def inspect_training_csv(
     gr.Dropdown,
     gr.Dropdown,
     gr.Dropdown,
-    gr.Dropdown,
-    gr.Dropdown,
     str,
     go.Figure,
 ]:
     """Preview a dataset, populate selectors and plot the target distribution."""
     if not csv_path:
-        target, names, smiles, ignored, discarded = _empty_column_controls()
+        target, names, smiles = _empty_column_controls()
         return (
             pd.DataFrame(),
             target,
             names,
             smiles,
-            ignored,
-            discarded,
             "Upload a CSV to begin.",
             _empty_distribution_figure(),
         )
@@ -605,14 +602,12 @@ def inspect_training_csv(
     try:
         dataframe = _read_csv(csv_path)
     except ValueError as exc:
-        target, names, smiles, ignored, discarded = _empty_column_controls()
+        target, names, smiles = _empty_column_controls()
         return (
             pd.DataFrame(),
             target,
             names,
             smiles,
-            ignored,
-            discarded,
             f"❌ {exc}",
             _empty_distribution_figure("The data distribution is unavailable."),
         )
@@ -642,8 +637,6 @@ def inspect_training_csv(
         gr.Dropdown(choices=columns, value=target_value),
         gr.Dropdown(choices=columns, value=names_value),
         gr.Dropdown(choices=columns, value=smiles_value),
-        gr.Dropdown(choices=columns, value=[]),
-        gr.Dropdown(choices=columns, value=[]),
         f"✅ CSV detected: {len(dataframe):,} rows and {len(columns)} columns. "
         f"Showing the first {min(len(dataframe), 100)} rows.",
         _distribution_figure(dataframe, target_value),
@@ -783,6 +776,103 @@ def _normalize_csv(source_path: str, destination: Path) -> pd.DataFrame:
     return dataframe
 
 
+# These exclusions are copied from easyROB's EVALUATE tab. The omitted
+# estimators either require another estimator as a constructor argument or do
+# not support ROBERT's single-target input contract.
+_INCOMPATIBLE_REGRESSORS = {
+    "CCA", "IsotonicRegression", "MultiOutputRegressor", "MultiTaskElasticNet",
+    "MultiTaskElasticNetCV", "MultiTaskLasso", "MultiTaskLassoCV",
+    "PLSCanonical", "RegressorChain", "StackingRegressor", "VotingRegressor",
+}
+_INCOMPATIBLE_CLASSIFIERS = {
+    "ClassifierChain", "FixedThresholdClassifier", "MultiOutputClassifier",
+    "OneVsOneClassifier", "OneVsRestClassifier", "OutputCodeClassifier",
+    "SelfTrainingClassifier", "StackingClassifier", "TunedThresholdClassifierCV",
+    "VotingClassifier",
+}
+
+
+def _sklearn_estimators(problem_type: str) -> list[tuple[str, type]]:
+    """Return the same compatible estimator list used by easyROB EVALUATE."""
+    try:
+        from sklearn.utils import all_estimators
+
+        classification = problem_type == "Classification"
+        kind = "classifier" if classification else "regressor"
+        excluded = (
+            _INCOMPATIBLE_CLASSIFIERS if classification else _INCOMPATIBLE_REGRESSORS
+        )
+        return sorted(
+            (pair for pair in all_estimators(type_filter=kind) if pair[0] not in excluded),
+            key=lambda pair: pair[0],
+        )
+    except Exception:
+        return []
+
+
+def _estimator_names(problem_type: str) -> list[str]:
+    return [name for name, _ in _sklearn_estimators(problem_type)]
+
+
+def _constructor_parameter_rows(
+    model_name: str | None, problem_type: str
+) -> list[list[str]]:
+    """Build editable override rows while displaying sklearn's own defaults."""
+    model_class = dict(_sklearn_estimators(problem_type)).get(str(model_name or ""))
+    if model_class is None:
+        return []
+    try:
+        signature = inspect.signature(model_class.__init__)
+    except (TypeError, ValueError):
+        return []
+
+    rows: list[list[str]] = []
+    for name, parameter in signature.parameters.items():
+        if name == "self" or parameter.kind in (
+            inspect.Parameter.VAR_POSITIONAL,
+            inspect.Parameter.VAR_KEYWORD,
+        ):
+            continue
+        default = (
+            "(required)"
+            if parameter.default is inspect.Parameter.empty
+            else repr(parameter.default)
+        )
+        rows.append([name, "", default])
+    return rows
+
+
+def update_model_source(
+    source: str,
+) -> tuple[gr.Dropdown, gr.Dataframe, gr.File, gr.File]:
+    picker = source == MODEL_SOURCE_PICKER
+    csv_source = source == MODEL_SOURCE_CSV
+    file_source = source == MODEL_SOURCE_FILE and ALLOW_PICKLE_MODELS
+    return (
+        gr.Dropdown(visible=picker),
+        gr.Dataframe(visible=picker),
+        gr.File(visible=csv_source),
+        gr.File(visible=file_source),
+    )
+
+
+def update_estimator_list(
+    problem_type: str,
+) -> tuple[gr.Dropdown, gr.Dataframe]:
+    names = _estimator_names(problem_type)
+    selected = names[0] if names else None
+    return (
+        gr.Dropdown(choices=names, value=selected),
+        gr.Dataframe(value=_constructor_parameter_rows(selected, problem_type)),
+    )
+
+
+def update_estimator_parameters(
+    model_name: str | None, problem_type: str
+) -> gr.Dataframe:
+    return gr.Dataframe(value=_constructor_parameter_rows(model_name, problem_type))
+
+
 def _cleanup_old_jobs() -> None:
     """Remove stale temporary jobs while keeping recent downloads available."""
     cutoff = time.time() - JOB_TTL_SECONDS
@@ -814,39 +904,23 @@ def _terminate_process(process: subprocess.Popen[str]) -> None:
 
 
 def _build_command(
-    training_name: str,
+    csv_name: str,
     target: str,
     names: str,
     problem_type: str,
-    ignored_columns: list[str] | None,
-    discarded_columns: list[str] | None,
-    corr_filter_x: bool,
-    corr_filter_y: bool,
-    auto_fill: bool,
-    test_name: str | None,
-    split_strategy: str,
-    test_set: float,
-    auto_test: bool,
-    kfold: int,
-    repeat_kfolds: int,
-    seed: int,
-    models: list[str] | None,
-    all_models: bool,
-    error_type: str,
-    init_points: int,
-    n_iter: int,
-    rfecv_filter: bool,
-    pfi_filter: bool,
-    pfi_threshold: float,
-    pfi_max: int,
+    test_name: str | None = None,
+    model_params_name: str | None = None,
+    model_file_name: str | None = None,
 ) -> list[str]:
+    """Build the same EVALUATE command used by the easyROB tab."""
     command = [
         sys.executable,
         "-u",
         "-m",
         "robert",
+        "--evaluate",
         "--csv_name",
-        training_name,
+        csv_name,
         "--y",
         target,
         "--names",
@@ -855,56 +929,12 @@ def _build_command(
 
     if problem_type == "Classification":
         command.extend(["--type", "clas"])
-    if ignored_columns:
-        command.extend(["--ignore", repr(ignored_columns)])
-    if discarded_columns:
-        command.extend(["--discard", repr(discarded_columns)])
-    command.extend(
-        [
-            "--corr_filter_x",
-            str(bool(corr_filter_x)),
-            "--corr_filter_y",
-            str(bool(corr_filter_y)),
-            "--auto_fill",
-            str(bool(auto_fill)),
-        ]
-    )
     if test_name:
         command.extend(["--csv_test", test_name])
-
-    command.extend(
-        [
-            "--split",
-            SPLIT_ARGUMENTS[split_strategy],
-            "--test_set",
-            str(float(test_set)),
-            "--auto_test",
-            str(bool(auto_test)),
-            "--kfold",
-            str(int(kfold)),
-            "--repeat_kfolds",
-            str(int(repeat_kfolds)),
-            "--seed",
-            str(int(seed)),
-            "--error_type",
-            error_type,
-            "--init_points",
-            str(int(init_points)),
-            "--n_iter",
-            str(int(n_iter)),
-            "--rfecv_filter",
-            str(bool(rfecv_filter)),
-            "--pfi_filter",
-            str(bool(pfi_filter)),
-            "--pfi_threshold",
-            str(float(pfi_threshold)),
-            "--pfi_max",
-            str(int(pfi_max)),
-        ]
-    )
-    if models:
-        command.extend(["--model", repr(models)])
-    command.extend(["--all_models", str(bool(all_models))])
+    if model_params_name:
+        command.extend(["--model_params", model_params_name])
+    if model_file_name:
+        command.extend(["--model_file", model_file_name])
     return command
 
 
@@ -1893,64 +1923,77 @@ def _report_preview_html(report_paths: list[str] | None) -> str:
     return "\n".join(previews)
 
 
-def update_problem_defaults(
-    problem_type: str,
-) -> tuple[gr.CheckboxGroup, gr.Dropdown, gr.Dropdown]:
-    """Use valid ROBERT defaults when switching regression/classification."""
-    if problem_type == "Classification":
-        return (
-            gr.CheckboxGroup(
-                choices=CLASSIFICATION_MODELS,
-                value=CLASSIFICATION_DEFAULT_MODELS,
-            ),
-            gr.Dropdown(choices=["mcc", "f1", "acc"], value="mcc"),
-            gr.Dropdown(choices=list(SPLIT_ARGUMENTS), value="RND"),
+def _read_model_params_csv(source_path: str) -> pd.DataFrame:
+    source = Path(source_path)
+    if not source.is_file():
+        raise ValueError("The hyperparameters CSV is no longer available.")
+    try:
+        dataframe = pd.read_csv(source, sep=None, engine="python", encoding="utf-8-sig")
+    except Exception as exc:
+        raise ValueError(f"The hyperparameters CSV could not be read: {exc}") from exc
+    if not {"param", "value"}.issubset(dataframe.columns):
+        raise ValueError("The hyperparameters CSV must contain 'param' and 'value' columns.")
+    if not (dataframe["param"].astype(str).str.strip() == "model").any():
+        raise ValueError(
+            "The hyperparameters CSV needs a row with param='model' and the exact "
+            "scikit-learn estimator class in value."
         )
-    return (
-        gr.CheckboxGroup(
-            choices=REGRESSION_MODELS,
-            value=REGRESSION_DEFAULT_MODELS,
-        ),
-        gr.Dropdown(choices=["rmse", "mae", "r2"], value="rmse"),
-        gr.Dropdown(choices=list(SPLIT_ARGUMENTS), value="EVEN"),
+    return dataframe[["param", "value"]]
+
+
+def _picker_params_dataframe(
+    model_name: str | None,
+    parameter_table: pd.DataFrame | list[list[object]] | None,
+    problem_type: str,
+) -> pd.DataFrame:
+    valid_names = set(_estimator_names(problem_type))
+    if not model_name or model_name not in valid_names:
+        raise ValueError("Select a compatible scikit-learn model.")
+
+    rows: list[dict[str, object]] = [{"param": "model", "value": model_name}]
+    if parameter_table is None:
+        return pd.DataFrame(rows)
+    table = (
+        parameter_table.copy()
+        if isinstance(parameter_table, pd.DataFrame)
+        else pd.DataFrame(parameter_table)
     )
+    if table.empty:
+        return pd.DataFrame(rows)
+
+    # Gradio returns the headers configured below; positional fallback keeps
+    # this compatible with older/newer Dataframe serialization.
+    param_column = "param" if "param" in table.columns else table.columns[0]
+    value_column = "value" if "value" in table.columns else table.columns[1]
+    for _, table_row in table.iterrows():
+        param = str(table_row.get(param_column, "")).strip()
+        raw_value = table_row.get(value_column, "")
+        value = "" if pd.isna(raw_value) else str(raw_value).strip()
+        if param and value:
+            rows.append({"param": param, "value": value})
+    return pd.DataFrame(rows)
 
 
-def run_robert(
+def run_evaluate(
     training_csv: str | None,
     target: str | None,
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
-    ignored_columns: list[str] | None,
-    discarded_columns: list[str] | None,
-    corr_filter_x: bool,
-    corr_filter_y: bool,
-    auto_fill: bool,
     test_csv: str | None,
-    split_strategy: str,
-    test_set: float,
-    auto_test: bool,
-    kfold: int,
-    repeat_kfolds: int,
-    seed: int,
-    models: list[str] | None,
-    all_models: bool,
-    error_type: str,
-    init_points: int,
-    n_iter: int,
-    rfecv_filter: bool,
-    pfi_filter: bool,
-    pfi_threshold: float,
-    pfi_max: int,
+    model_source: str,
+    sklearn_model: str | None,
+    model_parameter_table: pd.DataFrame | list[list[object]] | None,
+    model_params_csv: str | None,
+    model_file: str | None,
 ) -> Generator[tuple[object, ...], None, None]:
-    """Run ROBERT in an isolated directory and stream its console output."""
+    """Evaluate one existing model with ROBERT's dedicated EVALUATE module."""
     process: subprocess.Popen[str] | None = None
     log_lines: list[str] = []
 
     try:
         if not training_csv:
-            raise ValueError("Upload a training CSV before running ROBERT.")
+            raise ValueError("Upload the CSV used by the model before running CheckML.")
         if not target or not names:
             raise ValueError("Select both the target and name/ID columns.")
         if target == names:
@@ -1958,70 +2001,28 @@ def run_robert(
         if smiles_column in {target, names}:
             raise ValueError("The SMILES column must differ from target and name/ID.")
 
-        ignored_columns = ignored_columns or []
-        discarded_columns = discarded_columns or []
-        if smiles_column:
-            if smiles_column in discarded_columns:
+        if model_source not in MODEL_SOURCE_CHOICES:
+            raise ValueError("Select a valid model source.")
+        if model_source == MODEL_SOURCE_CSV and not model_params_csv:
+            raise ValueError("Upload the model hyperparameters CSV.")
+        if model_source == MODEL_SOURCE_FILE:
+            if not ALLOW_PICKLE_MODELS:
                 raise ValueError(
-                    "The selected SMILES column cannot also be discarded. "
-                    "It is ignored automatically as a descriptor."
+                    "Saved pickle/joblib models are disabled on this public deployment. "
+                    "Use the scikit-learn picker or a param,value CSV instead."
                 )
-            if smiles_column not in ignored_columns:
-                ignored_columns.append(smiles_column)
-        forbidden_columns = sorted(
-            {target, names}.intersection(ignored_columns + discarded_columns)
-        )
-        if forbidden_columns:
-            raise ValueError(
-                "Target and name/ID cannot be ignored or discarded: "
-                + ", ".join(forbidden_columns)
-            )
-        overlap = sorted(set(ignored_columns).intersection(discarded_columns))
-        if overlap:
-            raise ValueError(
-                "A column cannot be both ignored and discarded: " + ", ".join(overlap)
-            )
-
-        kfold = int(kfold)
-        repeat_kfolds = int(repeat_kfolds)
-        seed = int(seed)
-        init_points = int(init_points)
-        n_iter = int(n_iter)
-        pfi_max = int(pfi_max)
-        if kfold < 2:
-            raise ValueError("CV folds must be at least 2.")
-        if repeat_kfolds < 1:
-            raise ValueError("CV repetitions must be at least 1.")
-        if not 0 <= float(test_set) < 1:
-            raise ValueError("Test fraction must be between 0 and 1.")
-
-        valid_models = (
-            CLASSIFICATION_MODELS
-            if problem_type == "Classification"
-            else REGRESSION_MODELS
-        )
-        invalid_models = sorted(set(models or []).difference(valid_models))
-        if invalid_models:
-            raise ValueError(
-                f"Models not available for {problem_type.lower()}: "
-                + ", ".join(invalid_models)
-            )
-
-        valid_errors = (
-            {"mcc", "f1", "acc"}
-            if problem_type == "Classification"
-            else {"rmse", "mae", "r2"}
-        )
-        if error_type not in valid_errors:
-            raise ValueError(
-                f"The {error_type} objective is not valid for "
-                f"{problem_type.lower()}."
-            )
+            if not model_file:
+                raise ValueError("Upload the saved scikit-learn model file.")
 
         _cleanup_old_jobs()
         run_directory = Path(tempfile.mkdtemp(prefix="job_", dir=JOB_ROOT))
         training_path = run_directory / "training.csv"
-        training_data = _normalize_csv(training_csv, training_path)
+        training_data = _read_csv(training_csv)
+        if len(training_data) > MAX_ROWS:
+            raise ValueError(
+                f"The dataset contains {len(training_data):,} rows. The public Space is "
+                f"limited to {MAX_ROWS:,} rows."
+            )
 
         required_columns = [target, names]
         if smiles_column:
@@ -2030,39 +2031,63 @@ def run_robert(
         if missing:
             raise ValueError("Columns not found in the CSV: " + ", ".join(missing))
 
+        # SMILES is retained in memory for the molecule-on-hover panel, but it
+        # is display metadata rather than a model descriptor. EVALUATE receives
+        # the same numeric descriptor matrix the user's estimator expects.
+        evaluate_training = training_data.copy()
+        if smiles_column:
+            evaluate_training = evaluate_training.drop(columns=[smiles_column])
+        evaluate_training.to_csv(training_path, index=False)
+
         test_name: str | None = None
         external_data: pd.DataFrame | None = None
         if test_csv:
             test_path = run_directory / "external_test.csv"
-            external_data = _normalize_csv(test_csv, test_path)
+            external_data = _read_csv(test_csv)
+            if len(external_data) > MAX_ROWS:
+                raise ValueError(
+                    f"The external test dataset contains {len(external_data):,} rows. "
+                    f"The current limit is {MAX_ROWS:,} rows."
+                )
+            evaluate_external = external_data.copy()
+            if smiles_column and smiles_column in evaluate_external.columns:
+                evaluate_external = evaluate_external.drop(columns=[smiles_column])
+            evaluate_external.to_csv(test_path, index=False)
             test_name = test_path.name
+
+        model_params_name: str | None = None
+        model_file_name: str | None = None
+        if model_source == MODEL_SOURCE_PICKER:
+            params_dataframe = _picker_params_dataframe(
+                sklearn_model, model_parameter_table, problem_type
+            )
+            params_path = run_directory / "model_params.csv"
+            params_dataframe.to_csv(params_path, index=False)
+            model_params_name = params_path.name
+        elif model_source == MODEL_SOURCE_CSV:
+            assert model_params_csv is not None
+            params_dataframe = _read_model_params_csv(model_params_csv)
+            params_path = run_directory / "model_params.csv"
+            params_dataframe.to_csv(params_path, index=False)
+            model_params_name = params_path.name
+        elif model_source == MODEL_SOURCE_FILE:
+            assert model_file is not None
+            source_model = Path(model_file)
+            extension = source_model.suffix.lower()
+            if extension not in {".joblib", ".pkl", ".pickle"}:
+                raise ValueError("The saved model must be a .joblib, .pkl or .pickle file.")
+            destination_model = run_directory / f"model{extension}"
+            shutil.copy2(source_model, destination_model)
+            model_file_name = destination_model.name
 
         command = _build_command(
             training_path.name,
             target,
             names,
             problem_type,
-            ignored_columns,
-            discarded_columns,
-            corr_filter_x,
-            corr_filter_y,
-            auto_fill,
             test_name,
-            split_strategy,
-            test_set,
-            auto_test,
-            kfold,
-            repeat_kfolds,
-            seed,
-            models,
-            all_models,
-            error_type,
-            init_points,
-            n_iter,
-            rfecv_filter,
-            pfi_filter,
-            pfi_threshold,
-            pfi_max,
+            model_params_name,
+            model_file_name,
         )
         runner_path = JOB_ROOT / f"{run_directory.name}_robert_runner.py"
         runner_path.write_text(ROBERT_CAPTURE_RUNNER, encoding="utf-8")
@@ -2116,9 +2141,9 @@ def run_robert(
         started_at = time.monotonic()
         last_update = 0.0
 
-        log_lines.append("ROBERT calculation started.")
+        log_lines.append("ROBERT EVALUATE started.")
         yield (
-            "⏳ ROBERT is running…",
+            "⏳ ROBERT EVALUATE is running…",
             _diagnostic_dashboard(None, "running"),
             "\n".join(log_lines),
             None,
@@ -2156,7 +2181,7 @@ def run_robert(
             if received_output and now - last_update >= 0.35:
                 visible_log = "\n".join(log_lines)[-MAX_LOG_CHARS:]
                 yield (
-                    "⏳ ROBERT is running…",
+                    "⏳ ROBERT EVALUATE is running…",
                     _diagnostic_dashboard(None, "running"),
                     visible_log,
                     None,
@@ -2201,7 +2226,7 @@ def run_robert(
             return
         if process.returncode != 0:
             yield (
-                f"❌ ROBERT stopped with exit code {process.returncode}.",
+                f"❌ ROBERT EVALUATE stopped with exit code {process.returncode}.",
                 _diagnostic_dashboard(None, "error"),
                 visible_log,
                 None,
@@ -2268,9 +2293,9 @@ def run_robert(
         initial_row = "0" if _point_choices(selected_plot, plot_store) else ""
         initial_panel = _datapoint_panel(selected_plot, plot_store, initial_row or None)
 
-        status = "✅ ROBERT finished successfully."
+        status = "✅ EVALUATE finished successfully."
         if report_paths:
-            report_word = "report" if len(report_paths) == 1 else "reports"
+            report_word = "PDF report" if len(report_paths) == 1 else "PDF reports"
             status += f" {len(report_paths)} {report_word} detected."
         else:
             status += " No PDF file was found; check the log and ZIP archive."
@@ -2317,12 +2342,13 @@ with gr.Blocks(title=APP_TITLE) as demo:
           <div class="eyebrow">Model reliability check powered by ROBERT</div>
           <h1>CheckML</h1>
           <p>
-            Check whether a chemical machine-learning model is genuinely reliable.
-            See the ROBERT score, failed tests and warnings at a glance.
+            Evaluate an existing chemical machine-learning model without
+            reoptimizing it. See the ROBERT score, failed tests and warnings
+            at a glance.
           </p>
           <div class="hero-flow">
-            <span>Upload data</span><i>→</i><span>Build model</span><i>→</i>
-            <span>Check reliability</span><i>→</i><span>Find weaknesses</span>
+            <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
+            <span>Run EVALUATE</span><i>→</i><span>Find weaknesses</span>
           </div>
         </div>
         """
@@ -2332,7 +2358,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.Markdown("### 1 · Dataset", elem_classes="section-title")
             training_file = gr.File(
-                label="Training dataset (.csv)",
+                label="Model dataset (.csv)",
                 file_types=[".csv"],
                 type="filepath",
             )
@@ -2350,7 +2376,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             )
 
         with gr.Column(scale=4, elem_classes="workspace-card"):
-            gr.Markdown("### 2 · Model setup", elem_classes="section-title")
+            gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
             target_column = gr.Dropdown(label="Target column", choices=[])
             names_column = gr.Dropdown(label="Name / ID column", choices=[])
             smiles_column = gr.Dropdown(
@@ -2366,168 +2392,66 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=["Regression", "Classification"],
                 value="Regression",
             )
+            test_file = gr.File(
+                label="External test dataset (.csv, optional)",
+                file_types=[".csv"],
+                type="filepath",
+                info="Equivalent to EVALUATE's csv_test option.",
+            )
+            gr.Markdown(
+                "ROBERT uses its EVALUATE defaults: seed 0 and 10 repeated "
+                "5-fold validations. If the main CSV contains a `Set` column, "
+                "rows marked `Test` are held out; otherwise ROBERT creates its "
+                "standard split. CheckML does not curate or optimize the model."
+            )
 
-            with gr.Accordion(
-                "Optional settings",
-                open=False,
-                elem_classes=["config-accordion", "optional-accordion"],
-            ):
-                ignored_columns = gr.Dropdown(
-                    label="Columns to ignore during curation",
-                    choices=[],
-                    multiselect=True,
-                    value=[],
-                    info="Retained in the curated CSV but not processed as descriptors.",
-                )
-                discarded_columns = gr.Dropdown(
-                    label="Columns to discard",
-                    choices=[],
-                    multiselect=True,
-                    value=[],
-                    info="Removed from the curated CSV and from model building.",
-                )
-                test_file = gr.File(
-                    label="External test dataset (.csv)",
-                    file_types=[".csv"],
-                    type="filepath",
-                )
-                gr.Markdown("#### Data curation")
-                corr_filter_x = gr.Checkbox(
-                    label="Remove highly correlated descriptors",
-                    value=True,
-                    info="ROBERT corr_filter_x (default: enabled).",
-                )
-                corr_filter_y = gr.Checkbox(
-                    label="Remove descriptors weakly correlated with target",
-                    value=False,
-                    info="ROBERT corr_filter_y; mainly recommended for MVL.",
-                )
-                auto_fill = gr.Checkbox(
-                    label="Impute missing numeric values",
-                    value=True,
-                    info="ROBERT auto_fill uses its KNN imputation protocol.",
-                )
-                rfecv_filter = gr.Checkbox(
-                    label="Allow automatic RFECV descriptor filtering",
-                    value=True,
-                    info=(
-                        "ROBERT rfecv_filter. Disable it to skip RFECV. When enabled, "
-                        "ROBERT applies it only if descriptors exceed one third of the "
-                        "datapoints."
-                    ),
-                )
-
-            with gr.Accordion(
-                "Validation & splitting",
-                open=False,
-                elem_classes=["config-accordion", "validation-accordion"],
-            ):
-                split_strategy = gr.Dropdown(
-                    label="Train/test split",
-                    choices=list(SPLIT_ARGUMENTS),
-                    value="EVEN",
-                    info=(
-                        "EVEN balances the response range; EXTRA_Q1 and EXTRA_Q5 "
-                        "test extrapolation at the low or high end."
-                    ),
-                )
-                test_set = gr.Slider(
-                    label="Test fraction",
-                    minimum=0,
-                    maximum=0.5,
-                    value=0.2,
-                    step=0.05,
-                )
-                auto_test = gr.Checkbox(
-                    label="Ensure at least 20% test data",
-                    value=True,
-                    info="ROBERT's auto_test option.",
-                )
-                with gr.Row():
-                    kfold = gr.Slider(
-                        label="CV folds",
-                        minimum=2,
-                        maximum=10,
-                        value=5,
-                        step=1,
-                    )
-                    repeat_kfolds = gr.Slider(
-                        label="CV repetitions",
-                        minimum=1,
-                        maximum=20,
-                        value=10,
-                        step=1,
-                    )
-                seed = gr.Number(
-                    label="Random seed",
-                    value=0,
-                    precision=0,
-                    minimum=0,
-                )
-
-            with gr.Accordion(
-                "Models & optimization",
-                open=False,
-                elem_classes=["config-accordion", "models-accordion"],
-            ):
-                models = gr.CheckboxGroup(
-                    label="Models",
-                    choices=REGRESSION_MODELS,
-                    value=REGRESSION_DEFAULT_MODELS,
-                    info="Leave the recommended selection unless you need a faster run.",
-                )
-                all_models = gr.Checkbox(
-                    label="Create reports for all screened models",
-                    value=False,
-                    info="ROBERT all_models. Disabled keeps only the normal best-model reports.",
-                )
-                error_type = gr.Dropdown(
-                    label="Optimization metric",
-                    choices=["rmse", "mae", "r2"],
-                    value="rmse",
-                )
-                with gr.Row():
-                    init_points = gr.Slider(
-                        label="Bayesian initial points",
-                        minimum=1,
-                        maximum=30,
-                        value=10,
-                        step=1,
-                    )
-                    n_iter = gr.Slider(
-                        label="Bayesian iterations",
-                        minimum=1,
-                        maximum=50,
-                        value=10,
-                        step=1,
-                    )
-                pfi_filter = gr.Checkbox(
-                    label="Generate PFI-filtered models",
-                    value=True,
-                    info=(
-                        "ROBERT pfi_filter controls the separate PFI models in GENERATE; "
-                        "it is independent of the curation RFECV switch above."
-                    ),
-                )
-                pfi_threshold = gr.Slider(
-                    label="PFI threshold",
-                    minimum=0,
-                    maximum=1,
-                    value=0.2,
-                    step=0.05,
-                    info="Fraction of the model score used as the PFI cutoff.",
-                )
-                pfi_max = gr.Slider(
-                    label="Maximum descriptors after PFI (0 = no maximum)",
-                    minimum=0,
-                    maximum=100,
-                    value=0,
-                    step=1,
-                )
+            model_source = gr.Dropdown(
+                label="Model source",
+                choices=MODEL_SOURCE_CHOICES,
+                value=MODEL_SOURCE_DEFAULT,
+                info="These are the model inputs exposed by easyROB EVALUATE.",
+            )
+            initial_estimators = _estimator_names("Regression")
+            initial_estimator = initial_estimators[0] if initial_estimators else None
+            sklearn_model = gr.Dropdown(
+                label="scikit-learn estimator",
+                choices=initial_estimators,
+                value=initial_estimator,
+                visible=False,
+                info="Choose the estimator class used by your existing model.",
+            )
+            model_parameter_table = gr.Dataframe(
+                headers=["param", "value", "scikit-learn default"],
+                value=_constructor_parameter_rows(initial_estimator, "Regression"),
+                datatype=["str", "str", "str"],
+                interactive=True,
+                wrap=True,
+                visible=False,
+                label="Constructor hyperparameters",
+                info="Enter only overrides in the value column; blank rows use sklearn defaults.",
+            )
+            model_params_file = gr.File(
+                label="Model hyperparameters CSV",
+                file_types=[".csv"],
+                type="filepath",
+                visible=False,
+            )
+            model_file = gr.File(
+                label="Saved scikit-learn model",
+                file_types=[".joblib", ".pkl", ".pickle"],
+                type="filepath",
+                visible=False,
+            )
+            gr.Markdown(
+                "For a hyperparameters CSV, use columns `param,value` and include "
+                "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
+                "uploads are disabled by default on public Spaces because loading "
+                "them can execute code."
+            )
 
             with gr.Row():
                 run_button = gr.Button(
-                    "Check model", variant="primary", elem_id="run-button", scale=3
+                    "Evaluate model", variant="primary", elem_id="run-button", scale=3
                 )
                 stop_button = gr.Button("Stop", variant="stop", scale=1)
 
@@ -2621,8 +2545,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             target_column,
             names_column,
             smiles_column,
-            ignored_columns,
-            discarded_columns,
             file_status,
             distribution_plot,
         ],
@@ -2635,8 +2557,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             target_column,
             names_column,
             smiles_column,
-            ignored_columns,
-            discarded_columns,
             file_status,
             distribution_plot,
         ],
@@ -2649,41 +2569,46 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
 
+    model_source.change(
+        fn=update_model_source,
+        inputs=model_source,
+        outputs=[
+            sklearn_model,
+            model_parameter_table,
+            model_params_file,
+            model_file,
+        ],
+        queue=False,
+    )
+
     problem_type.change(
-        fn=update_problem_defaults,
+        fn=update_estimator_list,
         inputs=problem_type,
-        outputs=[models, error_type, split_strategy],
+        outputs=[sklearn_model, model_parameter_table],
+        queue=False,
+    )
+
+    sklearn_model.change(
+        fn=update_estimator_parameters,
+        inputs=[sklearn_model, problem_type],
+        outputs=model_parameter_table,
+        queue=False,
     )
 
     run_event = run_button.click(
-        fn=run_robert,
+        fn=run_evaluate,
         inputs=[
             training_file,
             target_column,
             names_column,
             smiles_column,
             problem_type,
-            ignored_columns,
-            discarded_columns,
-            corr_filter_x,
-            corr_filter_y,
-            auto_fill,
             test_file,
-            split_strategy,
-            test_set,
-            auto_test,
-            kfold,
-            repeat_kfolds,
-            seed,
-            models,
-            all_models,
-            error_type,
-            init_points,
-            n_iter,
-            rfecv_filter,
-            pfi_filter,
-            pfi_threshold,
-            pfi_max,
+            model_source,
+            sklearn_model,
+            model_parameter_table,
+            model_params_file,
+            model_file,
         ],
         outputs=[
             run_status,
