@@ -2428,7 +2428,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 wrap=True,
                 visible=False,
                 label="Constructor hyperparameters",
-                info="Enter only overrides in the value column; blank rows use sklearn defaults.",
             )
             model_params_file = gr.File(
                 label="Model hyperparameters CSV",
@@ -2443,7 +2442,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 visible=False,
             )
             gr.Markdown(
-                "For a hyperparameters CSV, use columns `param,value` and include "
+                "In the parameter table, enter only overrides in the `value` "
+                "column; blank rows use scikit-learn defaults. For a "
+                "hyperparameters CSV, use columns `param,value` and include "
                 "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
                 "uploads are disabled by default on public Spaces because loading "
                 "them can execute code."
