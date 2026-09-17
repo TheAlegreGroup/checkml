@@ -365,7 +365,7 @@ CSS = """
     align-items: stretch;
     display: grid;
     gap: .8rem;
-    grid-template-columns: minmax(180px,.65fr) minmax(260px,1.35fr);
+    grid-template-columns: repeat(2, minmax(170px,.52fr)) minmax(280px,1.4fr);
 }
 .score-card, .assessment-card, .test-card, .empty-check-card {
     background: color-mix(in srgb, var(--block-background-fill) 94%, #6366f1 6%);
@@ -374,6 +374,7 @@ CSS = """
     padding: 1rem 1.05rem;
 }
 .score-card { border-top: 5px solid #6366f1; text-align: center; }
+.score-card.boundary-score { border-top-color: #06b6d4; }
 .score-card strong { display: block; font-size: clamp(2.4rem,5vw,4rem); line-height: 1; }
 .score-card span { color: var(--body-text-color-subdued); font-weight: 700; }
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
@@ -1005,15 +1006,28 @@ def _clean_report_line(value: str) -> str:
 
 
 def _report_label(report_path: Path, text: str) -> str:
-    stem = report_path.stem.lower()
-    if "no_pfi" in stem or "no-pfi" in stem:
-        return "No PFI model"
-    if re.search(r"(?:^|[_-])pfi(?:$|[_-])", stem):
-        return "PFI model"
     model_match = re.search(r"\bModel\s*=\s*([^\n·]+)", text, re.IGNORECASE)
     if model_match:
         return f"{_clean_report_line(model_match.group(1))} model"
-    return report_path.stem.replace("_", " ")
+    return "Model diagnosis"
+
+
+def _named_report_score(text: str, label: str) -> float | None:
+    """Read a labelled /10 score despite PDF line breaks and column ordering."""
+    flattened = re.sub(r"\s+", " ", text)
+    number = r"(-?\d+(?:\.\d+)?)"
+    patterns = (
+        rf"{label}[^\d.;]{{0,40}}?\bscore\b[\s:=()\-]{{0,20}}{number}",
+        rf"\bscore\b[^\d.;]{{0,40}}?{label}[\s:=()\-]{{0,20}}{number}",
+        rf"\bscore\b[^\d-]{{0,25}}{number}(?:\s*/\s*10)?[^.;]{{0,40}}?{label}",
+        rf"{label}[^\d.;-]{{0,30}}{number}\s*(?:/\s*10|out\s+of\s+10)",
+        rf"{number}\s*(?:/\s*10|out\s+of\s+10)[^.;]{{0,40}}?{label}",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, flattened, re.IGNORECASE)
+        if match:
+            return float(match.group(1))
+    return None
 
 
 def _next_report_statement(lines: list[str], start: int) -> str:
@@ -1080,12 +1094,19 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
     text = _extract_report_text(report_path)
     lines = [line for line in text.splitlines() if _clean_report_line(line)]
 
-    score: float | None = None
+    interpolation_score = _named_report_score(text, r"interpolation")
+    boundary_score = _named_report_score(
+        text, r"boundary(?:\s+robustness)?"
+    )
     score_matches = re.findall(
         r"\bScore\s*(?:[:=]\s*)?(-?\d+(?:\.\d+)?)\b", text, re.IGNORECASE
     )
-    if score_matches:
-        score = float(score_matches[0])
+    if interpolation_score is None and score_matches:
+        # The original ROBERT score is the interpolation score.
+        interpolation_score = float(score_matches[0])
+    if boundary_score is None and len(score_matches) > 1:
+        # Current reports print interpolation first and boundary robustness second.
+        boundary_score = float(score_matches[1])
 
     assessment = ""
     for index, raw_line in enumerate(lines):
@@ -1139,7 +1160,9 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
     return {
         "label": _report_label(report_path, text),
         "filename": report_path.name,
-        "score": score,
+        "score": interpolation_score,
+        "interpolation_score": interpolation_score,
+        "boundary_score": boundary_score,
         "assessment": assessment,
         "components": unique_components,
         "severe": severe,
@@ -1157,9 +1180,9 @@ def _format_score(value: float | None) -> str:
 def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty") -> str:
     if not report_paths:
         messages = {
-            "running": "ROBERT is checking the model. Scores and failed tests will appear here.",
+            "running": "ROBERT is checking the model. Scores and warnings will appear here.",
             "error": "No diagnostic could be generated. Open the live log to see the error.",
-            "empty": "Run CheckML to see the ROBERT score and the tests that need attention.",
+            "empty": "Run CheckML to see both ROBERT scores and the resulting warnings.",
         }
         return (
             '<div class="checkml-dashboard"><div class="empty-check-card">'
@@ -1176,10 +1199,16 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
             name: sum(item["state"] == name for item in components)
             for name in ("fail", "warning", "pass")
         }
+        severe_word = "warning" if counts["fail"] == 1 else "warnings"
+        moderate_word = "warning" if counts["warning"] == 1 else "warnings"
 
         component_cards = []
-        state_names = {"fail": "Failed", "warning": "Needs attention", "pass": "Passed"}
-        state_icons = {"fail": "✕", "warning": "!", "pass": "✓"}
+        state_names = {
+            "fail": "Severe warning",
+            "warning": "Moderate warning",
+            "pass": "Passed",
+        }
+        state_icons = {"fail": "!", "warning": "!", "pass": "✓"}
         for item in components:
             component_state = str(item["state"])
             detail = html.escape(str(item["detail"])) if item["detail"] else ""
@@ -1210,7 +1239,6 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
                 )
 
         assessment = html.escape(str(diagnostic["assessment"] or "See the detailed ROBERT report."))
-        source_note = html.escape(str(diagnostic["filename"]))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
@@ -1218,14 +1246,18 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
             '<div class="checkml-summary">'
-            '<div class="score-card"><span>ROBERT score</span>'
-            f'<strong>{_format_score(diagnostic["score"])}</strong><span>out of 10</span></div>'
+            '<div class="score-card interpolation-score"><span>Interpolation score</span>'
+            f'<strong>{_format_score(diagnostic["interpolation_score"])}</strong>'
+            '<span>out of 10</span></div>'
+            '<div class="score-card boundary-score"><span>Boundary robustness score</span>'
+            f'<strong>{_format_score(diagnostic["boundary_score"])}</strong>'
+            '<span>out of 10</span></div>'
             '<div class="assessment-card"><h3>Model assessment</h3>'
             f'<p>{assessment}</p>{extraction_note}'
-            f'<p><strong>{counts["fail"]}</strong> failed · '
-            f'<strong>{counts["warning"]}</strong> need attention · '
+            f'<p><strong>{counts["fail"]}</strong> severe {severe_word} · '
+            f'<strong>{counts["warning"]}</strong> moderate {moderate_word} · '
             f'<strong>{counts["pass"]}</strong> passed</p>'
-            f'<small>Read directly from {source_note}</small></div></div>'
+            '<small>Read directly from the ROBERT report.</small></div></div>'
             + (f'<div class="warning-list">{"".join(warning_items)}</div>' if warning_items else "")
             + (f'<div class="test-overview">{"".join(component_cards)}</div>' if component_cards else "")
             + '</section>'
@@ -2343,7 +2375,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
           <h1>CheckML</h1>
           <p>
             Evaluate an existing chemical machine-learning model without
-            reoptimizing it. See the ROBERT score, failed tests and warnings
+            reoptimizing it. See the interpolation and boundary robustness
+            scores, together with severe and moderate warnings,
             at a glance.
           </p>
           <div class="hero-flow">
