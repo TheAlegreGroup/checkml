@@ -19,6 +19,74 @@ from pathlib import Path
 from typing import Generator
 from urllib.parse import quote
 
+
+def _load_latest_robert_branch() -> str:
+    """Refresh ROBERT from its development branch on every Space startup.
+
+    A normal Hugging Face restart reuses the already-built container image, so
+    a VCS dependency in requirements.txt is not necessarily downloaded again.
+    Installing into /tmp gives this process (and its child processes) a fresh,
+    writable copy without modifying the base image.  If GitHub is temporarily
+    unavailable, CheckML continues with the version installed at build time.
+    """
+    if not os.getenv("SPACE_ID"):
+        return "local/build version"
+    if os.getenv("CHECKML_AUTO_UPDATE_ROBERT", "1") != "1":
+        return "automatic update disabled"
+
+    git_ref = os.getenv("CHECKML_ROBERT_GIT_REF", "ddg_branch").strip()
+    if not git_ref:
+        git_ref = "ddg_branch"
+    live_dir = Path(tempfile.gettempdir()) / "checkml_robert_live"
+    shutil.rmtree(live_dir, ignore_errors=True)
+    live_dir.mkdir(parents=True, exist_ok=True)
+    source = f"git+https://github.com/jvalegre/robert.git@{git_ref}"
+    command = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "--disable-pip-version-check",
+        "--no-cache-dir",
+        "--no-deps",
+        "--target",
+        str(live_dir),
+        source,
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=int(os.getenv("CHECKML_ROBERT_UPDATE_TIMEOUT", "300")),
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        shutil.rmtree(live_dir, ignore_errors=True)
+        print(
+            "CheckML startup: could not refresh the scientific backend; "
+            f"using the build version instead ({exc}).",
+            flush=True,
+        )
+        return "build fallback"
+
+    live_path = str(live_dir)
+    sys.path.insert(0, live_path)
+    previous_pythonpath = os.environ.get("PYTHONPATH", "")
+    os.environ["PYTHONPATH"] = (
+        live_path
+        if not previous_pythonpath
+        else f"{live_path}{os.pathsep}{previous_pythonpath}"
+    )
+    installer_output = f"{completed.stdout}\n{completed.stderr}"
+    commit_match = re.search(r"\bcommit\s+([0-9a-f]{7,40})\b", installer_output, re.I)
+    revision = commit_match.group(1) if commit_match else git_ref
+    print(f"CheckML startup: loaded backend revision {revision}.", flush=True)
+    return revision
+
+
+ROBERT_RUNTIME_REVISION = _load_latest_robert_branch()
+
 import gradio as gr
 import numpy as np
 import pandas as pd

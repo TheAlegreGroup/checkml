@@ -34,6 +34,26 @@ The dashboard shows:
 The scores, component values and warning text are read directly from the PDF
 report produced by ROBERT. CheckML does not define a separate scoring system.
 
+## ROBERT development branch
+
+On every Hugging Face Space startup, CheckML downloads a fresh copy of
+ROBERT's `ddg_branch` into temporary storage and gives it priority over the
+version installed during the image build. Consequently, a normal **Restart**
+uses the current branch rather than a potentially cached dependency layer.
+
+If GitHub cannot be reached during startup, CheckML falls back to the version
+installed from `requirements.txt`, so a temporary network problem does not
+prevent the Space from opening. The behaviour can be configured with these
+Space variables:
+
+- `CHECKML_AUTO_UPDATE_ROBERT=0` disables the startup refresh;
+- `CHECKML_ROBERT_GIT_REF=ddg_branch` selects the branch, tag or commit;
+- `CHECKML_ROBERT_UPDATE_TIMEOUT=300` controls the download timeout in seconds.
+
+This refresh updates the scientific backend. New command-line options or GUI
+controls added upstream still need to be deliberately exposed in CheckML's
+`app.py`.
+
 ## Input
 
 - A comma-, semicolon- or tab-separated CSV file.
