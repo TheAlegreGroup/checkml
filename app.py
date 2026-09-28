@@ -125,7 +125,7 @@ def _capture_outlier_plot(self, Xy_data, path_n_suffix, name_points, graph_style
             _capture_path(path_n_suffix, "Interactive_outliers"), index=False
         )
     except Exception as exc:
-        print(f"ROBERT web capture warning (outliers): {exc}")
+        print(f"CheckML capture warning (outliers): {exc}")
     return result
 
 
@@ -157,7 +157,7 @@ def _capture_applicability_domain(self, model_data, Xy_data, path_n_suffix):
         }
     except Exception as exc:
         _williams_context.pop(key, None)
-        print(f"ROBERT web capture warning (Williams ordering): {exc}")
+        print(f"CheckML capture warning (Williams ordering): {exc}")
 
     try:
         return _original_applicability_domain_plot(
@@ -211,7 +211,7 @@ def _capture_williams_plot(
             _capture_path(path_n_suffix, "Interactive_williams"), index=False
         )
     except Exception as exc:
-        print(f"ROBERT web capture warning (Williams values): {exc}")
+        print(f"CheckML capture warning (Williams values): {exc}")
     return result
 
 
@@ -289,6 +289,20 @@ CSS = """
     border-radius: 16px;
     box-shadow: 0 12px 35px rgba(15, 23, 42, .07);
     padding: 1rem 1.05rem .9rem;
+}
+.setup-row {
+    align-items: stretch !important;
+}
+.setup-row > div {
+    height: auto !important;
+}
+.model-config-card {
+    margin-top: 1rem !important;
+}
+.run-actions {
+    align-items: center !important;
+    justify-content: center !important;
+    margin: 1rem auto 1.2rem !important;
 }
 .config-accordion {
     border-radius: 13px !important;
@@ -439,6 +453,19 @@ CSS = """
     background: linear-gradient(90deg, #4f46e5, #2563eb) !important;
     border: 0 !important;
     box-shadow: 0 8px 24px rgba(79,70,229,.24) !important;
+    flex: 0 0 260px !important;
+    max-width: 260px !important;
+}
+#stop-button {
+    background: #dc2626 !important;
+    border-color: #dc2626 !important;
+    color: #fff !important;
+    flex: 0 0 135px !important;
+    max-width: 135px !important;
+}
+#stop-button:hover {
+    background: #b91c1c !important;
+    border-color: #b91c1c !important;
 }
 .footer {
     color: #64748b;
@@ -1180,9 +1207,9 @@ def _format_score(value: float | None) -> str:
 def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty") -> str:
     if not report_paths:
         messages = {
-            "running": "ROBERT is checking the model. Scores and warnings will appear here.",
+            "running": "CheckML is evaluating the model. Scores and warnings will appear here.",
             "error": "No diagnostic could be generated. Open the live log to see the error.",
-            "empty": "Run CheckML to see both ROBERT scores and the resulting warnings.",
+            "empty": "Run CheckML to see both scores and the resulting warnings.",
         }
         return (
             '<div class="checkml-dashboard"><div class="empty-check-card">'
@@ -1238,7 +1265,7 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
                     f'{html.escape(str(warning))}</div>'
                 )
 
-        assessment = html.escape(str(diagnostic["assessment"] or "See the detailed ROBERT report."))
+        assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
@@ -1257,7 +1284,7 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
             f'<p><strong>{counts["fail"]}</strong> severe {severe_word} · '
             f'<strong>{counts["warning"]}</strong> moderate {moderate_word} · '
             f'<strong>{counts["pass"]}</strong> passed</p>'
-            '<small>Read directly from the ROBERT report.</small></div></div>'
+            '<small>Read directly from the generated report.</small></div></div>'
             + (f'<div class="warning-list">{"".join(warning_items)}</div>' if warning_items else "")
             + (f'<div class="test-overview">{"".join(component_cards)}</div>' if component_cards else "")
             + '</section>'
@@ -1593,7 +1620,7 @@ def _plot_prediction_source(
         )
         if scaled_errors.notna().sum() != len(dataframe):
             return _empty_interactive_figure(
-                "ROBERT's outlier arrays were not captured for this model."
+                "The outlier values were not captured for this model."
             )
         x_values = scaled_errors.tolist()
         y_values = scaled_errors.tolist()
@@ -1628,7 +1655,7 @@ def _plot_prediction_source(
             )
         guide_annotations.append(
             {
-                "text": f"ROBERT outlier threshold: ±{threshold:g} SD",
+                "text": f"Outlier threshold: ±{threshold:g} SD",
                 "x": 0.01,
                 "xref": "paper",
                 "y": 0.99,
@@ -1649,7 +1676,7 @@ def _plot_prediction_source(
         standardized = pd.to_numeric(dataframe["__std_residual"], errors="coerce")
         if leverage.notna().sum() != len(dataframe) or standardized.notna().sum() != len(dataframe):
             return _empty_interactive_figure(
-                "ROBERT's Williams-plot arrays were not captured for this model."
+                "The Williams-plot values were not captured for this model."
             )
         plot_sets = dataframe["__ad_set"].fillna("Unassigned").astype(str)
         x_values = leverage.tolist()
@@ -1926,7 +1953,7 @@ def _reset_interactive_plots(
 
 def _report_preview_html(report_paths: list[str] | None) -> str:
     if not report_paths:
-        return "<p>The PDF preview will appear here when ROBERT finishes.</p>"
+        return "<p>The PDF preview will appear here when the evaluation finishes.</p>"
 
     previews = []
     for path in report_paths:
@@ -2022,6 +2049,11 @@ def run_evaluate(
     """Evaluate one existing model with ROBERT's dedicated EVALUATE module."""
     process: subprocess.Popen[str] | None = None
     log_lines: list[str] = []
+
+    def public_log() -> str:
+        """Keep backend package names out of the public CheckML interface."""
+        visible = "\n".join(log_lines)[-MAX_LOG_CHARS:]
+        return re.sub("ROBERT", "CheckML", visible, flags=re.IGNORECASE)
 
     try:
         if not training_csv:
@@ -2173,19 +2205,19 @@ def run_evaluate(
         started_at = time.monotonic()
         last_update = 0.0
 
-        log_lines.append("ROBERT EVALUATE started.")
+        log_lines.append("CheckML evaluation started.")
         yield (
-            "⏳ ROBERT EVALUATE is running…",
+            "⏳ CheckML is evaluating the model…",
             _diagnostic_dashboard(None, "running"),
-            "\n".join(log_lines),
+            public_log(),
             None,
             None,
             [],
             _report_preview_html(None),
             gr.Dropdown(choices=[], value=None),
-            _empty_interactive_figure("ROBERT is running…"),
-            _empty_interactive_figure("ROBERT is running…"),
-            _empty_interactive_figure("ROBERT is running…"),
+            _empty_interactive_figure("CheckML is running…"),
+            _empty_interactive_figure("CheckML is running…"),
+            _empty_interactive_figure("CheckML is running…"),
             {},
             _empty_datapoint_panel(),
         )
@@ -2211,9 +2243,9 @@ def run_evaluate(
 
             now = time.monotonic()
             if received_output and now - last_update >= 0.35:
-                visible_log = "\n".join(log_lines)[-MAX_LOG_CHARS:]
+                visible_log = public_log()
                 yield (
-                    "⏳ ROBERT EVALUATE is running…",
+                    "⏳ CheckML is evaluating the model…",
                     _diagnostic_dashboard(None, "running"),
                     visible_log,
                     None,
@@ -2221,9 +2253,9 @@ def run_evaluate(
                     [],
                     _report_preview_html(None),
                     gr.Dropdown(choices=[], value=None),
-                    _empty_interactive_figure("ROBERT is running…"),
-                    _empty_interactive_figure("ROBERT is running…"),
-                    _empty_interactive_figure("ROBERT is running…"),
+                    _empty_interactive_figure("CheckML is running…"),
+                    _empty_interactive_figure("CheckML is running…"),
+                    _empty_interactive_figure("CheckML is running…"),
                     {},
                     _empty_datapoint_panel(),
                 )
@@ -2238,7 +2270,7 @@ def run_evaluate(
         except OSError:
             pass
 
-        visible_log = "\n".join(log_lines)[-MAX_LOG_CHARS:]
+        visible_log = public_log()
         if timed_out:
             yield (
                 "❌ The calculation timed out.",
@@ -2258,7 +2290,7 @@ def run_evaluate(
             return
         if process.returncode != 0:
             yield (
-                f"❌ ROBERT EVALUATE stopped with exit code {process.returncode}.",
+                f"❌ The evaluation stopped with exit code {process.returncode}.",
                 _diagnostic_dashboard(None, "error"),
                 visible_log,
                 None,
@@ -2266,9 +2298,9 @@ def run_evaluate(
                 [],
                 _report_preview_html(None),
                 gr.Dropdown(choices=[], value=None),
-                _empty_interactive_figure("ROBERT did not finish successfully."),
-                _empty_interactive_figure("ROBERT did not finish successfully."),
-                _empty_interactive_figure("ROBERT did not finish successfully."),
+                _empty_interactive_figure("The evaluation did not finish successfully."),
+                _empty_interactive_figure("The evaluation did not finish successfully."),
+                _empty_interactive_figure("The evaluation did not finish successfully."),
                 {},
                 _empty_datapoint_panel(),
             )
@@ -2280,7 +2312,14 @@ def run_evaluate(
             public_report_directory = REPORT_ROOT / run_directory.name
             for source_report in reports:
                 relative_path = source_report.relative_to(run_directory)
-                public_report = public_report_directory / relative_path
+                public_name = re.sub(
+                    "robert", "CheckML", relative_path.name, flags=re.IGNORECASE
+                )
+                if public_name == relative_path.name:
+                    public_name = f"CheckML_{public_name}"
+                public_report = (
+                    public_report_directory / relative_path.parent / public_name
+                )
                 public_report.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source_report, public_report)
                 report_paths.append(str(public_report))
@@ -2303,7 +2342,7 @@ def run_evaluate(
             except OSError:
                 pass
 
-        archive_base = JOB_ROOT / f"{run_directory.name}_ROBERT_results"
+        archive_base = JOB_ROOT / f"{run_directory.name}_CheckML_results"
         archive_path = shutil.make_archive(
             str(archive_base), "zip", root_dir=run_directory
         )
@@ -2325,7 +2364,7 @@ def run_evaluate(
         initial_row = "0" if _point_choices(selected_plot, plot_store) else ""
         initial_panel = _datapoint_panel(selected_plot, plot_store, initial_row or None)
 
-        status = "✅ EVALUATE finished successfully."
+        status = "✅ Evaluation finished successfully."
         if report_paths:
             report_word = "PDF report" if len(report_paths) == 1 else "PDF reports"
             status += f" {len(report_paths)} {report_word} detected."
@@ -2350,7 +2389,7 @@ def run_evaluate(
         yield (
             "❌ The calculation could not be started.",
             _diagnostic_dashboard(None, "error"),
-            "\n".join(log_lines),
+            public_log(),
             None,
             None,
             [],
@@ -2371,7 +2410,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     gr.HTML(
         """
         <div class="hero">
-          <div class="eyebrow">Model reliability check powered by ROBERT</div>
+          <div class="eyebrow">Model reliability assessment</div>
           <h1>CheckML</h1>
           <p>
             Evaluate an existing chemical machine-learning model without
@@ -2381,13 +2420,13 @@ with gr.Blocks(title=APP_TITLE) as demo:
           </p>
           <div class="hero-flow">
             <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
-            <span>Run EVALUATE</span><i>→</i><span>Find weaknesses</span>
+            <span>Evaluate model</span><i>→</i><span>Find weaknesses</span>
           </div>
         </div>
         """
     )
 
-    with gr.Row(equal_height=False):
+    with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.Markdown("### 1 · Dataset", elem_classes="section-title")
             training_file = gr.File(
@@ -2430,19 +2469,20 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 file_types=[".csv"],
                 type="filepath",
             )
-            gr.Markdown("Optional: equivalent to EVALUATE's `csv_test` input.")
             gr.Markdown(
-                "ROBERT uses its EVALUATE defaults: seed 0 and 10 repeated "
-                "5-fold validations. If the main CSV contains a `Set` column, "
-                "rows marked `Test` are held out; otherwise ROBERT creates its "
-                "standard split. CheckML does not curate or optimize the model."
+                "The evaluation uses seed 0 and 10 repeated 5-fold validations. "
+                "If the main CSV contains a `Set` column, rows marked `Test` are "
+                "held out; otherwise a standard split is created. CheckML does "
+                "not curate or optimize the model."
             )
 
+    with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
+            gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
             model_source = gr.Dropdown(
                 label="Model source",
                 choices=MODEL_SOURCE_CHOICES,
                 value=MODEL_SOURCE_DEFAULT,
-                info="These are the model inputs exposed by easyROB EVALUATE.",
+                info="Choose how the model configuration is supplied to CheckML.",
             )
             initial_estimators = _estimator_names("Regression")
             initial_estimator = initial_estimators[0] if initial_estimators else None
@@ -2483,13 +2523,15 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 "them can execute code."
             )
 
-            with gr.Row():
-                run_button = gr.Button(
-                    "Evaluate model", variant="primary", elem_id="run-button", scale=3
-                )
-                stop_button = gr.Button("Stop", variant="stop", scale=1)
+    with gr.Row(elem_classes="run-actions"):
+        run_button = gr.Button(
+            "Evaluate model", variant="primary", elem_id="run-button", scale=0
+        )
+        stop_button = gr.Button(
+            "Stop", variant="stop", elem_id="stop-button", scale=0
+        )
 
-    gr.Markdown("### 3 · Model diagnosis", elem_classes="section-title")
+    gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
     run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
     diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
     plot_store = gr.State({})
@@ -2497,12 +2539,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Tab("Report & downloads"):
             with gr.Row():
                 report_file = gr.File(
-                    label="ROBERT report(s) (PDF)",
+                    label="CheckML report(s) (PDF)",
                     file_count="multiple",
                     interactive=False,
                 )
                 results_archive = gr.File(
-                    label="All ROBERT results (ZIP)", interactive=False
+                    label="All CheckML results (ZIP)", interactive=False
                 )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
@@ -2553,7 +2595,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                     )
         with gr.Tab("Live log"):
             console = gr.Textbox(
-                label="ROBERT output",
+                label="CheckML output",
                 lines=20,
                 max_lines=30,
                 interactive=False,
@@ -2562,7 +2604,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     gr.HTML(
         """
         <div class="footer">
-          CheckML · powered by ROBERT ·
+          CheckML ·
           <a href="https://github.com/jvalegre/robert/tree/ddg_branch" target="_blank">GitHub</a>
           ·
           <a href="https://robert.readthedocs.io/" target="_blank">Documentation</a>

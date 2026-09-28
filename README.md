@@ -23,10 +23,10 @@ hyperparameter optimization.
 
 The dashboard shows:
 
-- the ROBERT score out of 10;
+- the interpolation and boundary robustness scores out of 10;
 - the overall model assessment;
-- failed tests first, in red;
-- tests needing attention, in amber;
+- severe warnings first, in red;
+- moderate warnings in amber;
 - passed tests, in green;
 - ROBERT's severe and moderate warnings;
 - the original PDF reports, figures, predictions and complete ZIP archive.
@@ -65,7 +65,7 @@ interactive plots.
 CheckML keeps ROBERT's reports and calculations intact, while adding:
 
 - an immediate target-distribution plot after CSV upload;
-- a prominent pass/warning/fail dashboard parsed from the ROBERT PDFs;
+- a prominent severe/moderate/passed dashboard parsed from the ROBERT PDFs;
 - previews and downloads for every generated PDF;
 - interactive observed-vs-predicted, outlier and Williams plots using the exact
   values passed to ROBERT's native plotting functions;
