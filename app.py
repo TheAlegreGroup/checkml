@@ -94,16 +94,19 @@ import plotly.graph_objects as go
 
 
 APP_TITLE = "CheckML"
+APP_ROOT = Path(__file__).resolve().parent
+LOGO_PATH = APP_ROOT / "Logo_init.png"
 JOB_ROOT = Path(tempfile.gettempdir()) / "checkml_jobs"
 REPORT_ROOT = Path(tempfile.gettempdir()) / "checkml_reports"
 JOB_ROOT.mkdir(parents=True, exist_ok=True)
 REPORT_ROOT.mkdir(parents=True, exist_ok=True)
-gr.set_static_paths(paths=[REPORT_ROOT])
+gr.set_static_paths(paths=[REPORT_ROOT, LOGO_PATH])
 
 # Conservative defaults for a public, shared Space. They can be changed in the
 # Space Settings by adding variables with these names.
-MAX_UPLOAD_MB = int(os.getenv("ROBERT_MAX_UPLOAD_MB", "20"))
-MAX_ROWS = int(os.getenv("ROBERT_MAX_ROWS", "2000"))
+MAX_UPLOAD_MB = int(os.getenv("ROBERT_MAX_UPLOAD_MB", "100"))
+MAX_ROWS = int(os.getenv("ROBERT_MAX_ROWS", "25000"))
+MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "200"))
 # CPU Spaces do not impose the short ZeroGPU function limit. A one-hour default
 # still protects a public deployment from abandoned or unexpectedly stuck jobs.
 TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
@@ -113,10 +116,11 @@ JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
 MAX_LOG_CHARS = 120_000
 MAX_GALLERY_IMAGES = 24
 
-MODEL_SOURCE_DEFAULT = "Default (MVL, no hyperparameters to tune)"
+MODEL_SOURCE_DEFAULT = "Default (multivariate linear model, MVL)"
 MODEL_SOURCE_PICKER = "Pick a scikit-learn model"
 MODEL_SOURCE_CSV = "From a hyperparameters CSV (param,value)"
 MODEL_SOURCE_FILE = "From a saved model file (joblib/pickle)"
+EASYROB_DOWNLOAD_URL = "https://github.com/MiguelMartzFdez/easyROB/releases/latest"
 # Loading pickle/joblib supplied by anonymous users can execute arbitrary code.
 # Keep the easyROB option available for private/trusted deployments only.
 ALLOW_PICKLE_MODELS = os.getenv("CHECKML_ALLOW_PICKLE_MODELS", "0") == "1"
@@ -308,8 +312,28 @@ CSS = """
     z-index: -1;
 }
 .hero {
-    padding: 2.8rem 1.2rem 1.9rem;
+    padding: .5rem 1.2rem 1.9rem;
     text-align: center;
+}
+.brand-logo {
+    background: transparent !important;
+    border: 0 !important;
+    margin: 1.2rem auto 0 !important;
+    max-width: 900px !important;
+}
+.brand-logo img {
+    background: transparent !important;
+    object-fit: cover !important;
+    object-position: center !important;
+}
+.offline-link {
+    color: var(--body-text-color-subdued);
+    font-size: .9rem;
+    margin: .9rem auto 0;
+}
+.offline-link a {
+    color: #6366f1;
+    font-weight: 750;
 }
 .hero .eyebrow {
     color: #6366f1;
@@ -673,8 +697,226 @@ def _guess_column(columns: list[str], candidates: tuple[str, ...]) -> str | None
     return None
 
 
+def _short_column_list(columns: list[str], limit: int = 8) -> str:
+    shown = ", ".join(f"`{column}`" for column in columns[:limit])
+    remaining = len(columns) - limit
+    return f"{shown} and {remaining} more" if remaining > 0 else shown
+
+
+def _missing_mask(series: pd.Series) -> pd.Series:
+    """Treat empty and whitespace-only cells as missing values."""
+    missing = series.isna()
+    if pd.api.types.is_object_dtype(series) or pd.api.types.is_string_dtype(series):
+        missing = missing | series.astype("string").str.strip().eq("").fillna(False)
+    return missing
+
+
+def _descriptor_columns(
+    dataframe: pd.DataFrame,
+    target: str,
+    names: str,
+    smiles_column: str | None,
+) -> list[str]:
+    metadata = {target, names}
+    if smiles_column:
+        metadata.add(smiles_column)
+    # EVALUATE uses Set to recover a user-defined held-out test partition.
+    metadata.update(
+        column for column in dataframe.columns if str(column).strip().lower() == "set"
+    )
+    return [str(column) for column in dataframe.columns if column not in metadata]
+
+
+def _dataset_validation_issues(
+    dataframe: pd.DataFrame,
+    target: str,
+    names: str,
+    smiles_column: str | None,
+    problem_type: str | None,
+    *,
+    dataset_label: str = "dataset",
+    expected_descriptors: list[str] | None = None,
+) -> tuple[list[str], list[str]]:
+    """Run inexpensive checks before starting the scientific workflow."""
+    issues: list[str] = []
+    columns = [str(column) for column in dataframe.columns]
+
+    if len(dataframe) > MAX_ROWS:
+        issues.append(
+            f"The {dataset_label} contains {len(dataframe):,} entries; the online "
+            f"limit is {MAX_ROWS:,}."
+        )
+    required = [target, names]
+    absent = [column for column in required if column not in columns]
+    if absent:
+        issues.append(
+            f"Columns missing from the {dataset_label}: {_short_column_list(absent)}."
+        )
+        return [], issues
+
+    descriptors = _descriptor_columns(dataframe, target, names, smiles_column)
+    if not descriptors:
+        issues.append("No descriptor columns remain after excluding metadata columns.")
+        return descriptors, issues
+    if len(descriptors) > MAX_DESCRIPTORS:
+        issues.append(
+            f"The {dataset_label} contains {len(descriptors):,} descriptors; the online "
+            f"limit is {MAX_DESCRIPTORS:,}."
+        )
+
+    if expected_descriptors is not None:
+        missing_descriptors = [
+            column for column in expected_descriptors if column not in descriptors
+        ]
+        extra_descriptors = [
+            column for column in descriptors if column not in expected_descriptors
+        ]
+        if missing_descriptors:
+            issues.append(
+                "Descriptor columns missing from the external test dataset: "
+                f"{_short_column_list(missing_descriptors)}."
+            )
+        if extra_descriptors:
+            issues.append(
+                "Unexpected descriptor columns in the external test dataset: "
+                f"{_short_column_list(extra_descriptors)}."
+            )
+
+    names_missing = int(_missing_mask(dataframe[names]).sum())
+    if names_missing:
+        issues.append(
+            f"The name/ID column `{names}` contains {names_missing:,} missing value(s)."
+        )
+
+    target_missing_mask = _missing_mask(dataframe[target])
+    target_missing = int(target_missing_mask.sum())
+    if target_missing:
+        issues.append(
+            f"The target column `{target}` contains {target_missing:,} missing value(s)."
+        )
+    if problem_type == "Regression":
+        numeric_target = pd.to_numeric(dataframe[target], errors="coerce")
+        target_text = int((numeric_target.isna() & ~target_missing_mask).sum())
+        if target_text:
+            issues.append(
+                f"The regression target `{target}` contains {target_text:,} non-numeric "
+                "value(s)."
+            )
+        finite_target = numeric_target.dropna().to_numpy(dtype=float, copy=False)
+        if finite_target.size and not np.isfinite(finite_target).all():
+            issues.append(f"The target column `{target}` contains infinite value(s).")
+
+    missing_descriptor_columns: list[str] = []
+    text_descriptor_columns: list[str] = []
+    infinite_descriptor_columns: list[str] = []
+    for column in descriptors:
+        series = dataframe[column]
+        missing_mask = _missing_mask(series)
+        if bool(missing_mask.any()):
+            missing_descriptor_columns.append(column)
+        numeric = pd.to_numeric(series, errors="coerce")
+        if bool((numeric.isna() & ~missing_mask).any()):
+            text_descriptor_columns.append(column)
+        finite_values = numeric.dropna().to_numpy(dtype=float, copy=False)
+        if finite_values.size and not np.isfinite(finite_values).all():
+            infinite_descriptor_columns.append(column)
+
+    if missing_descriptor_columns:
+        issues.append(
+            "Missing descriptor values were found in: "
+            f"{_short_column_list(missing_descriptor_columns)}."
+        )
+    if text_descriptor_columns:
+        issues.append(
+            "Descriptor columns containing text were found in: "
+            f"{_short_column_list(text_descriptor_columns)}. Convert them to numeric "
+            "values before using CheckML."
+        )
+    if infinite_descriptor_columns:
+        issues.append(
+            "Infinite descriptor values were found in: "
+            f"{_short_column_list(infinite_descriptor_columns)}."
+        )
+    return descriptors, issues
+
+
+def _initial_upload_message() -> str:
+    return (
+        "Upload the complete database used to build the model, including all training, "
+        "validation and held-out test entries. The online version accepts up to "
+        f"**{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors**. For larger "
+        f"databases, use the [easyROB desktop executable]({EASYROB_DOWNLOAD_URL}) offline."
+    )
+
+
+def _loaded_dataset_status(
+    dataframe: pd.DataFrame,
+    target: str,
+    names: str,
+    smiles_column: str | None,
+    problem_type: str | None,
+) -> tuple[str, bool]:
+    descriptors, issues = _dataset_validation_issues(
+        dataframe,
+        target,
+        names,
+        smiles_column,
+        problem_type,
+    )
+    columns = [str(column) for column in dataframe.columns]
+    status = (
+        f"✅ CSV loaded: **{len(dataframe):,} entries**, "
+        f"**{len(descriptors):,} descriptors** and {len(columns):,} total columns. "
+        f"Showing the first {min(len(dataframe), 100):,} rows. "
+        "To load a different CSV, first remove this one using the **×** above."
+        f"\n\nOnline limit: **{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} "
+        f"descriptors**. Larger databases can be evaluated offline with the "
+        f"[easyROB desktop executable]({EASYROB_DOWNLOAD_URL})."
+    )
+    if issues:
+        issue_list = "\n".join(f"- {issue}" for issue in issues)
+        status += (
+            "\n\n❌ **Input check failed. Evaluation is disabled.** Correct the "
+            f"following issue(s):\n{issue_list}"
+        )
+    else:
+        status += "\n\n✅ **Input check passed.**"
+    return status, not issues
+
+
+def validate_training_selection(
+    csv_path: str | None,
+    target: str | None,
+    names: str | None,
+    smiles_column: str | None,
+    problem_type: str,
+) -> tuple[str, gr.Button]:
+    """Re-check data whenever the user changes its column interpretation."""
+    if not csv_path:
+        return _initial_upload_message(), gr.Button(interactive=False)
+    if not target or not names:
+        return (
+            "❌ Select both the target and name/ID columns before evaluation.",
+            gr.Button(interactive=False),
+        )
+    if target == names or smiles_column in {target, names}:
+        return (
+            "❌ Target, name/ID and SMILES must be different columns.",
+            gr.Button(interactive=False),
+        )
+    try:
+        dataframe = _read_csv(csv_path)
+        status, valid = _loaded_dataset_status(
+            dataframe, target, names, smiles_column, problem_type
+        )
+    except ValueError as exc:
+        return f"❌ {exc}", gr.Button(interactive=False)
+    return status, gr.Button(interactive=valid)
+
+
 def inspect_training_csv(
     csv_path: str | None,
+    problem_type: str = "Regression",
 ) -> tuple[
     pd.DataFrame,
     gr.Dropdown,
@@ -682,6 +924,7 @@ def inspect_training_csv(
     gr.Dropdown,
     str,
     go.Figure,
+    gr.Button,
 ]:
     """Preview a dataset, populate selectors and plot the target distribution."""
     if not csv_path:
@@ -691,8 +934,9 @@ def inspect_training_csv(
             target,
             names,
             smiles,
-            "Upload a CSV to begin.",
+            _initial_upload_message(),
             _empty_distribution_figure(),
+            gr.Button(interactive=False),
         )
 
     try:
@@ -704,8 +948,9 @@ def inspect_training_csv(
             target,
             names,
             smiles,
-            f"❌ {exc}",
+            f"❌ {exc}\n\n{_initial_upload_message()}",
             _empty_distribution_figure("The data distribution is unavailable."),
+            gr.Button(interactive=False),
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -728,14 +973,18 @@ def inspect_training_csv(
             (column for column in columns if column != names_value), columns[0]
         )
 
+    status, valid = _loaded_dataset_status(
+        dataframe, target_value, names_value, smiles_value, problem_type
+    )
+
     return (
         dataframe.head(100),
         gr.Dropdown(choices=columns, value=target_value),
         gr.Dropdown(choices=columns, value=names_value),
         gr.Dropdown(choices=columns, value=smiles_value),
-        f"✅ CSV detected: {len(dataframe):,} rows and {len(columns)} columns. "
-        f"Showing the first {min(len(dataframe), 100)} rows.",
+        status,
         _distribution_figure(dataframe, target_value),
+        gr.Button(interactive=valid),
     )
 
 
@@ -2146,22 +2395,45 @@ def run_evaluate(
             if not model_file:
                 raise ValueError("Upload the saved scikit-learn model file.")
 
-        _cleanup_old_jobs()
-        run_directory = Path(tempfile.mkdtemp(prefix="job_", dir=JOB_ROOT))
-        training_path = run_directory / "training.csv"
         training_data = _read_csv(training_csv)
-        if len(training_data) > MAX_ROWS:
-            raise ValueError(
-                f"The dataset contains {len(training_data):,} rows. The public Space is "
-                f"limited to {MAX_ROWS:,} rows."
-            )
-
         required_columns = [target, names]
         if smiles_column:
             required_columns.append(smiles_column)
         missing = [column for column in required_columns if column not in training_data.columns]
         if missing:
             raise ValueError("Columns not found in the CSV: " + ", ".join(missing))
+
+        descriptor_columns, input_issues = _dataset_validation_issues(
+            training_data,
+            target,
+            names,
+            smiles_column,
+            problem_type,
+        )
+
+        external_data: pd.DataFrame | None = None
+        if test_csv:
+            external_data = _read_csv(test_csv)
+            _, external_issues = _dataset_validation_issues(
+                external_data,
+                target,
+                names,
+                smiles_column if smiles_column in external_data.columns else None,
+                problem_type,
+                dataset_label="external test dataset",
+                expected_descriptors=descriptor_columns,
+            )
+            input_issues.extend(external_issues)
+
+        if input_issues:
+            details = "\n".join(f"• {issue}" for issue in input_issues)
+            raise ValueError(f"Input validation failed:\n{details}")
+
+        # No calculation directory or subprocess is created until every input
+        # check above has passed.
+        _cleanup_old_jobs()
+        run_directory = Path(tempfile.mkdtemp(prefix="job_", dir=JOB_ROOT))
+        training_path = run_directory / "training.csv"
 
         # SMILES is retained in memory for the molecule-on-hover panel, but it
         # is display metadata rather than a model descriptor. EVALUATE receives
@@ -2172,15 +2444,8 @@ def run_evaluate(
         evaluate_training.to_csv(training_path, index=False)
 
         test_name: str | None = None
-        external_data: pd.DataFrame | None = None
-        if test_csv:
+        if test_csv and external_data is not None:
             test_path = run_directory / "external_test.csv"
-            external_data = _read_csv(test_csv)
-            if len(external_data) > MAX_ROWS:
-                raise ValueError(
-                    f"The external test dataset contains {len(external_data):,} rows. "
-                    f"The current limit is {MAX_ROWS:,} rows."
-                )
             evaluate_external = external_data.copy()
             if smiles_column and smiles_column in evaluate_external.columns:
                 evaluate_external = evaluate_external.drop(columns=[smiles_column])
@@ -2454,8 +2719,17 @@ def run_evaluate(
 
     except Exception as exc:
         log_lines.append(f"ERROR: {exc}")
+        error_text = str(exc)
+        if error_text.startswith("Input validation failed:"):
+            validation_details = error_text.split(":", 1)[1].strip().replace("• ", "- ")
+            status_text = (
+                "❌ **The evaluation was not started because the CSV failed the "
+                f"input checks.**\n\n{validation_details}"
+            )
+        else:
+            status_text = f"❌ **The evaluation could not be started:** {error_text}"
         yield (
-            "❌ The calculation could not be started.",
+            status_text,
             _diagnostic_dashboard(None, "error"),
             public_log(),
             None,
@@ -2475,11 +2749,17 @@ def run_evaluate(
 
 
 with gr.Blocks(title=APP_TITLE) as demo:
+    gr.Image(
+        value=str(LOGO_PATH),
+        show_label=False,
+        interactive=False,
+        height=225,
+        buttons=[],
+        elem_classes="brand-logo",
+    )
     gr.HTML(
         """
         <div class="hero">
-          <div class="eyebrow">Model reliability assessment</div>
-          <h1>CheckML</h1>
           <p>
             Evaluate an existing chemical machine-learning model without
             reoptimizing it. See the interpolation and boundary robustness
@@ -2490,6 +2770,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
             <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
             <span>Evaluate model</span><i>→</i><span>Find weaknesses</span>
           </div>
+          <div class="offline-link">
+            Need to work offline or evaluate a larger database?
+            <a href="https://github.com/MiguelMartzFdez/easyROB/releases/latest"
+               target="_blank" rel="noopener noreferrer">Download the easyROB desktop executable</a>.
+          </div>
         </div>
         """
     )
@@ -2498,11 +2783,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.Markdown("### 1 · Dataset", elem_classes="section-title")
             training_file = gr.File(
-                label="Model dataset (.csv)",
+                label="Complete model dataset (.csv)",
                 file_types=[".csv"],
                 type="filepath",
             )
-            file_status = gr.Markdown("Upload a CSV to begin.")
+            file_status = gr.Markdown(_initial_upload_message())
             preview = gr.Dataframe(
                 label="Dataset preview",
                 interactive=False,
@@ -2538,7 +2823,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 type="filepath",
             )
             gr.Markdown(
-                "The evaluation uses seed 0 and 10 repeated 5-fold validations. "
+                "The evaluation uses seed 0 and 10-times repeated 5-fold "
+                "cross-validations. "
                 "If the main CSV contains a `Set` column, rows marked `Test` are "
                 "held out; otherwise a standard split is created. CheckML does "
                 "not curate or optimize the model."
@@ -2593,7 +2879,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
 
     with gr.Row(elem_classes="run-actions"):
         run_button = gr.Button(
-            "Evaluate model", variant="primary", elem_id="run-button", scale=0
+            "Evaluate model",
+            variant="primary",
+            elem_id="run-button",
+            scale=0,
+            interactive=False,
         )
         stop_button = gr.Button(
             "Stop", variant="stop", elem_id="stop-button", scale=0
@@ -2612,7 +2902,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                     interactive=False,
                 )
                 results_archive = gr.File(
-                    label="All CheckML results (ZIP)", interactive=False
+                    label="Raw ROBERT results (ZIP)", interactive=False
                 )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
@@ -2681,9 +2971,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    training_file.upload(
+    # ``change`` also fires when a user replaces a file directly. This keeps
+    # the preview and selectors synchronized even if they do not clear first.
+    training_file.change(
         fn=inspect_training_csv,
-        inputs=training_file,
+        inputs=[training_file, problem_type],
         outputs=[
             preview,
             target_column,
@@ -2691,18 +2983,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             smiles_column,
             file_status,
             distribution_plot,
-        ],
-    )
-    training_file.clear(
-        fn=inspect_training_csv,
-        inputs=training_file,
-        outputs=[
-            preview,
-            target_column,
-            names_column,
-            smiles_column,
-            file_status,
-            distribution_plot,
+            run_button,
         ],
     )
 
@@ -2712,6 +2993,26 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=distribution_plot,
         queue=False,
     )
+
+    validation_inputs = [
+        training_file,
+        target_column,
+        names_column,
+        smiles_column,
+        problem_type,
+    ]
+    for validation_control in (
+        target_column,
+        names_column,
+        smiles_column,
+        problem_type,
+    ):
+        validation_control.change(
+            fn=validate_training_selection,
+            inputs=validation_inputs,
+            outputs=[file_status, run_button],
+            queue=False,
+        )
 
     model_source.change(
         fn=update_model_source,

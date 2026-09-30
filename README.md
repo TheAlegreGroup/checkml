@@ -57,6 +57,8 @@ controls added upstream still need to be deliberately exposed in CheckML's
 ## Input
 
 - A comma-, semicolon- or tab-separated CSV file.
+- The complete database used to build the model, including its training,
+  validation and held-out test entries.
 - One target column.
 - One column containing datapoint names or IDs.
 - The same numeric descriptor columns expected by the model.
@@ -74,11 +76,22 @@ Saved pickle/joblib uploads are disabled by default because loading an untrusted
 pickle can execute arbitrary code. A private Space owner may enable the option
 with the Space variable `CHECKML_ALLOW_PICKLE_MODELS=1`.
 
-EVALUATE keeps ROBERT's own defaults (`seed=0`, 5-fold CV repeated 10 times).
+EVALUATE keeps ROBERT's own defaults (`seed=0`, 10-times repeated 5-fold
+cross-validations).
 If the main CSV has a `Set` column, rows marked `Test` are held out. Otherwise,
 ROBERT creates its normal split. The optional SMILES column is excluded from the
 descriptor matrix and is used only to render molecular structures in the
 interactive plots.
+
+Before starting EVALUATE, CheckML checks that the selected target, identifiers
+and descriptors exist; that X and y do not contain missing, infinite or invalid
+text values; and that an external test CSV uses the same descriptors. Invalid
+input is reported directly in the interface and no ROBERT subprocess is
+started.
+
+The public web app accepts at most 25,000 entries and 200 descriptors. Larger
+databases, or users who prefer a private offline workflow, can use the
+[easyROB desktop executable](https://github.com/MiguelMartzFdez/easyROB/releases/latest).
 
 ## Outputs
 
