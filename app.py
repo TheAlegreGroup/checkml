@@ -479,10 +479,38 @@ CSS = """
     border-radius: 15px;
     padding: 1rem 1.05rem;
 }
-.score-card { border-top: 5px solid #6366f1; text-align: center; }
-.score-card.boundary-score { border-top-color: #06b6d4; }
-.score-card strong { display: block; font-size: clamp(2.4rem,5vw,4rem); line-height: 1; }
-.score-card span { color: var(--body-text-color-subdued); font-weight: 700; }
+.score-card {
+    border-top: 5px solid var(--score-color, #6366f1);
+    text-align: center;
+}
+.score-card .score-title {
+    color: var(--body-text-color);
+    display: block;
+    font-size: 1.02rem;
+    font-weight: 850;
+    line-height: 1.2;
+    min-height: 2.45rem;
+}
+.score-card .score-value {
+    color: var(--score-color, #6366f1);
+    display: block;
+    font-size: clamp(2.7rem,5vw,4.3rem);
+    font-weight: 900;
+    line-height: 1;
+    margin-top: .25rem;
+}
+.score-card .score-denominator {
+    color: var(--body-text-color-subdued);
+    display: block;
+    font-weight: 700;
+}
+.score-card .score-rating {
+    color: var(--score-color, #6366f1);
+    display: block;
+    font-size: 1.05rem;
+    font-weight: 900;
+    margin-top: .45rem;
+}
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
 .assessment-card p, .test-card p { margin: .2rem 0; }
 .test-overview {
@@ -1027,6 +1055,21 @@ def _visible_axis(title: str) -> dict[str, object]:
     }
 
 
+def _report_axis(title: str) -> dict[str, object]:
+    """Axis styling that mirrors the white ROBERT report figures."""
+    return {
+        "title": {"text": title, "font": {"color": "#111827", "size": 14}},
+        "tickfont": {"color": "#111827", "size": 12},
+        "gridcolor": "rgba(148,163,184,.32)",
+        "linecolor": "#111827",
+        "linewidth": 1.2,
+        "mirror": True,
+        "ticks": "outside",
+        "tickcolor": "#111827",
+        "zerolinecolor": "rgba(17,24,39,.35)",
+    }
+
+
 def _distribution_figure(dataframe: pd.DataFrame, target: str | None) -> go.Figure:
     """Create an immediate numeric histogram or categorical count chart."""
     if not target or target not in dataframe.columns:
@@ -1352,7 +1395,10 @@ def _clean_report_line(value: str) -> str:
 def _report_label(report_path: Path, text: str) -> str:
     model_match = re.search(r"\bModel\s*=\s*([^\n·]+)", text, re.IGNORECASE)
     if model_match:
-        return f"{_clean_report_line(model_match.group(1))} model"
+        model_name = _clean_report_line(model_match.group(1))
+        if model_name.upper() in {"MVL", "MVL MODEL"}:
+            return "MVL (multivariate linear) model"
+        return f"{model_name} model"
     return "Model diagnosis"
 
 
@@ -1521,6 +1567,22 @@ def _format_score(value: float | None) -> str:
     return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
 
 
+def _score_presentation(value: float | None) -> tuple[str, str]:
+    """Use the PDF's five-colour scale and its documented model classes."""
+    if value is None:
+        return "#94a3b8", "Not available"
+    score = max(0.0, min(10.0, float(value)))
+    if score <= 2:
+        return "#ef4444", "Very weak"
+    if score <= 4:
+        return "#f97316", "Weak"
+    if score <= 6:
+        return "#eab308", "Weak"
+    if score <= 8:
+        return "#67b7dc", "Moderate"
+    return "#2563eb", "Strong"
+
+
 def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty") -> str:
     if not report_paths:
         messages = {
@@ -1536,6 +1598,12 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
     model_blocks: list[str] = []
     for report_path in report_paths:
         diagnostic = _parse_report_diagnostic(report_path)
+        interpolation_colour, interpolation_rating = _score_presentation(
+            diagnostic["interpolation_score"]
+        )
+        boundary_colour, boundary_rating = _score_presentation(
+            diagnostic["boundary_score"]
+        )
         components = list(diagnostic["components"])
         state_order = {"fail": 0, "warning": 1, "pass": 2}
         components.sort(key=lambda item: state_order[str(item["state"])])
@@ -1590,12 +1658,16 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
             '<div class="checkml-summary">'
-            '<div class="score-card interpolation-score"><span>Interpolation score</span>'
-            f'<strong>{_format_score(diagnostic["interpolation_score"])}</strong>'
-            '<span>out of 10</span></div>'
-            '<div class="score-card boundary-score"><span>Boundary robustness score</span>'
-            f'<strong>{_format_score(diagnostic["boundary_score"])}</strong>'
-            '<span>out of 10</span></div>'
+            f'<div class="score-card interpolation-score" style="--score-color:{interpolation_colour}">'
+            '<span class="score-title">Interpolation</span>'
+            f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
+            '<span class="score-denominator">out of 10</span>'
+            f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
+            f'<div class="score-card boundary-score" style="--score-color:{boundary_colour}">'
+            '<span class="score-title">Boundary robustness<br>(related to extrapolation)</span>'
+            f'<span class="score-value">{_format_score(diagnostic["boundary_score"])}</span>'
+            '<span class="score-denominator">out of 10</span>'
+            f'<span class="score-rating">{html.escape(boundary_rating)}</span></div>'
             '<div class="assessment-card"><h3>Model assessment</h3>'
             f'<p>{assessment}</p>{extraction_note}'
             f'<p><strong>{counts["fail"]}</strong> severe {severe_word} · '
@@ -1868,13 +1940,46 @@ def _plot_prediction_source(
     y_range: list[float] | None = None
     guide_shapes: list[dict[str, object]] = []
     guide_annotations: list[dict[str, object]] = []
+    prediction_error_y: dict[str, object] | None = None
 
     if view == "Observed vs predicted":
         if numeric_plot:
             x_values = actual_numeric.tolist()
             y_values = predicted_numeric.tolist()
-            axis_min = min(x_values + y_values)
-            axis_max = max(x_values + y_values)
+            range_values = x_values + y_values
+            prediction_sd = pd.to_numeric(dataframe["__sd"], errors="coerce")
+            if problem_type == "Regression" and prediction_sd.notna().any():
+                ci_half_width = prediction_sd.abs() * 2
+                prediction_error_y = {
+                    "type": "data",
+                    "array": ci_half_width.fillna(0).tolist(),
+                    "visible": True,
+                    "color": "rgba(17,24,39,.58)",
+                    "thickness": 1.15,
+                    "width": 3,
+                }
+                range_values += (
+                    predicted_numeric - ci_half_width.fillna(0)
+                ).tolist()
+                range_values += (
+                    predicted_numeric + ci_half_width.fillna(0)
+                ).tolist()
+                guide_annotations.append(
+                    {
+                        "text": "95% CI (±2 SD)",
+                        "x": 0.01,
+                        "xref": "paper",
+                        "y": 0.99,
+                        "yref": "paper",
+                        "showarrow": False,
+                        "font": {"color": "#111827", "size": 11},
+                        "xanchor": "left",
+                        "yanchor": "top",
+                        "bgcolor": "rgba(255,255,255,.78)",
+                    }
+                )
+            axis_min = min(range_values)
+            axis_max = max(range_values)
             padding = max((axis_max - axis_min) * 0.06, 1e-9)
             x_range = [axis_min - padding, axis_max + padding]
             y_range = list(x_range)
@@ -1885,7 +1990,7 @@ def _plot_prediction_source(
                     "x1": x_range[1],
                     "y0": y_range[0],
                     "y1": y_range[1],
-                    "line": {"color": "#94a3b8", "dash": "dash", "width": 1.4},
+                    "line": {"color": "#111827", "dash": "dash", "width": 1.35},
                 }
             )
             x_title = f"Observed {target}"
@@ -1916,7 +2021,7 @@ def _plot_prediction_source(
                     "x1": x_range[1],
                     "y0": y_range[0],
                     "y1": y_range[1],
-                    "line": {"color": "#94a3b8", "dash": "dash", "width": 1.4},
+                    "line": {"color": "#111827", "dash": "dash", "width": 1.35},
                 }
             )
             x_title, y_title = "Observed class", "Predicted class"
@@ -1978,7 +2083,7 @@ def _plot_prediction_source(
                 "y": 0.99,
                 "yref": "paper",
                 "showarrow": False,
-                "font": {"color": "#fbbf24", "size": 11},
+                "font": {"color": "#111827", "size": 11},
                 "xanchor": "left",
                 "yanchor": "top",
             }
@@ -2039,7 +2144,7 @@ def _plot_prediction_source(
                 "y": 1,
                 "yref": "paper",
                 "showarrow": False,
-                "font": {"color": "#fbbf24", "size": 11},
+                "font": {"color": "#111827", "size": 11},
                 "xshift": 24,
             }
         )
@@ -2051,15 +2156,15 @@ def _plot_prediction_source(
         )
 
     palette = {
-        "CV": "#6366f1",
-        "Test": "#06b6d4",
-        "External": "#f59e0b",
-        "Typical 80%": "#6366f1",
+        "CV": "#2563eb",
+        "Test": "#ef4444",
+        "External": "#ef4444",
+        "Typical 80%": "#2563eb",
         "High leverage 20%": "#ef4444",
-        "Unassigned": "#94a3b8",
+        "Unassigned": "#64748b",
     }
     discovered_sets = list(dict.fromkeys(plot_sets.tolist()))
-    fallback_colours = ["#8b5cf6", "#14b8a6", "#f97316", "#ec4899"]
+    fallback_colours = ["#2563eb", "#ef4444"]
     colour_map = {
         set_name: palette.get(set_name, fallback_colours[index % len(fallback_colours)])
         for index, set_name in enumerate(discovered_sets)
@@ -2074,10 +2179,11 @@ def _plot_prediction_source(
             customdata=customdata,
             marker={
                 "color": [colour_map[set_name] for set_name in plot_sets],
-                "line": {"color": "rgba(255,255,255,.75)", "width": 1},
-                "opacity": 0.9,
+                "line": {"color": "#111827", "width": 1.15},
+                "opacity": 0.94,
                 "size": 10,
             },
+            error_y=prediction_error_y,
             name="Datapoints",
             hovertemplate=hover_template,
         )
@@ -2088,7 +2194,11 @@ def _plot_prediction_source(
                 x=[None],
                 y=[None],
                 mode="markers",
-                marker={"color": colour_map[set_name], "size": 9},
+                marker={
+                    "color": colour_map[set_name],
+                    "line": {"color": "#111827", "width": 1},
+                    "size": 9,
+                },
                 name=set_name,
                 hoverinfo="skip",
             )
@@ -2097,19 +2207,19 @@ def _plot_prediction_source(
         title={
             "text": f"{view} · {source.replace('PREDICT/', '')}",
             "x": 0.02,
-            "font": {"color": "#e2e8f0", "size": 16},
+            "font": {"color": "#111827", "size": 16},
         },
         height=540,
         dragmode="zoom",
         hovermode="closest",
         margin={"l": 70, "r": 25, "t": 65, "b": 65},
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(99,102,241,.035)",
-        font={"color": "#cbd5e1"},
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
+        font={"color": "#111827"},
         hoverlabel={
-            "bgcolor": "#0f172a",
-            "bordercolor": "#818cf8",
-            "font": {"color": "#f8fafc", "size": 13},
+            "bgcolor": "#ffffff",
+            "bordercolor": "#111827",
+            "font": {"color": "#111827", "size": 13},
             "align": "left",
         },
         legend={
@@ -2117,18 +2227,18 @@ def _plot_prediction_source(
             "y": 1.08,
             "x": 1,
             "xanchor": "right",
-            "font": {"color": "#cbd5e1"},
+            "font": {"color": "#111827"},
         },
         shapes=guide_shapes,
         annotations=guide_annotations,
         uirevision=f"{source}:{view}",
         xaxis={
-            **_visible_axis(x_title),
+            **_report_axis(x_title),
             **({"range": x_range} if x_range is not None else {}),
             **tick_settings,
         },
         yaxis={
-            **_visible_axis(y_title),
+            **_report_axis(y_title),
             **({"range": y_range} if y_range is not None else {}),
             **tick_settings,
         },
