@@ -543,6 +543,35 @@ CSS = """
     border-left: 3px solid #6366f1;
     padding: .45rem .8rem;
 }
+.input-status-panel {
+    border: 2px solid var(--status-color, #6366f1);
+    border-left-width: 7px;
+    border-radius: 14px;
+    margin: .8rem 0;
+    padding: .9rem 1rem;
+}
+.input-status-panel.info {
+    --status-color: #6366f1;
+    background: color-mix(in srgb, var(--block-background-fill) 92%, #6366f1 8%);
+}
+.input-status-panel.pass {
+    --status-color: #10b981;
+    background: color-mix(in srgb, var(--block-background-fill) 89%, #10b981 11%);
+}
+.input-status-panel.fail {
+    --status-color: #ef4444;
+    background: color-mix(in srgb, var(--block-background-fill) 87%, #ef4444 13%);
+}
+.input-status-title {
+    color: var(--status-color);
+    font-size: 1.16rem;
+    font-weight: 900;
+    line-height: 1.25;
+    margin-bottom: .45rem;
+}
+.input-status-panel p { margin: .3rem 0; }
+.input-status-panel ul { margin: .45rem 0 .2rem 1.2rem; padding: 0; }
+.input-status-panel li { margin: .25rem 0; }
 .checkml-dashboard {
     display: grid;
     gap: 1rem;
@@ -608,6 +637,20 @@ CSS = """
     max-width: 18rem;
 }
 .assessment-card { margin-top: .85rem; }
+.assessment-card.primary-assessment {
+    border-left: 6px solid var(--assessment-color, #6366f1);
+    margin: .4rem 0 .9rem;
+    padding: 1.05rem 1.2rem;
+}
+.assessment-card.primary-assessment h3 {
+    font-size: 1.15rem;
+    margin-bottom: .35rem;
+}
+.assessment-card.primary-assessment .assessment-text {
+    font-size: clamp(1.2rem, 2.2vw, 1.55rem);
+    line-height: 1.3;
+    margin: 0;
+}
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
 .assessment-card p, .test-card p { margin: .2rem 0; }
 .assessment-card .assessment-text { font-size: 1.12rem; font-weight: 800; }
@@ -965,11 +1008,59 @@ def _dataset_validation_issues(
 
 def _initial_upload_message() -> str:
     return (
-        "Upload the complete database used to build the model, including all training, "
-        "validation and held-out test entries. The online version accepts up to "
-        f"**{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors**. For larger "
-        f"databases, use the [easyROB desktop executable]({EASYROB_DOWNLOAD_URL}) offline."
+        '<div class="input-status-panel info">'
+        '<div class="input-status-title">Upload a CSV to begin</div>'
+        '<p>Upload the complete database used to build the model, including all '
+        'training, validation and held-out test entries.</p>'
+        f'<p>The online version accepts up to {MAX_ROWS:,} entries and '
+        f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
+        f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
+        'rel="noopener noreferrer">easyROB desktop executable</a> offline.</p>'
+        '</div>'
     )
+
+
+def _input_check_panel(
+    valid: bool,
+    summary: str,
+    issues: list[str] | None = None,
+    *,
+    rejected: bool = False,
+) -> str:
+    """Create an unmistakable validation result above the run button."""
+    state = "pass" if valid else "fail"
+    icon = "&#10003;" if valid else "&#10005;"
+    title = "Input check passed" if valid else "Input check failed — evaluation disabled"
+    issue_markup = ""
+    if issues:
+        issue_markup = "<ul>" + "".join(
+            f"<li>{html.escape(str(issue))}</li>" for issue in issues
+        ) + "</ul>"
+    rejected_markup = (
+        "<p><strong>The CSV was rejected and removed.</strong> "
+        "Upload a file within the online limits to continue.</p>"
+        if rejected
+        else ""
+    )
+    return (
+        f'<div class="input-status-panel {state}">'
+        f'<div class="input-status-title">{icon} {title}</div>'
+        f'<p>{summary}</p>{rejected_markup}{issue_markup}'
+        f'<p>Online limit: {MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. '
+        f'Larger databases can be evaluated offline with the '
+        f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
+        'rel="noopener noreferrer">easyROB desktop executable</a>.</p>'
+        '</div>'
+    )
+
+
+def _model_configuration_issue(problem_type: str, model_source: str | None) -> str | None:
+    if problem_type == "Classification" and model_source == MODEL_SOURCE_DEFAULT:
+        return (
+            "The default MVL model is a regression model and cannot be used for "
+            "classification. Select a compatible scikit-learn classifier."
+        )
+    return None
 
 
 def _loaded_dataset_status(
@@ -978,6 +1069,7 @@ def _loaded_dataset_status(
     names: str,
     smiles_column: str | None,
     problem_type: str | None,
+    model_source: str | None = None,
 ) -> tuple[str, bool]:
     descriptors, issues = _dataset_validation_issues(
         dataframe,
@@ -987,24 +1079,17 @@ def _loaded_dataset_status(
         problem_type,
     )
     columns = [str(column) for column in dataframe.columns]
-    status = (
-        f"✅ CSV loaded: **{len(dataframe):,} entries**, "
-        f"**{len(descriptors):,} descriptors** and {len(columns):,} total columns. "
-        f"Showing the first {min(len(dataframe), 100):,} rows. "
-        "To load a different CSV, first remove this one using the **×** above."
-        f"\n\nOnline limit: **{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} "
-        f"descriptors**. Larger databases can be evaluated offline with the "
-        f"[easyROB desktop executable]({EASYROB_DOWNLOAD_URL})."
+    model_issue = _model_configuration_issue(str(problem_type or ""), model_source)
+    if model_issue:
+        issues.append(model_issue)
+    summary = (
+        f"CSV loaded: <strong>{len(dataframe):,} entries</strong>, "
+        f"<strong>{len(descriptors):,} descriptors</strong> and "
+        f"{len(columns):,} total columns. Showing the first "
+        f"{min(len(dataframe), 100):,} rows. To load a different CSV, first "
+        "remove this one using the × above."
     )
-    if issues:
-        issue_list = "\n".join(f"- {issue}" for issue in issues)
-        status += (
-            "\n\n❌ **Input check failed. Evaluation is disabled.** Correct the "
-            f"following issue(s):\n{issue_list}"
-        )
-    else:
-        status += "\n\n✅ **Input check passed.**"
-    return status, not issues
+    return _input_check_panel(not issues, summary, issues), not issues
 
 
 def validate_training_selection(
@@ -1013,42 +1098,47 @@ def validate_training_selection(
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
+    model_source: str,
 ) -> tuple[str, gr.Button]:
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
         return _initial_upload_message(), gr.Button(interactive=False)
     if not target or not names:
         return (
-            "❌ Select both the target and name/ID columns before evaluation.",
+            _input_check_panel(
+                False,
+                "The CSV is loaded, but its required columns are not configured.",
+                ["Select both the target and name/ID columns before evaluation."],
+            ),
             gr.Button(interactive=False),
         )
     if target == names or smiles_column in {target, names}:
         return (
-            "❌ Target, name/ID and SMILES must be different columns.",
+            _input_check_panel(
+                False,
+                "The selected column roles overlap.",
+                ["Target, name/ID and SMILES must be different columns."],
+            ),
             gr.Button(interactive=False),
         )
     try:
         dataframe = _read_csv(csv_path)
         status, valid = _loaded_dataset_status(
-            dataframe, target, names, smiles_column, problem_type
+            dataframe, target, names, smiles_column, problem_type, model_source
         )
     except ValueError as exc:
-        return f"❌ {exc}", gr.Button(interactive=False)
+        return (
+            _input_check_panel(False, "The CSV could not be validated.", [str(exc)]),
+            gr.Button(interactive=False),
+        )
     return status, gr.Button(interactive=valid)
 
 
 def inspect_training_csv(
     csv_path: str | None,
     problem_type: str = "Regression",
-) -> tuple[
-    pd.DataFrame,
-    gr.Dropdown,
-    gr.Dropdown,
-    gr.Dropdown,
-    str,
-    go.Figure,
-    gr.Button,
-]:
+    model_source: str = MODEL_SOURCE_DEFAULT,
+) -> tuple[object, ...]:
     """Preview a dataset, populate selectors and plot the target distribution."""
     if not csv_path:
         target, names, smiles = _empty_column_controls()
@@ -1060,6 +1150,7 @@ def inspect_training_csv(
             _initial_upload_message(),
             _empty_distribution_figure(),
             gr.Button(interactive=False),
+            None,
         )
 
     try:
@@ -1071,9 +1162,15 @@ def inspect_training_csv(
             target,
             names,
             smiles,
-            f"❌ {exc}\n\n{_initial_upload_message()}",
+            _input_check_panel(
+                False,
+                "The uploaded file was rejected.",
+                [str(exc)],
+                rejected=True,
+            ),
             _empty_distribution_figure("The data distribution is unavailable."),
             gr.Button(interactive=False),
+            None,
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -1096,8 +1193,45 @@ def inspect_training_csv(
             (column for column in columns if column != names_value), columns[0]
         )
 
+    descriptors = _descriptor_columns(
+        dataframe, target_value, names_value, smiles_value
+    )
+    limit_issues: list[str] = []
+    if len(dataframe) > MAX_ROWS:
+        limit_issues.append(
+            f"The dataset contains {len(dataframe):,} entries; the online limit is "
+            f"{MAX_ROWS:,}."
+        )
+    if len(descriptors) > MAX_DESCRIPTORS:
+        limit_issues.append(
+            f"The dataset contains {len(descriptors):,} descriptors; the online limit "
+            f"is {MAX_DESCRIPTORS:,}."
+        )
+    if limit_issues:
+        target, names, smiles = _empty_column_controls()
+        return (
+            pd.DataFrame(),
+            target,
+            names,
+            smiles,
+            _input_check_panel(
+                False,
+                "The uploaded dataset exceeds the capacity of the online version.",
+                limit_issues,
+                rejected=True,
+            ),
+            _empty_distribution_figure("The rejected CSV was not loaded."),
+            gr.Button(interactive=False),
+            None,
+        )
+
     status, valid = _loaded_dataset_status(
-        dataframe, target_value, names_value, smiles_value, problem_type
+        dataframe,
+        target_value,
+        names_value,
+        smiles_value,
+        problem_type,
+        model_source,
     )
 
     return (
@@ -1108,6 +1242,7 @@ def inspect_training_csv(
         status,
         _distribution_figure(dataframe, target_value),
         gr.Button(interactive=valid),
+        gr.skip(),
     )
 
 
@@ -1341,12 +1476,23 @@ def update_model_source(
 
 def update_estimator_list(
     problem_type: str,
-) -> tuple[gr.Dropdown, gr.Dataframe]:
+) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dataframe]:
     names = _estimator_names(problem_type)
     selected = names[0] if names else None
+    classification = problem_type == "Classification"
+    model_choices = (
+        [choice for choice in MODEL_SOURCE_CHOICES if choice != MODEL_SOURCE_DEFAULT]
+        if classification
+        else MODEL_SOURCE_CHOICES
+    )
+    model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
-        gr.Dropdown(choices=names, value=selected),
-        gr.Dataframe(value=_constructor_parameter_rows(selected, problem_type)),
+        gr.Dropdown(choices=model_choices, value=model_value),
+        gr.Dropdown(choices=names, value=selected, visible=classification),
+        gr.Dataframe(
+            value=_constructor_parameter_rows(selected, problem_type),
+            visible=classification,
+        ),
     )
 
 
@@ -1549,10 +1695,14 @@ def _extract_warning_sections(lines: list[str]) -> tuple[list[str], list[str]]:
         if lower == "moderate warnings":
             active = moderate
             continue
-        if lower == "overall assessment" or lower.startswith("section "):
+        if lower.startswith("overall assessment") or lower.startswith("section "):
             active = None
             continue
         if active is None or not line:
+            continue
+        # PDF extraction can emit visual separators as isolated ellipses.
+        # They are layout artefacts, not scientific warnings.
+        if re.fullmatch(r"[.\u2026\u00b7\u2022\s_-]+", line):
             continue
         if any(
             lower.startswith(prefix)
@@ -1584,8 +1734,15 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
 
     assessment = ""
     for index, raw_line in enumerate(lines):
-        if _clean_report_line(raw_line).lower() == "overall assessment":
-            assessment = _next_report_statement(lines, index + 1)
+        line = _clean_report_line(raw_line)
+        lower = line.lower()
+        if lower.startswith("overall assessment"):
+            # Depending on the PDF text layer, the heading and statement may
+            # be extracted either as two lines or as one combined line.
+            inline_assessment = line[len("overall assessment") :].lstrip(
+                " :\u2013\u2014-"
+            )
+            assessment = inline_assessment or _next_report_statement(lines, index + 1)
             if assessment:
                 break
 
@@ -1724,22 +1881,16 @@ def _diagnostic_dashboard(
                 '<h4>No severe or moderate warnings were detected.</h4></article>'
             )
 
-        severe_count = len(severe_warnings)
-        moderate_count = len(moderate_warnings)
-        if severe_count or moderate_count:
-            warning_summary = (
-                f'<strong>{severe_count}</strong> severe '
-                f'{"warning" if severe_count == 1 else "warnings"} · '
-                f'<strong>{moderate_count}</strong> moderate '
-                f'{"warning" if moderate_count == 1 else "warnings"}'
-            )
-        else:
-            warning_summary = "All warning checks passed."
-
         assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
+        if severe_warnings:
+            assessment_colour = "#ef4444"
+        elif moderate_warnings:
+            assessment_colour = "#f59e0b"
+        else:
+            assessment_colour = "#10b981"
         if classification:
             boundary_card = (
                 '<div class="score-card boundary-score score-disabled" '
@@ -1761,6 +1912,11 @@ def _diagnostic_dashboard(
         model_blocks.append(
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
+            '<div class="assessment-card primary-assessment" '
+            f'style="--assessment-color:{assessment_colour}">'
+            '<h3>Overall assessment</h3>'
+            f'<p class="assessment-text">{assessment}</p>{extraction_note}'
+            '<small>Read directly from the generated report.</small></div>'
             '<div class="checkml-summary">'
             f'<div class="score-card interpolation-score" style="--score-color:{interpolation_colour}">'
             '<span class="score-title">Interpolation</span>'
@@ -1769,10 +1925,6 @@ def _diagnostic_dashboard(
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
             f'{boundary_card}</div>'
             f'<div class="test-overview">{"".join(warning_cards)}</div>'
-            '<div class="assessment-card"><h3>Overall assessment</h3>'
-            f'<p class="assessment-text">{assessment}</p>{extraction_note}'
-            f'<p>{warning_summary}</p>'
-            '<small>Read directly from the generated report.</small></div>'
             + '</section>'
         )
 
@@ -2643,6 +2795,9 @@ def run_evaluate(
 
         if model_source not in MODEL_SOURCE_CHOICES:
             raise ValueError("Select a valid model source.")
+        model_issue = _model_configuration_issue(problem_type, model_source)
+        if model_issue:
+            raise ValueError(model_issue)
         if model_source == MODEL_SOURCE_CSV and not model_params_csv:
             raise ValueError("Upload the model hyperparameters CSV.")
         if model_source == MODEL_SOURCE_FILE:
@@ -3046,7 +3201,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 file_types=[".csv"],
                 type="filepath",
             )
-            file_status = gr.Markdown(_initial_upload_message())
+            file_status = gr.HTML(_initial_upload_message())
             preview = gr.Dataframe(
                 label="Dataset preview",
                 interactive=False,
@@ -3085,7 +3240,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 "The evaluation uses seed 0 and 10-times repeated 5-fold "
                 "cross-validations. "
                 "If the main CSV contains a `Set` column, rows marked `Test` are "
-                "held out; otherwise a standard split is created. CheckML does "
+                "held out; otherwise a standardized split samples points evenly "
+                "across the full target-value range. CheckML does "
                 "not curate or optimize the model."
             )
 
@@ -3230,11 +3386,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    # ``change`` also fires when a user replaces a file directly. This keeps
-    # the preview and selectors synchronized even if they do not clear first.
-    training_file.change(
+    # ``input`` reacts to user uploads/removals without recursively firing when
+    # an oversized or invalid upload is cleared by this validation callback.
+    training_file.input(
         fn=inspect_training_csv,
-        inputs=[training_file, problem_type],
+        inputs=[training_file, problem_type, model_source],
         outputs=[
             preview,
             target_column,
@@ -3243,6 +3399,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             file_status,
             distribution_plot,
             run_button,
+            training_file,
         ],
     )
 
@@ -3259,12 +3416,14 @@ with gr.Blocks(title=APP_TITLE) as demo:
         names_column,
         smiles_column,
         problem_type,
+        model_source,
     ]
     for validation_control in (
         target_column,
         names_column,
         smiles_column,
         problem_type,
+        model_source,
     ):
         validation_control.change(
             fn=validate_training_selection,
@@ -3288,7 +3447,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     problem_type.change(
         fn=update_estimator_list,
         inputs=problem_type,
-        outputs=[sklearn_model, model_parameter_table],
+        outputs=[model_source, sklearn_model, model_parameter_table],
         queue=False,
     )
 

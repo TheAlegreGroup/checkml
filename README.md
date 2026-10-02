@@ -28,6 +28,7 @@ The dashboard shows:
 - the overall model assessment;
 - ROBERT's severe warnings in red and moderate warnings in amber;
 - one green confirmation when no severe or moderate warnings are present;
+- the report's full overall assessment prominently before the score cards;
 - the original PDF reports, figures, predictions and complete ZIP archive.
 
 The scores, component values and warning text are read directly from the PDF
@@ -78,9 +79,9 @@ with the Space variable `CHECKML_ALLOW_PICKLE_MODELS=1`.
 EVALUATE keeps ROBERT's own defaults (`seed=0`, 10-times repeated 5-fold
 cross-validations).
 If the main CSV has a `Set` column, rows marked `Test` are held out. Otherwise,
-ROBERT creates its normal split. The optional SMILES column is excluded from the
-descriptor matrix and is used only to render molecular structures in the
-interactive plots.
+a standardized split samples points evenly across the full target-value range.
+The optional SMILES column is excluded from the descriptor matrix and is used
+only to render molecular structures in the interactive plots.
 
 Before starting EVALUATE, CheckML checks that the selected target, identifiers
 and descriptors exist; that X and y do not contain missing, infinite or invalid
