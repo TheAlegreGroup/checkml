@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import hashlib
+import importlib.util
 import inspect
 import os
 import queue
@@ -20,6 +21,35 @@ from typing import Generator
 from urllib.parse import quote
 
 
+def _patch_backend_report_wording(package_root: Path) -> int:
+    """Align the generated report heading with CheckML's terminology."""
+    changed_files = 0
+    pattern = re.compile(r"Boundary robustness(?!\s*\()", re.IGNORECASE)
+    for source_path in package_root.rglob("*.py"):
+        try:
+            original = source_path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        updated = pattern.sub("Boundary robustness (extrapolation)", original)
+        if updated == original:
+            continue
+        source_path.write_text(updated, encoding="utf-8")
+        changed_files += 1
+    return changed_files
+
+
+def _patch_build_backend_wording() -> int:
+    """Apply the same wording adjustment to the build-time fallback package."""
+    try:
+        spec = importlib.util.find_spec("robert")
+        locations = list(spec.submodule_search_locations or []) if spec else []
+        if not locations:
+            return 0
+        return _patch_backend_report_wording(Path(locations[0]))
+    except (ImportError, OSError, AttributeError):
+        return 0
+
+
 def _load_latest_robert_branch() -> str:
     """Refresh ROBERT from its development branch on every Space startup.
 
@@ -30,8 +60,10 @@ def _load_latest_robert_branch() -> str:
     unavailable, CheckML continues with the version installed at build time.
     """
     if not os.getenv("SPACE_ID"):
+        _patch_build_backend_wording()
         return "local/build version"
     if os.getenv("CHECKML_AUTO_UPDATE_ROBERT", "1") != "1":
+        _patch_build_backend_wording()
         return "automatic update disabled"
 
     git_ref = os.getenv("CHECKML_ROBERT_GIT_REF", "ddg_branch").strip()
@@ -63,12 +95,21 @@ def _load_latest_robert_branch() -> str:
         )
     except (OSError, subprocess.SubprocessError) as exc:
         shutil.rmtree(live_dir, ignore_errors=True)
+        _patch_build_backend_wording()
         print(
             "CheckML startup: could not refresh the scientific backend; "
             f"using the build version instead ({exc}).",
             flush=True,
         )
         return "build fallback"
+
+    wording_patches = _patch_backend_report_wording(live_dir)
+    if wording_patches:
+        print(
+            "CheckML startup: updated the boundary-robustness report heading "
+            f"in {wording_patches} backend source file(s).",
+            flush=True,
+        )
 
     live_path = str(live_dir)
     sys.path.insert(0, live_path)
@@ -88,6 +129,7 @@ def _load_latest_robert_branch() -> str:
 ROBERT_RUNTIME_REVISION = _load_latest_robert_branch()
 
 import gradio as gr
+import fitz
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -115,6 +157,7 @@ MAX_CONCURRENT_JOBS = max(1, int(os.getenv("ROBERT_MAX_CONCURRENT_JOBS", "1")))
 JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
 MAX_LOG_CHARS = 120_000
 MAX_GALLERY_IMAGES = 24
+MAX_PDF_PREVIEW_PAGES = 40
 
 MODEL_SOURCE_DEFAULT = "Default (multivariate linear model, MVL)"
 MODEL_SOURCE_PICKER = "Pick a scikit-learn model"
@@ -146,6 +189,7 @@ ROBERT_CAPTURE_RUNNER = r'''from __future__ import annotations
 
 import os
 import runpy
+import inspect
 
 import numpy as np
 import pandas as pd
@@ -239,28 +283,65 @@ def _capture_applicability_domain(self, model_data, Xy_data, path_n_suffix):
         _williams_context.pop(key, None)
 
 
-def _capture_williams_plot(
-    path_n_suffix,
-    leverage_train,
-    resid_train,
-    leverage_test,
-    resid_test,
-    h_star,
-    print_fun=True,
-):
-    result = _original_williams_plot(
-        path_n_suffix,
-        leverage_train,
-        resid_train,
-        leverage_test,
-        resid_test,
-        h_star,
-        print_fun=print_fun,
+def _capture_williams_plot(*args, **kwargs):
+    # Forward the call untouched. CheckML/ROBERT may add plotting arguments in
+    # development versions; a flexible wrapper must never break the run.
+    result = _original_williams_plot(*args, **kwargs)
+
+    try:
+        bound = inspect.signature(_original_williams_plot).bind_partial(
+            *args, **kwargs
+        )
+        bound.apply_defaults()
+        values = bound.arguments
+    except (TypeError, ValueError):
+        values = {}
+
+    def captured_argument(names, position, default=None):
+        for name in names:
+            if name in values:
+                return values[name]
+        if position < len(args):
+            return args[position]
+        return default
+
+    path_n_suffix = captured_argument(
+        ("path_n_suffix", "path_suffix", "output_path"), 0
     )
+    leverage_train = captured_argument(
+        ("leverage_train", "train_leverage"), 1
+    )
+    resid_train = captured_argument(
+        ("resid_train", "residuals_train", "train_residuals"), 2
+    )
+    leverage_test = captured_argument(
+        ("leverage_test", "test_leverage"), 3
+    )
+    resid_test = captured_argument(
+        ("resid_test", "residuals_test", "test_residuals"), 4
+    )
+    h_star = captured_argument(
+        ("h_star", "leverage_threshold", "h_threshold"), 5
+    )
+    print_fun = bool(captured_argument(("print_fun",), 6, True))
+
     context = _williams_context.get(str(path_n_suffix))
     if context is None or not print_fun:
         return result
     try:
+        if any(
+            value is None
+            for value in (
+                leverage_train,
+                resid_train,
+                leverage_test,
+                resid_test,
+                h_star,
+            )
+        ):
+            raise ValueError(
+                "the updated Williams-plot arguments could not be identified"
+            )
         train_idx = np.asarray(context["train_idx"], dtype=int)
         test_idx = np.asarray(context["test_idx"], dtype=int)
         leverage_values = np.concatenate(
@@ -471,7 +552,7 @@ CSS = """
     align-items: stretch;
     display: grid;
     gap: .8rem;
-    grid-template-columns: repeat(2, minmax(170px,.52fr)) minmax(280px,1.4fr);
+    grid-template-columns: repeat(2, minmax(220px,1fr));
 }
 .score-card, .assessment-card, .test-card, .empty-check-card {
     background: color-mix(in srgb, var(--block-background-fill) 94%, #6366f1 6%);
@@ -511,11 +592,29 @@ CSS = """
     font-weight: 900;
     margin-top: .45rem;
 }
+.score-card.score-disabled {
+    align-items: center;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+.score-card .score-disabled-value {
+    color: var(--body-text-color-subdued);
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 850;
+    line-height: 1.25;
+    margin: .65rem auto .35rem;
+    max-width: 18rem;
+}
+.assessment-card { margin-top: .85rem; }
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
 .assessment-card p, .test-card p { margin: .2rem 0; }
+.assessment-card .assessment-text { font-size: 1.12rem; font-weight: 800; }
 .test-overview {
     display: grid;
     gap: .75rem;
+    margin-top: .85rem;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
 }
 .test-card { border-left: 5px solid #64748b; }
@@ -526,10 +625,6 @@ CSS = """
 .fail .test-state { color: #ef4444; }
 .warning .test-state { color: #f59e0b; }
 .pass .test-state { color: #10b981; }
-.warning-list { display: grid; gap: .45rem; margin-top: .7rem; }
-.warning-item { border-radius: 9px; padding: .55rem .7rem; }
-.warning-item.severe { background: rgba(239,68,68,.13); border: 1px solid rgba(239,68,68,.38); }
-.warning-item.moderate { background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.34); }
 .model-diagnostic + .model-diagnostic { border-top: 1px solid var(--border-color-primary); margin-top: 1.1rem; padding-top: 1.1rem; }
 @media (max-width: 720px) { .checkml-summary { grid-template-columns: 1fr; } }
 .interactive-plot { min-height: 520px; }
@@ -1460,23 +1555,12 @@ def _extract_warning_sections(lines: list[str]) -> tuple[list[str], list[str]]:
         if active is None or not line:
             continue
         if any(
-            marker in lower
-            for marker in (
-                "failing",
-                "failed",
-                "unclear",
-                "warning",
-                "uneven",
-                "correlat",
-                "overfit",
-                "underfit",
-                "limitation",
-                "no severe warnings",
-                "no moderate warnings",
-            )
+            lower.startswith(prefix)
+            for prefix in ("robert report", "robert v", "model =", "score ")
         ):
-            if line not in active:
-                active.append(line)
+            continue
+        if line not in active:
+            active.append(line)
     return severe, moderate
 
 
@@ -1583,7 +1667,11 @@ def _score_presentation(value: float | None) -> tuple[str, str]:
     return "#2563eb", "Strong"
 
 
-def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty") -> str:
+def _diagnostic_dashboard(
+    report_paths: list[Path] | None,
+    state: str = "empty",
+    problem_type: str | None = None,
+) -> str:
     if not report_paths:
         messages = {
             "running": "CheckML is evaluating the model. Scores and warnings will appear here.",
@@ -1601,59 +1689,75 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
         interpolation_colour, interpolation_rating = _score_presentation(
             diagnostic["interpolation_score"]
         )
+        classification = str(problem_type or "").strip().lower() == "classification"
         boundary_colour, boundary_rating = _score_presentation(
             diagnostic["boundary_score"]
         )
-        components = list(diagnostic["components"])
-        state_order = {"fail": 0, "warning": 1, "pass": 2}
-        components.sort(key=lambda item: state_order[str(item["state"])])
-        counts = {
-            name: sum(item["state"] == name for item in components)
-            for name in ("fail", "warning", "pass")
-        }
-        severe_word = "warning" if counts["fail"] == 1 else "warnings"
-        moderate_word = "warning" if counts["warning"] == 1 else "warnings"
+        severe_warnings = [
+            str(warning)
+            for warning in diagnostic["severe"]
+            if "no severe warnings" not in str(warning).lower()
+        ]
+        moderate_warnings = [
+            str(warning)
+            for warning in diagnostic["moderate"]
+            if "no moderate warnings" not in str(warning).lower()
+        ]
 
-        component_cards = []
-        state_names = {
-            "fail": "Severe warning",
-            "warning": "Moderate warning",
-            "pass": "Passed",
-        }
-        state_icons = {"fail": "!", "warning": "!", "pass": "✓"}
-        for item in components:
-            component_state = str(item["state"])
-            detail = html.escape(str(item["detail"])) if item["detail"] else ""
-            detail_html = f"<p>{detail}</p>" if detail else ""
-            component_cards.append(
-                f'<article class="test-card {component_state}">'
-                f'<div class="test-state">{state_icons[component_state]} '
-                f'{state_names[component_state]}</div>'
-                f'<h4>{html.escape(str(item["number"]))} '
-                f'{html.escape(str(item["title"]))}</h4>'
-                f'<p><strong>{_format_score(float(item["earned"]))} / '
-                f'{_format_score(float(item["maximum"]))} points</strong></p>'
-                f'{detail_html}</article>'
+        warning_cards: list[str] = []
+        for warning in severe_warnings:
+            warning_cards.append(
+                '<article class="test-card fail">'
+                '<div class="test-state">! Severe warning</div>'
+                f'<h4>{html.escape(warning)}</h4></article>'
+            )
+        for warning in moderate_warnings:
+            warning_cards.append(
+                '<article class="test-card warning">'
+                '<div class="test-state">! Moderate warning</div>'
+                f'<h4>{html.escape(warning)}</h4></article>'
+            )
+        if not warning_cards:
+            warning_cards.append(
+                '<article class="test-card pass">'
+                '<div class="test-state">✓ Passed</div>'
+                '<h4>No severe or moderate warnings were detected.</h4></article>'
             )
 
-        warning_items: list[str] = []
-        for warning in diagnostic["severe"]:
-            if "no severe warnings" not in str(warning).lower():
-                warning_items.append(
-                    f'<div class="warning-item severe"><strong>Severe:</strong> '
-                    f'{html.escape(str(warning))}</div>'
-                )
-        for warning in diagnostic["moderate"]:
-            if "no moderate warnings" not in str(warning).lower():
-                warning_items.append(
-                    f'<div class="warning-item moderate"><strong>Warning:</strong> '
-                    f'{html.escape(str(warning))}</div>'
-                )
+        severe_count = len(severe_warnings)
+        moderate_count = len(moderate_warnings)
+        if severe_count or moderate_count:
+            warning_summary = (
+                f'<strong>{severe_count}</strong> severe '
+                f'{"warning" if severe_count == 1 else "warnings"} · '
+                f'<strong>{moderate_count}</strong> moderate '
+                f'{"warning" if moderate_count == 1 else "warnings"}'
+            )
+        else:
+            warning_summary = "All warning checks passed."
 
         assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
+        if classification:
+            boundary_card = (
+                '<div class="score-card boundary-score score-disabled" '
+                'style="--score-color:#64748b">'
+                '<span class="score-title">Boundary robustness<br>'
+                '(related to extrapolation)</span>'
+                '<span class="score-disabled-value">Disabled for classification</span>'
+                '</div>'
+            )
+        else:
+            boundary_card = (
+                f'<div class="score-card boundary-score" style="--score-color:{boundary_colour}">'
+                '<span class="score-title">Boundary robustness<br>(related to extrapolation)</span>'
+                f'<span class="score-value">{_format_score(diagnostic["boundary_score"])}</span>'
+                '<span class="score-denominator">out of 10</span>'
+                f'<span class="score-rating">{html.escape(boundary_rating)}</span></div>'
+            )
+
         model_blocks.append(
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
@@ -1663,19 +1767,12 @@ def _diagnostic_dashboard(report_paths: list[Path] | None, state: str = "empty")
             f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
-            f'<div class="score-card boundary-score" style="--score-color:{boundary_colour}">'
-            '<span class="score-title">Boundary robustness<br>(related to extrapolation)</span>'
-            f'<span class="score-value">{_format_score(diagnostic["boundary_score"])}</span>'
-            '<span class="score-denominator">out of 10</span>'
-            f'<span class="score-rating">{html.escape(boundary_rating)}</span></div>'
-            '<div class="assessment-card"><h3>Model assessment</h3>'
-            f'<p>{assessment}</p>{extraction_note}'
-            f'<p><strong>{counts["fail"]}</strong> severe {severe_word} · '
-            f'<strong>{counts["warning"]}</strong> moderate {moderate_word} · '
-            f'<strong>{counts["pass"]}</strong> passed</p>'
-            '<small>Read directly from the generated report.</small></div></div>'
-            + (f'<div class="warning-list">{"".join(warning_items)}</div>' if warning_items else "")
-            + (f'<div class="test-overview">{"".join(component_cards)}</div>' if component_cards else "")
+            f'{boundary_card}</div>'
+            f'<div class="test-overview">{"".join(warning_cards)}</div>'
+            '<div class="assessment-card"><h3>Overall assessment</h3>'
+            f'<p class="assessment-text">{assessment}</p>{extraction_note}'
+            f'<p>{warning_summary}</p>'
+            '<small>Read directly from the generated report.</small></div>'
             + '</section>'
         )
 
@@ -2382,27 +2479,79 @@ def _report_preview_html(report_paths: list[str] | None) -> str:
     if not report_paths:
         return "<p>The PDF preview will appear here when the evaluation finishes.</p>"
 
-    previews = []
-    for path in report_paths:
-        encoded = quote(Path(path).as_posix(), safe="/")
-        url = html.escape(f"/gradio_api/file={encoded}", quote=True)
-        name = html.escape(Path(path).name)
+    previews: list[str] = []
+    for path_value in report_paths:
+        pdf_path = Path(path_value)
+        encoded_pdf = quote(pdf_path.as_posix(), safe="/")
+        pdf_url = html.escape(f"/gradio_api/file={encoded_pdf}", quote=True)
+        name = html.escape(pdf_path.name)
+        page_markup: list[str] = []
+        preview_error = ""
+
+        try:
+            stat = pdf_path.stat()
+            fingerprint = hashlib.sha256(
+                f"{pdf_path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}".encode(
+                    "utf-8"
+                )
+            ).hexdigest()[:12]
+            safe_stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", pdf_path.stem)
+            preview_directory = pdf_path.parent / "_pdf_preview" / (
+                f"{safe_stem}_{fingerprint}"
+            )
+            preview_directory.mkdir(parents=True, exist_ok=True)
+
+            with fitz.open(str(pdf_path)) as document:
+                page_count = min(len(document), MAX_PDF_PREVIEW_PAGES)
+                if page_count == 0:
+                    raise ValueError("the PDF has no pages")
+                for page_index in range(page_count):
+                    image_path = preview_directory / f"page_{page_index + 1:03d}.png"
+                    if not image_path.is_file():
+                        page = document.load_page(page_index)
+                        pixmap = page.get_pixmap(
+                            matrix=fitz.Matrix(1.45, 1.45), alpha=False
+                        )
+                        pixmap.save(str(image_path))
+                    encoded_image = quote(image_path.as_posix(), safe="/")
+                    image_url = html.escape(
+                        f"/gradio_api/file={encoded_image}", quote=True
+                    )
+                    page_markup.append(
+                        f'<img src="{image_url}" loading="lazy" '
+                        f'alt="{name}, page {page_index + 1}" '
+                        'style="display:block; width:100%; height:auto; '
+                        'background:#fff; border:1px solid #cbd5e1; '
+                        'border-radius:8px; margin:0 0 1rem">'
+                    )
+                if len(document) > MAX_PDF_PREVIEW_PAGES:
+                    page_markup.append(
+                        '<p style="text-align:center">Only the first '
+                        f'{MAX_PDF_PREVIEW_PAGES} pages are shown. Download the PDF '
+                        'to see the complete report.</p>'
+                    )
+        except Exception as exc:
+            preview_error = html.escape(str(exc))
+
+        if preview_error:
+            body = (
+                '<div class="empty-check-card">The report could not be rendered '
+                f'inside the page ({preview_error}). You can still download it.</div>'
+            )
+        else:
+            body = "".join(page_markup)
+
         previews.append(
             f"""
-            <section style="margin-bottom:1.5rem">
+            <section style="margin-bottom:2rem">
               <div style="display:flex; align-items:center; justify-content:space-between;
-                          gap:1rem; margin-bottom:.65rem">
+                          gap:1rem; margin-bottom:.75rem">
                 <strong>{name}</strong>
-                <a href="{url}" target="_blank" rel="noopener noreferrer">
-                  Open in a new tab
+                <a href="{pdf_url}" target="_blank" rel="noopener noreferrer" download>
+                  Download PDF
                 </a>
               </div>
-              <iframe
-                src="{url}"
-                title="{name}"
-                style="width:100%; height:780px; border:1px solid #e2e8f0;
-                       border-radius:10px"
-              ></iframe>
+              <div style="max-width:980px; margin:0 auto">{body}</div>
             </section>
             """
         )
@@ -2815,7 +2964,7 @@ def run_evaluate(
             status += " No PDF file was found; check the log and ZIP archive."
         yield (
             status,
-            _diagnostic_dashboard(reports),
+            _diagnostic_dashboard(reports, problem_type=problem_type),
             visible_log,
             report_paths or None,
             archive_path,

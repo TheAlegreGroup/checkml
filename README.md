@@ -23,12 +23,11 @@ hyperparameter optimization.
 
 The dashboard shows:
 
-- the interpolation and boundary robustness scores out of 10;
+- the interpolation and boundary robustness scores out of 10 (boundary
+  robustness is explicitly disabled for classification);
 - the overall model assessment;
-- severe warnings first, in red;
-- moderate warnings in amber;
-- passed tests, in green;
-- ROBERT's severe and moderate warnings;
+- ROBERT's severe warnings in red and moderate warnings in amber;
+- one green confirmation when no severe or moderate warnings are present;
 - the original PDF reports, figures, predictions and complete ZIP archive.
 
 The scores, component values and warning text are read directly from the PDF
@@ -99,7 +98,7 @@ CheckML keeps ROBERT's reports and calculations intact, while adding:
 
 - an immediate target-distribution plot after CSV upload;
 - a prominent severe/moderate/passed dashboard parsed from the ROBERT PDFs;
-- previews and downloads for every generated PDF;
+- reliable page-by-page previews and downloads for every generated PDF;
 - interactive observed-vs-predicted, outlier and Williams plots using the exact
   values passed to ROBERT's native plotting functions;
 - molecule and datapoint details that update on hover;
