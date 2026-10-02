@@ -659,6 +659,16 @@ CSS = """
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
 .assessment-card p, .test-card p { margin: .2rem 0; }
 .assessment-card .assessment-text { font-size: 1.12rem; font-weight: 800; }
+.warning-detail {
+    color: var(--body-text-color-subdued);
+    font-size: .86rem;
+    line-height: 1.35;
+    margin-top: .45rem !important;
+}
+.warnings-heading {
+    font-size: 1.08rem;
+    margin: 1rem 0 .25rem;
+}
 .test-overview {
     display: grid;
     gap: .75rem;
@@ -1880,18 +1890,59 @@ def _diagnostic_dashboard(
             if "no moderate warnings" not in str(warning).lower()
         ]
 
+        # The PDF summary box is intentionally short. Its detailed scoring
+        # section still contains every triggered check, so combine both sources
+        # and deduplicate them instead of restricting the web UI to the few
+        # warnings that fit in the summary layout.
+        severe_items: list[tuple[str, str]] = [(warning, "") for warning in severe_warnings]
+        moderate_items: list[tuple[str, str]] = [
+            (warning, "") for warning in moderate_warnings
+        ]
+        for component in diagnostic["components"]:
+            state_name = str(component.get("state", ""))
+            if state_name not in {"fail", "warning"}:
+                continue
+            number = str(component.get("number", "")).strip()
+            title = str(component.get("title", "")).strip()
+            label = f"{number} {title}".strip()
+            detail = str(component.get("detail", "") or "").strip()
+            if state_name == "fail":
+                severe_items.append((label, detail))
+            else:
+                moderate_items.append((label, detail))
+
+        def unique_warning_items(items: list[tuple[str, str]]) -> list[tuple[str, str]]:
+            unique: list[tuple[str, str]] = []
+            seen: set[str] = set()
+            for title, detail in items:
+                normalized = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+                if not normalized or normalized in seen:
+                    continue
+                seen.add(normalized)
+                unique.append((title, detail))
+            return unique
+
+        severe_items = unique_warning_items(severe_items)
+        moderate_items = unique_warning_items(moderate_items)
+
         warning_cards: list[str] = []
-        for warning in severe_warnings:
+        for warning, detail in severe_items:
+            detail_markup = (
+                f'<p class="warning-detail">{html.escape(detail)}</p>' if detail else ""
+            )
             warning_cards.append(
                 '<article class="test-card fail">'
                 '<div class="test-state">! Severe warning</div>'
-                f'<h4>{html.escape(warning)}</h4></article>'
+                f'<h4>{html.escape(warning)}</h4>{detail_markup}</article>'
             )
-        for warning in moderate_warnings:
+        for warning, detail in moderate_items:
+            detail_markup = (
+                f'<p class="warning-detail">{html.escape(detail)}</p>' if detail else ""
+            )
             warning_cards.append(
                 '<article class="test-card warning">'
                 '<div class="test-state">! Moderate warning</div>'
-                f'<h4>{html.escape(warning)}</h4></article>'
+                f'<h4>{html.escape(warning)}</h4>{detail_markup}</article>'
             )
         if not warning_cards:
             warning_cards.append(
@@ -1899,14 +1950,19 @@ def _diagnostic_dashboard(
                 '<div class="test-state">✓ Passed</div>'
                 '<h4>No severe or moderate warnings were detected.</h4></article>'
             )
+        warnings_heading = (
+            "All triggered warnings"
+            if severe_items or moderate_items
+            else "Warning checks"
+        )
 
         assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
-        if severe_warnings:
+        if severe_items:
             assessment_colour = "#ef4444"
-        elif moderate_warnings:
+        elif moderate_items:
             assessment_colour = "#f59e0b"
         else:
             assessment_colour = "#10b981"
@@ -1943,6 +1999,7 @@ def _diagnostic_dashboard(
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
             f'{boundary_card}</div>'
+            f'<h3 class="warnings-heading">{warnings_heading}</h3>'
             f'<div class="test-overview">{"".join(warning_cards)}</div>'
             + '</section>'
         )

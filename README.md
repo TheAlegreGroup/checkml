@@ -27,6 +27,8 @@ The dashboard shows:
   robustness is explicitly disabled for classification);
 - the overall model assessment;
 - ROBERT's severe warnings in red and moderate warnings in amber;
+- every failed or partially passed scored check, not only the warnings that fit
+  in the PDF summary box;
 - one green confirmation when no severe or moderate warnings are present;
 - the report's full overall assessment prominently before the score cards;
 - the original PDF reports, figures, predictions and complete ZIP archive.
