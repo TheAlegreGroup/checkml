@@ -15,8 +15,9 @@ short_description: Check the reliability and weaknesses of chemical ML models
 
 # CheckML
 
-The CheckML logo uses the same large 1000 × 245 px header treatment as ROBERT,
-with its internal white margins cropped visually and 16 px rounded corners.
+The CheckML logo uses a forced responsive 1000 × 245 px header, matching the
+visual proportions of ROBERT and nearly spanning the setup cards below. Its
+internal white margins are cropped visually and the corners use a 16 px radius.
 
 CheckML is a simplified web interface powered by
 [ROBERT](https://github.com/jvalegre/robert/tree/ddg_branch). It runs ROBERT's

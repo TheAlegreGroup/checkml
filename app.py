@@ -241,36 +241,37 @@ def _capture_warning_locals(frame, event, return_value):
     space is tight. At function return, the original severe/moderate warning
     lists are still present in the report builder's local variables.
     """
-    if event != "return":
-        return
-    filename = str(frame.f_code.co_filename).replace("\\", "/").lower()
-    if "/robert/" not in filename:
-        return
+    try:
+        if event != "return":
+            return
+        filename = str(frame.f_code.co_filename).replace("\\", "/").lower()
+        if "/robert/" not in filename:
+            return
 
-    candidates = list(frame.f_locals.items())
-    owner = frame.f_locals.get("self")
-    if owner is not None:
-        try:
-            candidates.extend(vars(owner).items())
-        except TypeError:
-            pass
-    if "warn" in frame.f_code.co_name.lower():
-        candidates.append(("warning_return", return_value))
-    for variable_name, value in candidates:
-        name = str(variable_name).lower()
-        if "warn" not in name:
-            continue
-        if "severe" in name:
-            _remember_warnings("severe", value)
-        elif "moderate" in name:
-            _remember_warnings("moderate", value)
-        elif isinstance(value, dict):
-            for key, nested_value in value.items():
-                key_name = str(key).lower()
-                if "severe" in key_name:
-                    _remember_warnings("severe", nested_value)
-                elif "moderate" in key_name:
-                    _remember_warnings("moderate", nested_value)
+        candidates = list(frame.f_locals.items())
+        owner = frame.f_locals.get("self")
+        owner_state = getattr(owner, "__dict__", None) if owner is not None else None
+        if isinstance(owner_state, dict):
+            candidates.extend(owner_state.items())
+        if "warn" in frame.f_code.co_name.lower():
+            candidates.append(("warning_return", return_value))
+        for variable_name, value in candidates:
+            name = str(variable_name).lower()
+            if "warn" not in name:
+                continue
+            if "severe" in name:
+                _remember_warnings("severe", value)
+            elif "moderate" in name:
+                _remember_warnings("moderate", value)
+            elif isinstance(value, dict):
+                for key, nested_value in value.items():
+                    key_name = str(key).lower()
+                    if "severe" in key_name:
+                        _remember_warnings("severe", nested_value)
+                    elif "moderate" in key_name:
+                        _remember_warnings("moderate", nested_value)
+    except Exception:
+        return
 
 
 def _capture_path(path_n_suffix, prefix):
@@ -480,9 +481,17 @@ CSS = """
     box-shadow: none !important;
     height: 245px !important;
     margin: 1.15rem auto 0 !important;
-    max-width: 1000px !important;
+    flex: 0 0 auto !important;
+    max-width: calc(100% - 2rem) !important;
     overflow: hidden !important;
     padding: 0 !important;
+    width: 1000px !important;
+}
+.brand-logo > div,
+.brand-logo .image-container,
+.brand-logo .image-frame {
+    height: 245px !important;
+    max-width: none !important;
     width: 100% !important;
 }
 .brand-logo img {
