@@ -476,13 +476,22 @@ CSS = """
 .brand-logo {
     background: transparent !important;
     border: 0 !important;
-    margin: 1.2rem auto 0 !important;
-    max-width: 900px !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+    height: 245px !important;
+    margin: 1.15rem auto 0 !important;
+    max-width: 1000px !important;
+    overflow: hidden !important;
+    padding: 0 !important;
+    width: 100% !important;
 }
 .brand-logo img {
-    background: transparent !important;
+    background: #ffffff !important;
+    border-radius: 16px !important;
+    height: 245px !important;
     object-fit: cover !important;
     object-position: center !important;
+    width: 100% !important;
 }
 .offline-link {
     color: var(--body-text-color-subdued);
@@ -3356,7 +3365,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         value=str(LOGO_PATH),
         show_label=False,
         interactive=False,
-        height=225,
+        height=245,
         buttons=[],
         elem_classes="brand-logo",
     )
