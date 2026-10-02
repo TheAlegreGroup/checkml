@@ -161,8 +161,9 @@ TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
 CPU_THREADS = max(1, int(os.getenv("ROBERT_CPU_THREADS", "2")))
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("ROBERT_MAX_CONCURRENT_JOBS", "1")))
 JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
-MAX_LIVE_LOG_CHARS = int(os.getenv("CHECKML_MAX_LIVE_LOG_CHARS", "30000"))
-LIVE_LOG_UPDATE_SECONDS = float(os.getenv("CHECKML_LIVE_LOG_UPDATE_SECONDS", "1.0"))
+MAX_LIVE_LOG_CHARS = int(os.getenv("CHECKML_MAX_LIVE_LOG_CHARS", "12000"))
+MAX_LIVE_LOG_LINES = int(os.getenv("CHECKML_MAX_LIVE_LOG_LINES", "180"))
+LIVE_LOG_POLL_SECONDS = float(os.getenv("CHECKML_LIVE_LOG_POLL_SECONDS", "1.0"))
 MAX_GALLERY_IMAGES = 24
 MAX_PDF_PREVIEW_PAGES = 40
 
@@ -700,6 +701,13 @@ CSS = """
 .workflow-step.active { background: rgba(59,130,246,.14); color: #3b82f6; }
 .workflow-step.failed { background: rgba(239,68,68,.14); color: #ef4444; }
 .workflow-step.pending { opacity: .68; }
+.workflow-live-note {
+    color: var(--body-text-color-subdued);
+    font-size: .78rem;
+    margin: -.55rem 0 .75rem;
+}
+.workflow-live-note.running { color: #10b981; }
+.workflow-live-note.stale { color: #f59e0b; }
 @media (max-width: 720px) {
     .workflow-steps { grid-template-columns: 1fr; }
     .workflow-step { justify-content: flex-start; }
@@ -3087,6 +3095,88 @@ def _workflow_progress_html(
     )
 
 
+def _live_status_path(log_path: Path) -> Path:
+    """Return the small sidecar used by the independent log poller."""
+    return JOB_ROOT / f"{log_path.parent.name}_{log_path.stem}_status.json"
+
+
+def _write_live_status(log_path: Path | None, state: str) -> None:
+    """Publish process state atomically without sending UI events."""
+    if log_path is None:
+        return
+    status_path = _live_status_path(log_path)
+    temporary_path = status_path.with_suffix(".tmp")
+    try:
+        temporary_path.write_text(
+            json.dumps({"state": state, "heartbeat": time.time()}),
+            encoding="utf-8",
+        )
+        os.replace(temporary_path, status_path)
+    except OSError:
+        pass
+
+
+def _read_live_log_tail(log_path: Path) -> tuple[str, list[str]]:
+    """Read a bounded tail so large logs cannot freeze the browser."""
+    try:
+        with log_path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            size = handle.tell()
+            handle.seek(max(0, size - 250_000))
+            text = handle.read().decode("utf-8", errors="replace")
+    except OSError:
+        return "", []
+    lines = text.splitlines()
+    visible = "\n".join(lines[-MAX_LIVE_LOG_LINES:])[-MAX_LIVE_LOG_CHARS:]
+    return visible, lines
+
+
+def poll_live_log(live_log_state: dict | None) -> tuple[object, object]:
+    """Refresh only the lightweight log viewer and progress card."""
+    if not isinstance(live_log_state, dict) or not live_log_state.get("path"):
+        return gr.skip(), gr.skip()
+    try:
+        log_path = Path(str(live_log_state["path"])).resolve()
+        log_path.relative_to(JOB_ROOT.resolve())
+    except (OSError, ValueError):
+        return gr.skip(), gr.skip()
+
+    visible, lines = _read_live_log_tail(log_path)
+    state = "running"
+    heartbeat = 0.0
+    try:
+        status = json.loads(_live_status_path(log_path).read_text(encoding="utf-8"))
+        state = str(status.get("state", "running"))
+        heartbeat = float(status.get("heartbeat", 0.0))
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    age = max(0, int(time.time() - heartbeat)) if heartbeat else 0
+    if state == "running" and age <= 5:
+        note_class = "running"
+        note = f"● Process active · automatic refresh · heartbeat {age}s ago"
+    elif state == "running":
+        note_class = "stale"
+        note = f"● Waiting for the process · last heartbeat {age}s ago"
+    elif state == "success":
+        note_class, note = "running", "✓ Process completed · complete log available"
+    elif state == "finalizing":
+        note_class, note = "running", "● Evaluation finished · preparing results"
+    elif state == "stopped":
+        note_class, note = "stale", "■ Process stopped by the user"
+    else:
+        note_class, note = "stale", "× Process ended with an error"
+
+    progress_state = "running" if state == "finalizing" else state
+    if state == "stopped":
+        progress_state = "error"
+    progress = _workflow_progress_html(lines, progress_state)
+    progress += (
+        f'<div class="workflow-live-note {note_class}">{html.escape(note)}</div>'
+    )
+    return visible, progress
+
+
 def run_evaluate(
     training_csv: str | None,
     target: str | None,
@@ -3105,10 +3195,11 @@ def run_evaluate(
     log_lines: list[str] = []
     run_directory: Path | None = None
     log_path: Path | None = None
+    live_process_state = "idle"
 
     def public_log() -> str:
         """Keep backend package names out of the public CheckML interface."""
-        visible = "\n".join(log_lines)[-MAX_LIVE_LOG_CHARS:]
+        visible = "\n".join(log_lines[-MAX_LIVE_LOG_LINES:])[-MAX_LIVE_LOG_CHARS:]
         return re.sub("ROBERT", "CheckML", visible, flags=re.IGNORECASE)
 
     def save_log() -> str:
@@ -3287,19 +3378,30 @@ def run_evaluate(
             start_new_session=True,
         )
 
+        log_lines.append("CheckML evaluation started.")
+        save_log()
+        live_process_state = "running"
+        _write_live_status(log_path, live_process_state)
+
         output_queue: queue.Queue[str] = queue.Queue()
 
         def read_output() -> None:
             assert process is not None and process.stdout is not None
-            for output_line in process.stdout:
-                output_queue.put(output_line.rstrip())
+            assert log_path is not None
+            with log_path.open("a", encoding="utf-8", buffering=1) as log_handle:
+                for output_line in process.stdout:
+                    clean_line = output_line.rstrip()
+                    output_queue.put(clean_line)
+                    public_line = re.sub(
+                        "ROBERT", "CheckML", clean_line, flags=re.IGNORECASE
+                    )
+                    log_handle.write(public_line + "\n")
 
         reader = threading.Thread(target=read_output, daemon=True)
         reader.start()
         started_at = time.monotonic()
-        last_update = 0.0
+        last_heartbeat = 0.0
 
-        log_lines.append("CheckML evaluation started.")
         yield (
             "⏳ CheckML is evaluating the model…",
             _diagnostic_dashboard(None, "running"),
@@ -3314,17 +3416,16 @@ def run_evaluate(
             _empty_interactive_figure("CheckML is running…"),
             {},
             _empty_datapoint_panel(),
-            save_log(),
+            str(log_path),
             _workflow_progress_html(log_lines, "running"),
+            {"path": str(log_path)},
         )
 
         timed_out = False
         while process.poll() is None or not output_queue.empty():
-            received_output = False
             while True:
                 try:
                     log_lines.append(output_queue.get_nowait())
-                    received_output = True
                 except queue.Empty:
                     break
 
@@ -3338,26 +3439,9 @@ def run_evaluate(
                 break
 
             now = time.monotonic()
-            if received_output and now - last_update >= LIVE_LOG_UPDATE_SECONDS:
-                visible_log = public_log()
-                yield (
-                    gr.skip(),
-                    gr.skip(),
-                    visible_log,
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    gr.skip(),
-                    save_log(),
-                    _workflow_progress_html(log_lines, "running"),
-                )
-                last_update = now
+            if now - last_heartbeat >= 1.0:
+                _write_live_status(log_path, "running")
+                last_heartbeat = now
             time.sleep(0.12)
 
         reader.join(timeout=1)
@@ -3370,6 +3454,9 @@ def run_evaluate(
 
         visible_log = public_log()
         if timed_out:
+            live_process_state = "error"
+            save_log()
+            _write_live_status(log_path, live_process_state)
             yield (
                 "❌ The calculation timed out.",
                 _diagnostic_dashboard(None, "error"),
@@ -3386,9 +3473,13 @@ def run_evaluate(
                 _empty_datapoint_panel(),
                 save_log(),
                 _workflow_progress_html(log_lines, "error"),
+                {"path": str(log_path)},
             )
             return
         if process.returncode != 0:
+            live_process_state = "error"
+            save_log()
+            _write_live_status(log_path, live_process_state)
             yield (
                 f"❌ The evaluation stopped with exit code {process.returncode}.",
                 _diagnostic_dashboard(None, "error"),
@@ -3405,9 +3496,12 @@ def run_evaluate(
                 _empty_datapoint_panel(),
                 save_log(),
                 _workflow_progress_html(log_lines, "error"),
+                {"path": str(log_path)},
             )
             return
 
+        live_process_state = "finalizing"
+        _write_live_status(log_path, live_process_state)
         reports = _collect_reports(run_directory)
         report_paths: list[str] = []
         if reports:
@@ -3482,6 +3576,8 @@ def run_evaluate(
             status += f" {len(report_paths)} {report_word} detected."
         else:
             status += " No PDF file was found; check the log and ZIP archive."
+        live_process_state = "success"
+        _write_live_status(log_path, live_process_state)
         yield (
             status,
             _diagnostic_dashboard(
@@ -3500,10 +3596,14 @@ def run_evaluate(
             initial_panel,
             log_download_path,
             _workflow_progress_html(log_lines, "success"),
+            {"path": str(log_path)},
         )
 
     except Exception as exc:
         log_lines.append(f"ERROR: {exc}")
+        live_process_state = "input_error" if process is None else "error"
+        saved_log_path = save_log()
+        _write_live_status(log_path, live_process_state)
         error_text = str(exc)
         if error_text.startswith("Input validation failed:"):
             validation_details = error_text.split(":", 1)[1].strip().replace("• ", "- ")
@@ -3527,15 +3627,19 @@ def run_evaluate(
             _empty_interactive_figure("The calculation could not be started."),
             {},
             _empty_datapoint_panel(),
-            save_log(),
+            saved_log_path,
             _workflow_progress_html(
                 log_lines,
                 "input_error" if process is None else "error",
             ),
+            {"path": str(log_path)},
         )
     finally:
         if process is not None and process.poll() is None:
             _terminate_process(process)
+            if live_process_state == "running":
+                live_process_state = "stopped"
+                _write_live_status(log_path, live_process_state)
 
 
 with gr.Blocks(title=APP_TITLE) as demo:
@@ -3685,6 +3789,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
     workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
     diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
     plot_store = gr.State({})
+    live_log_state = gr.State(None)
+    live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
     with gr.Tabs(elem_classes="results-card"):
         with gr.Tab("Report & downloads"):
             with gr.Row():
@@ -3750,6 +3856,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 max_lines=30,
                 interactive=False,
             )
+            refresh_log_button = gr.Button("Refresh log now", size="sm")
             log_download = gr.File(
                 label="Download complete CheckML log (.txt)",
                 interactive=False,
@@ -3885,11 +3992,27 @@ with gr.Blocks(title=APP_TITLE) as demo:
             detail_panel,
             log_download,
             workflow_progress,
+            live_log_state,
         ],
         concurrency_limit=MAX_CONCURRENT_JOBS,
         concurrency_id="robert_calculation",
     )
     stop_button.click(fn=None, cancels=[run_event])
+
+    live_log_timer.tick(
+        fn=poll_live_log,
+        inputs=live_log_state,
+        outputs=[console, workflow_progress],
+        queue=False,
+        show_progress="hidden",
+    )
+    refresh_log_button.click(
+        fn=poll_live_log,
+        inputs=live_log_state,
+        outputs=[console, workflow_progress],
+        queue=False,
+        show_progress="hidden",
+    )
 
     plot_source.change(
         fn=_reset_interactive_plots,
