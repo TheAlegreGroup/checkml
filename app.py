@@ -185,6 +185,7 @@ INTERACTIVE_VIEWS = [
     "Outlier analysis",
     "Williams plot",
 ]
+CHECKML_STAGES = ("INPUT CHECK", "EVALUATE", "PREDICT", "REPORT")
 
 
 # ROBERT remains the sole source of the scientific values used by the two
@@ -637,6 +638,70 @@ CSS = """
 #run-status {
     border-left: 3px solid #6366f1;
     padding: .45rem .8rem;
+}
+.workflow-progress {
+    background: color-mix(in srgb, var(--block-background-fill) 94%, #4f46e5 6%);
+    border: 1px solid color-mix(in srgb, var(--border-color-primary) 70%, #6366f1 30%);
+    border-radius: 14px;
+    margin: .45rem 0 1rem;
+    padding: .85rem 1rem 1rem;
+}
+.workflow-progress-header {
+    align-items: center;
+    display: flex;
+    gap: .75rem;
+    justify-content: space-between;
+    margin-bottom: .55rem;
+}
+.workflow-progress-header span {
+    color: var(--body-text-color-subdued);
+    font-size: .82rem;
+}
+.workflow-progress-track {
+    background: color-mix(in srgb, var(--border-color-primary) 75%, transparent);
+    border-radius: 999px;
+    height: 8px;
+    overflow: hidden;
+}
+.workflow-progress-fill {
+    background: linear-gradient(90deg, #4f46e5, #2563eb, #06b6d4);
+    border-radius: inherit;
+    height: 100%;
+    transition: width .35s ease;
+}
+.workflow-steps {
+    display: grid;
+    gap: .55rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: .8rem;
+}
+.workflow-step {
+    align-items: center;
+    border-radius: 10px;
+    color: var(--body-text-color-subdued);
+    display: flex;
+    font-size: .76rem;
+    font-weight: 750;
+    gap: .4rem;
+    justify-content: center;
+    padding: .42rem .3rem;
+}
+.workflow-step-icon {
+    align-items: center;
+    border: 1px solid currentColor;
+    border-radius: 50%;
+    display: inline-flex;
+    height: 1.35rem;
+    justify-content: center;
+    width: 1.35rem;
+}
+.workflow-step.complete { background: rgba(16,185,129,.12); color: #10b981; }
+.workflow-step.active { background: rgba(59,130,246,.14); color: #3b82f6; }
+.workflow-step.failed { background: rgba(239,68,68,.14); color: #ef4444; }
+.workflow-step.pending { opacity: .68; }
+@media (max-width: 720px) {
+    .workflow-steps { grid-template-columns: 1fr; }
+    .workflow-step { justify-content: flex-start; }
 }
 .input-status-panel {
     border: 2px solid var(--status-color, #6366f1);
@@ -2955,6 +3020,72 @@ def _picker_params_dataframe(
     return pd.DataFrame(rows)
 
 
+def _workflow_progress_html(
+    log_lines: list[str] | None,
+    state: str = "idle",
+) -> str:
+    """Render progress for CheckML's evaluation-only workflow."""
+    combined_log = "\n".join(log_lines or []).upper()
+    if re.search(r"\bREPORT\b", combined_log):
+        active_index = 3
+    elif re.search(r"\bPREDICT\b", combined_log):
+        active_index = 2
+    else:
+        # Reaching the subprocess means the input check already passed and the
+        # dedicated EVALUATE workflow is active.
+        active_index = 1
+
+    if state == "success":
+        completed = len(CHECKML_STAGES)
+        active_index = -1
+        headline = "Evaluation completed"
+        progress = 100.0
+    elif state == "input_error":
+        completed = 0
+        active_index = 0
+        headline = "Input check failed"
+        progress = 0.0
+    elif state == "error":
+        completed = max(0, active_index)
+        headline = f"Stopped in {CHECKML_STAGES[active_index]}"
+        progress = 100.0 * completed / len(CHECKML_STAGES)
+    elif state == "running":
+        completed = active_index
+        headline = f"Running {CHECKML_STAGES[active_index]}"
+        progress = 100.0 * (completed + 0.35) / len(CHECKML_STAGES)
+    else:
+        completed = 0
+        active_index = -1
+        headline = "Waiting to start"
+        progress = 0.0
+
+    steps: list[str] = []
+    for index, stage in enumerate(CHECKML_STAGES):
+        if state == "success" or index < active_index:
+            step_state, symbol = "complete", "✓"
+        elif index == active_index and state in {"error", "input_error"}:
+            step_state, symbol = "failed", "×"
+        elif index == active_index and state == "running":
+            step_state, symbol = "active", "●"
+        else:
+            step_state, symbol = "pending", str(index + 1)
+        steps.append(
+            f'<div class="workflow-step {step_state}">'
+            f'<span class="workflow-step-icon">{symbol}</span>'
+            f'<span>{html.escape(stage)}</span></div>'
+        )
+
+    return (
+        '<div class="workflow-progress">'
+        '<div class="workflow-progress-header">'
+        f'<strong>{html.escape(headline)}</strong>'
+        f'<span>{completed}/{len(CHECKML_STAGES)} stages completed</span></div>'
+        '<div class="workflow-progress-track">'
+        f'<div class="workflow-progress-fill" style="width:{progress:.1f}%"></div></div>'
+        f'<div class="workflow-steps">{"".join(steps)}</div></div>'
+    )
+
+
 def run_evaluate(
     training_csv: str | None,
     target: str | None,
@@ -3161,6 +3292,7 @@ def run_evaluate(
             _empty_interactive_figure("CheckML is running…"),
             {},
             _empty_datapoint_panel(),
+            _workflow_progress_html(log_lines, "running"),
         )
 
         timed_out = False
@@ -3199,6 +3331,7 @@ def run_evaluate(
                     _empty_interactive_figure("CheckML is running…"),
                     {},
                     _empty_datapoint_panel(),
+                    _workflow_progress_html(log_lines, "running"),
                 )
                 last_update = now
             time.sleep(0.12)
@@ -3227,6 +3360,7 @@ def run_evaluate(
                 _empty_interactive_figure("The calculation timed out."),
                 {},
                 _empty_datapoint_panel(),
+                _workflow_progress_html(log_lines, "error"),
             )
             return
         if process.returncode != 0:
@@ -3244,6 +3378,7 @@ def run_evaluate(
                 _empty_interactive_figure("The evaluation did not finish successfully."),
                 {},
                 _empty_datapoint_panel(),
+                _workflow_progress_html(log_lines, "error"),
             )
             return
 
@@ -3336,6 +3471,7 @@ def run_evaluate(
             *interactive_figures,
             plot_store,
             initial_panel,
+            _workflow_progress_html(log_lines, "success"),
         )
 
     except Exception as exc:
@@ -3363,6 +3499,10 @@ def run_evaluate(
             _empty_interactive_figure("The calculation could not be started."),
             {},
             _empty_datapoint_panel(),
+            _workflow_progress_html(
+                log_lines,
+                "input_error" if process is None else "error",
+            ),
         )
     finally:
         if process is not None and process.poll() is None:
@@ -3513,6 +3653,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
 
     gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
     run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
+    workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
     diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
     plot_store = gr.State({})
     with gr.Tabs(elem_classes="results-card"):
@@ -3709,6 +3850,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             williams_plot,
             plot_store,
             detail_panel,
+            workflow_progress,
         ],
         concurrency_limit=MAX_CONCURRENT_JOBS,
         concurrency_id="robert_calculation",

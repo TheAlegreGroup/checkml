@@ -106,6 +106,8 @@ databases, or users who prefer a private offline workflow, can use the
 CheckML keeps ROBERT's reports and calculations intact, while adding:
 
 - an immediate target-distribution plot after CSV upload;
+- a live `INPUT CHECK → EVALUATE → PREDICT → REPORT` progress bar that marks
+  completed, active, pending and failed stages;
 - a prominent severe/moderate/passed dashboard parsed from the ROBERT PDFs;
 - reliable page-by-page previews and downloads for every generated PDF;
 - interactive observed-vs-predicted, outlier and Williams plots using the exact
