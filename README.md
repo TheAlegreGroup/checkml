@@ -26,15 +26,17 @@ The dashboard shows:
 - the interpolation and boundary robustness scores out of 10 (boundary
   robustness is explicitly disabled for classification);
 - the overall model assessment;
-- ROBERT's severe warnings in red and moderate warnings in amber;
-- every failed or partially passed scored check, not only the warnings that fit
-  in the PDF summary box;
+- the complete severe- and moderate-warning summary in red and amber, including
+  entries replaced by an ellipsis when the PDF box has insufficient space;
 - one green confirmation when no severe or moderate warnings are present;
 - the report's full overall assessment prominently before the score cards;
 - the original PDF reports, figures, predictions and complete ZIP archive.
 
-The scores, component values and warning text are read directly from the PDF
-report produced by ROBERT. CheckML does not define a separate scoring system.
+The scores and overall assessment are read directly from the PDF report. The
+warning summary is captured from ROBERT's own complete severe/moderate lists
+before the PDF layout truncates them. Individual Section B scoring components
+are not repeated as additional warning cards. CheckML does not define a
+separate scoring or warning system.
 
 ## ROBERT development branch
 

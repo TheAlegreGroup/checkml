@@ -6,6 +6,7 @@ import html
 import hashlib
 import importlib.util
 import inspect
+import json
 import os
 import queue
 import re
@@ -192,9 +193,11 @@ INTERACTIVE_VIEWS = [
 # so its PNGs and reports are unchanged.
 ROBERT_CAPTURE_RUNNER = r'''from __future__ import annotations
 
+import json
 import os
 import runpy
 import inspect
+import sys
 
 import numpy as np
 import pandas as pd
@@ -205,6 +208,69 @@ _original_outlier_plot = robert_utils.outlier_plot
 _original_applicability_domain_plot = robert_utils.applicability_domain_plot
 _original_williams_plot = robert_utils._williams_plot
 _williams_context = {}
+_warning_summary = {"severe": [], "moderate": []}
+
+
+def _warning_strings(value):
+    """Extract plain warning text without serializing arbitrary objects."""
+    if isinstance(value, str):
+        text = value.strip()
+        if text.lower() in {"severe", "moderate", "warning", "warnings"}:
+            return []
+        return [text] if len(text) > 4 else []
+    if isinstance(value, (list, tuple, set)):
+        strings = []
+        for item in value:
+            strings.extend(_warning_strings(item))
+        return strings
+    return []
+
+
+def _remember_warnings(severity, value):
+    if severity not in _warning_summary:
+        return
+    for warning in _warning_strings(value):
+        if warning not in _warning_summary[severity]:
+            _warning_summary[severity].append(warning)
+
+
+def _capture_warning_locals(frame, event, return_value):
+    """Capture ROBERT's complete report-summary lists before PDF truncation.
+
+    The PDF renderer may replace the final summary entry with an ellipsis when
+    space is tight. At function return, the original severe/moderate warning
+    lists are still present in the report builder's local variables.
+    """
+    if event != "return":
+        return
+    filename = str(frame.f_code.co_filename).replace("\\", "/").lower()
+    if "/robert/" not in filename:
+        return
+
+    candidates = list(frame.f_locals.items())
+    owner = frame.f_locals.get("self")
+    if owner is not None:
+        try:
+            candidates.extend(vars(owner).items())
+        except TypeError:
+            pass
+    if "warn" in frame.f_code.co_name.lower():
+        candidates.append(("warning_return", return_value))
+    for variable_name, value in candidates:
+        name = str(variable_name).lower()
+        if "warn" not in name:
+            continue
+        if "severe" in name:
+            _remember_warnings("severe", value)
+        elif "moderate" in name:
+            _remember_warnings("moderate", value)
+        elif isinstance(value, dict):
+            for key, nested_value in value.items():
+                key_name = str(key).lower()
+                if "severe" in key_name:
+                    _remember_warnings("severe", nested_value)
+                elif "moderate" in key_name:
+                    _remember_warnings("moderate", nested_value)
 
 
 def _capture_path(path_n_suffix, prefix):
@@ -377,7 +443,13 @@ robert_utils.outlier_plot = _capture_outlier_plot
 robert_utils.applicability_domain_plot = _capture_applicability_domain
 robert_utils._williams_plot = _capture_williams_plot
 
-runpy.run_module("robert", run_name="__main__")
+sys.setprofile(_capture_warning_locals)
+try:
+    runpy.run_module("robert", run_name="__main__")
+finally:
+    sys.setprofile(None)
+    with open("CheckML_warning_summary.json", "w", encoding="utf-8") as capture_file:
+        json.dump(_warning_summary, capture_file, ensure_ascii=False, indent=2)
 '''
 
 
@@ -1743,6 +1815,52 @@ def _extract_warning_sections(lines: list[str]) -> tuple[list[str], list[str]]:
     return severe, moderate
 
 
+def _captured_warning_summary(run_directory: Path) -> dict[str, list[str]]:
+    """Load the complete report-summary lists captured before PDF layout."""
+    capture_path = run_directory / "CheckML_warning_summary.json"
+    summary: dict[str, list[str]] = {"severe": [], "moderate": []}
+    try:
+        payload = json.loads(capture_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return summary
+
+    for severity in summary:
+        values = payload.get(severity, []) if isinstance(payload, dict) else []
+        if not isinstance(values, list):
+            continue
+        for value in values:
+            warning = _clean_report_line(str(value))
+            lower = warning.lower()
+            if not warning or re.fullmatch(r"[.\u2026\u00b7\u2022\s_-]+", warning):
+                continue
+            if lower in {
+                "no severe warnings",
+                "no moderate warnings",
+                "severe warnings",
+                "moderate warnings",
+            }:
+                continue
+            if warning not in summary[severity]:
+                summary[severity].append(warning)
+    return summary
+
+
+def _merge_report_warnings(
+    visible: list[str], captured: list[str] | None
+) -> list[str]:
+    """Keep PDF order and append summary warnings hidden by its ellipsis."""
+    merged: list[str] = []
+    seen: set[str] = set()
+    for warning in [*visible, *(captured or [])]:
+        cleaned = _clean_report_line(str(warning))
+        normalized = re.sub(r"[^a-z0-9]+", " ", cleaned.lower()).strip()
+        if not normalized or normalized in seen:
+            continue
+        seen.add(normalized)
+        merged.append(cleaned)
+    return merged
+
+
 def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
     text = _extract_report_text(report_path)
     lines = [line for line in text.splitlines() if _clean_report_line(line)]
@@ -1857,6 +1975,7 @@ def _diagnostic_dashboard(
     report_paths: list[Path] | None,
     state: str = "empty",
     problem_type: str | None = None,
+    captured_warnings: dict[str, list[str]] | None = None,
 ) -> str:
     if not report_paths:
         messages = {
@@ -1879,51 +1998,32 @@ def _diagnostic_dashboard(
         boundary_colour, boundary_rating = _score_presentation(
             diagnostic["boundary_score"]
         )
-        severe_warnings = [
+        visible_severe = [
             str(warning)
             for warning in diagnostic["severe"]
             if "no severe warnings" not in str(warning).lower()
         ]
-        moderate_warnings = [
+        visible_moderate = [
             str(warning)
             for warning in diagnostic["moderate"]
             if "no moderate warnings" not in str(warning).lower()
         ]
+        severe_warnings = _merge_report_warnings(
+            visible_severe,
+            (captured_warnings or {}).get("severe"),
+        )
+        moderate_warnings = _merge_report_warnings(
+            visible_moderate,
+            (captured_warnings or {}).get("moderate"),
+        )
 
-        # The PDF summary box is intentionally short. Its detailed scoring
-        # section still contains every triggered check, so combine both sources
-        # and deduplicate them instead of restricting the web UI to the few
-        # warnings that fit in the summary layout.
+        # Mirror the report-summary categories only. The runtime capture keeps
+        # entries hidden by the PDF's final ellipsis, while Section B's scored
+        # components remain explanations rather than extra warning cards.
         severe_items: list[tuple[str, str]] = [(warning, "") for warning in severe_warnings]
         moderate_items: list[tuple[str, str]] = [
             (warning, "") for warning in moderate_warnings
         ]
-        for component in diagnostic["components"]:
-            state_name = str(component.get("state", ""))
-            if state_name not in {"fail", "warning"}:
-                continue
-            number = str(component.get("number", "")).strip()
-            title = str(component.get("title", "")).strip()
-            label = f"{number} {title}".strip()
-            detail = str(component.get("detail", "") or "").strip()
-            if state_name == "fail":
-                severe_items.append((label, detail))
-            else:
-                moderate_items.append((label, detail))
-
-        def unique_warning_items(items: list[tuple[str, str]]) -> list[tuple[str, str]]:
-            unique: list[tuple[str, str]] = []
-            seen: set[str] = set()
-            for title, detail in items:
-                normalized = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
-                if not normalized or normalized in seen:
-                    continue
-                seen.add(normalized)
-                unique.append((title, detail))
-            return unique
-
-        severe_items = unique_warning_items(severe_items)
-        moderate_items = unique_warning_items(moderate_items)
 
         warning_cards: list[str] = []
         for warning, detail in severe_items:
@@ -1951,7 +2051,7 @@ def _diagnostic_dashboard(
                 '<h4>No severe or moderate warnings were detected.</h4></article>'
             )
         warnings_heading = (
-            "All triggered warnings"
+            "Report warnings"
             if severe_items or moderate_items
             else "Warning checks"
         )
@@ -3156,6 +3256,7 @@ def run_evaluate(
             training_data,
             external_data,
         )
+        captured_warnings = _captured_warning_summary(run_directory)
         # Capture tables are an internal bridge between ROBERT and Plotly, not
         # new ROBERT result files. Keep the downloaded ZIP identical in spirit
         # to a normal ROBERT run.
@@ -3164,6 +3265,10 @@ def run_evaluate(
                 capture_path.unlink()
             except OSError:
                 pass
+        try:
+            (run_directory / "CheckML_warning_summary.json").unlink()
+        except OSError:
+            pass
 
         archive_base = JOB_ROOT / f"{run_directory.name}_CheckML_results"
         archive_path = shutil.make_archive(
@@ -3195,7 +3300,11 @@ def run_evaluate(
             status += " No PDF file was found; check the log and ZIP archive."
         yield (
             status,
-            _diagnostic_dashboard(reports, problem_type=problem_type),
+            _diagnostic_dashboard(
+                reports,
+                problem_type=problem_type,
+                captured_warnings=captured_warnings,
+            ),
             visible_log,
             report_paths or None,
             archive_path,
