@@ -109,6 +109,9 @@ CheckML keeps ROBERT's reports and calculations intact, while adding:
 - molecule and datapoint details that update on hover;
 - the complete ROBERT output as a ZIP archive.
 
+The raw-results download uses the clean filename `CheckML_results.zip`; each
+job remains isolated internally so concurrent users cannot overwrite it.
+
 ## Hardware and data
 
 The Space is intended for CPU hardware; a GPU is not required. By default it

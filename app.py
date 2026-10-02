@@ -3270,7 +3270,11 @@ def run_evaluate(
         except OSError:
             pass
 
-        archive_base = JOB_ROOT / f"{run_directory.name}_CheckML_results"
+        # Keep concurrent jobs isolated internally while exposing a clean,
+        # stable download name to the user.
+        download_directory = JOB_ROOT / f"{run_directory.name}_downloads"
+        download_directory.mkdir(parents=True, exist_ok=True)
+        archive_base = download_directory / "CheckML_results"
         archive_path = shutil.make_archive(
             str(archive_base), "zip", root_dir=run_directory
         )
