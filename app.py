@@ -129,10 +129,15 @@ def _load_latest_robert_branch() -> str:
 ROBERT_RUNTIME_REVISION = _load_latest_robert_branch()
 
 import gradio as gr
-import fitz
+import pymupdf
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+
+
+# PyMuPDF renamed its public import from ``fitz`` to ``pymupdf``. Keep the
+# short internal alias without triggering the deprecated-import warning.
+fitz = pymupdf
 
 
 APP_TITLE = "CheckML"
@@ -1243,6 +1248,20 @@ def inspect_training_csv(
         _distribution_figure(dataframe, target_value),
         gr.Button(interactive=valid),
         gr.skip(),
+    )
+
+
+def reset_training_csv() -> tuple[object, ...]:
+    """Reset dataset-dependent controls when the user clears the file widget."""
+    target, names, smiles = _empty_column_controls()
+    return (
+        pd.DataFrame(),
+        target,
+        names,
+        smiles,
+        _initial_upload_message(),
+        _empty_distribution_figure(),
+        gr.Button(interactive=False),
     )
 
 
@@ -3386,9 +3405,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    # ``input`` reacts to user uploads/removals without recursively firing when
-    # an oversized or invalid upload is cleared by this validation callback.
-    training_file.input(
+    # File components in Gradio 6 expose upload/clear events rather than the
+    # generic input event. Keeping them separate also prevents a rejected file
+    # from recursively replacing its own validation message.
+    training_file.upload(
         fn=inspect_training_csv,
         inputs=[training_file, problem_type, model_source],
         outputs=[
@@ -3401,6 +3421,20 @@ with gr.Blocks(title=APP_TITLE) as demo:
             run_button,
             training_file,
         ],
+    )
+    training_file.clear(
+        fn=reset_training_csv,
+        inputs=None,
+        outputs=[
+            preview,
+            target_column,
+            names_column,
+            smiles_column,
+            file_status,
+            distribution_plot,
+            run_button,
+        ],
+        queue=False,
     )
 
     target_column.change(
