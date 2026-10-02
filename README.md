@@ -108,6 +108,8 @@ CheckML keeps ROBERT's reports and calculations intact, while adding:
 - an immediate target-distribution plot after CSV upload;
 - a live `INPUT CHECK → EVALUATE → PREDICT → REPORT` progress bar that marks
   completed, active, pending and failed stages;
+- a lightweight Live log that updates once per second without retransmitting
+  unchanged plots, plus a complete downloadable `CheckML_log.txt`;
 - a prominent severe/moderate/passed dashboard parsed from the ROBERT PDFs;
 - reliable page-by-page previews and downloads for every generated PDF;
 - interactive observed-vs-predicted, outlier and Williams plots using the exact

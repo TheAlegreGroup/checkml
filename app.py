@@ -161,7 +161,8 @@ TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
 CPU_THREADS = max(1, int(os.getenv("ROBERT_CPU_THREADS", "2")))
 MAX_CONCURRENT_JOBS = max(1, int(os.getenv("ROBERT_MAX_CONCURRENT_JOBS", "1")))
 JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
-MAX_LOG_CHARS = 120_000
+MAX_LIVE_LOG_CHARS = int(os.getenv("CHECKML_MAX_LIVE_LOG_CHARS", "30000"))
+LIVE_LOG_UPDATE_SECONDS = float(os.getenv("CHECKML_LIVE_LOG_UPDATE_SECONDS", "1.0"))
 MAX_GALLERY_IMAGES = 24
 MAX_PDF_PREVIEW_PAGES = 40
 
@@ -3102,11 +3103,31 @@ def run_evaluate(
     """Evaluate one existing model with ROBERT's dedicated EVALUATE module."""
     process: subprocess.Popen[str] | None = None
     log_lines: list[str] = []
+    run_directory: Path | None = None
+    log_path: Path | None = None
 
     def public_log() -> str:
         """Keep backend package names out of the public CheckML interface."""
-        visible = "\n".join(log_lines)[-MAX_LOG_CHARS:]
+        visible = "\n".join(log_lines)[-MAX_LIVE_LOG_CHARS:]
         return re.sub("ROBERT", "CheckML", visible, flags=re.IGNORECASE)
+
+    def save_log() -> str:
+        """Persist the complete log independently of the lightweight viewer."""
+        nonlocal log_path
+        if log_path is None:
+            if run_directory is not None:
+                log_path = run_directory / "CheckML_log.txt"
+            else:
+                descriptor, temporary_path = tempfile.mkstemp(
+                    prefix="CheckML_log_", suffix=".txt", dir=JOB_ROOT
+                )
+                os.close(descriptor)
+                log_path = Path(temporary_path)
+        complete_log = re.sub(
+            "ROBERT", "CheckML", "\n".join(log_lines), flags=re.IGNORECASE
+        )
+        log_path.write_text(complete_log + "\n", encoding="utf-8")
+        return str(log_path)
 
     try:
         if not training_csv:
@@ -3172,6 +3193,7 @@ def run_evaluate(
         # check above has passed.
         _cleanup_old_jobs()
         run_directory = Path(tempfile.mkdtemp(prefix="job_", dir=JOB_ROOT))
+        log_path = run_directory / "CheckML_log.txt"
         training_path = run_directory / "training.csv"
 
         # SMILES is retained in memory for the molecule-on-hover panel, but it
@@ -3292,6 +3314,7 @@ def run_evaluate(
             _empty_interactive_figure("CheckML is running…"),
             {},
             _empty_datapoint_panel(),
+            save_log(),
             _workflow_progress_html(log_lines, "running"),
         )
 
@@ -3315,22 +3338,23 @@ def run_evaluate(
                 break
 
             now = time.monotonic()
-            if received_output and now - last_update >= 0.35:
+            if received_output and now - last_update >= LIVE_LOG_UPDATE_SECONDS:
                 visible_log = public_log()
                 yield (
-                    "⏳ CheckML is evaluating the model…",
-                    _diagnostic_dashboard(None, "running"),
+                    gr.skip(),
+                    gr.skip(),
                     visible_log,
-                    None,
-                    None,
-                    [],
-                    _report_preview_html(None),
-                    gr.Dropdown(choices=[], value=None),
-                    _empty_interactive_figure("CheckML is running…"),
-                    _empty_interactive_figure("CheckML is running…"),
-                    _empty_interactive_figure("CheckML is running…"),
-                    {},
-                    _empty_datapoint_panel(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    gr.skip(),
+                    save_log(),
                     _workflow_progress_html(log_lines, "running"),
                 )
                 last_update = now
@@ -3360,6 +3384,7 @@ def run_evaluate(
                 _empty_interactive_figure("The calculation timed out."),
                 {},
                 _empty_datapoint_panel(),
+                save_log(),
                 _workflow_progress_html(log_lines, "error"),
             )
             return
@@ -3378,6 +3403,7 @@ def run_evaluate(
                 _empty_interactive_figure("The evaluation did not finish successfully."),
                 {},
                 _empty_datapoint_panel(),
+                save_log(),
                 _workflow_progress_html(log_lines, "error"),
             )
             return
@@ -3427,6 +3453,7 @@ def run_evaluate(
         # stable download name to the user.
         download_directory = JOB_ROOT / f"{run_directory.name}_downloads"
         download_directory.mkdir(parents=True, exist_ok=True)
+        log_download_path = save_log()
         archive_base = download_directory / "CheckML_results"
         archive_path = shutil.make_archive(
             str(archive_base), "zip", root_dir=run_directory
@@ -3471,6 +3498,7 @@ def run_evaluate(
             *interactive_figures,
             plot_store,
             initial_panel,
+            log_download_path,
             _workflow_progress_html(log_lines, "success"),
         )
 
@@ -3499,6 +3527,7 @@ def run_evaluate(
             _empty_interactive_figure("The calculation could not be started."),
             {},
             _empty_datapoint_panel(),
+            save_log(),
             _workflow_progress_html(
                 log_lines,
                 "input_error" if process is None else "error",
@@ -3721,6 +3750,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 max_lines=30,
                 interactive=False,
             )
+            log_download = gr.File(
+                label="Download complete CheckML log (.txt)",
+                interactive=False,
+            )
 
     gr.HTML(
         """
@@ -3850,6 +3883,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             williams_plot,
             plot_store,
             detail_panel,
+            log_download,
             workflow_progress,
         ],
         concurrency_limit=MAX_CONCURRENT_JOBS,
