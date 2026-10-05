@@ -1310,15 +1310,15 @@ def _problem_type_controls(
         except ValueError:
             pass
     if not message:
-        return gr.update(value="", visible=False), gr.update(value=False, visible=False)
+        return gr.HTML(value="", visible=False), gr.Checkbox(value=False, visible=False)
     warning = (
         '<div class="input-status-panel caution">'
         '<div class="input-status-title">&#9888; Input check — confirm problem type</div>'
         f'<p>{html.escape(message)}</p></div>'
     )
     return (
-        gr.update(value=warning, visible=True),
-        gr.update(value=False, visible=True,
+        gr.HTML(value=warning, visible=True),
+        gr.Checkbox(value=False, visible=True,
                     label=f"I confirm: continue with {problem_type.lower()}"),
     )
 
@@ -1741,19 +1741,11 @@ def update_model_source(
     csv_source = source == MODEL_SOURCE_CSV
     file_source = source == MODEL_SOURCE_FILE and ALLOW_PICKLE_MODELS
     return (
-        gr.update(visible=picker),
-        gr.update(visible=picker),
-        gr.update(visible=csv_source),
-        gr.update(visible=file_source),
+        gr.Dropdown(visible=picker),
+        gr.Dataframe(visible=picker),
+        gr.File(visible=csv_source),
+        gr.File(visible=file_source),
     )
-
-
-def update_problem_type_configuration(csv_path, target, problem_type):
-    """Update model controls and the warning together from the selected type."""
-    warning_controls = _problem_type_controls(csv_path, target, problem_type)
-    model_controls = update_estimator_list(problem_type)
-    return (*model_controls, gr.update(visible=False),
-            gr.update(visible=False), *warning_controls)
 
 
 def update_estimator_list(
@@ -1769,9 +1761,9 @@ def update_estimator_list(
     )
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
-        gr.update(choices=model_choices, value=model_value),
-        gr.update(choices=names, value=selected, visible=classification),
-        gr.update(
+        gr.Dropdown(choices=model_choices, value=model_value),
+        gr.Dropdown(choices=names, value=selected, visible=classification),
+        gr.Dataframe(
             value=_constructor_parameter_rows(selected, problem_type),
             visible=classification,
         ),
@@ -1781,7 +1773,7 @@ def update_estimator_list(
 def update_estimator_parameters(
     model_name: str | None, problem_type: str
 ) -> gr.Dataframe:
-    return gr.update(value=_constructor_parameter_rows(model_name, problem_type))
+    return gr.Dataframe(value=_constructor_parameter_rows(model_name, problem_type))
 
 
 def _cleanup_old_jobs() -> None:
@@ -4052,6 +4044,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
         target_column,
         names_column,
         smiles_column,
+        problem_type,
+        model_source,
     ):
         validation_control.change(
             fn=validate_training_selection,
@@ -4060,7 +4054,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             queue=False,
         )
 
-    model_source.input(
+    model_source.change(
         fn=update_model_source,
         inputs=model_source,
         outputs=[
@@ -4072,30 +4066,20 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
 
-    problem_type_event = problem_type.input(
-        fn=update_problem_type_configuration,
-        inputs=[training_file, target_column, problem_type],
-        outputs=[model_source, sklearn_model, model_parameter_table,
-                 model_params_file, model_file,
-                 problem_type_warning, confirm_problem_type],
+    problem_type_event = problem_type.change(
+        fn=update_estimator_list,
+        inputs=problem_type,
+        outputs=[model_source, sklearn_model, model_parameter_table],
         queue=False,
-        trigger_mode="always_last",
     )
-
     problem_type_event.then(
-        fn=validate_training_selection,
-        inputs=validation_inputs,
-        outputs=[file_status, run_button],
-        queue=False,
-    )
-    model_source.input(
-        fn=validate_training_selection,
-        inputs=validation_inputs,
-        outputs=[file_status, run_button],
+        fn=_problem_type_controls,
+        inputs=[training_file, target_column, problem_type],
+        outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
 
-    sklearn_model.input(
+    sklearn_model.change(
         fn=update_estimator_parameters,
         inputs=[sklearn_model, problem_type],
         outputs=model_parameter_table,
