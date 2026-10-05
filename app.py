@@ -731,6 +731,10 @@ CSS = """
     --status-color: #ef4444;
     background: color-mix(in srgb, var(--block-background-fill) 87%, #ef4444 13%);
 }
+.input-status-panel.caution {
+    --status-color: #f59e0b;
+    background: color-mix(in srgb, var(--block-background-fill) 87%, #f59e0b 13%);
+}
 .input-status-title {
     color: var(--status-color);
     font-size: 1.16rem;
@@ -1240,6 +1244,53 @@ def _model_configuration_issue(problem_type: str, model_source: str | None) -> s
             "classification. Select a compatible scikit-learn classifier."
         )
     return None
+
+
+def _looks_like_classification_target(series: pd.Series) -> bool:
+    """Mirror ROBERT's practical binary-target warning before evaluation."""
+    values = series.loc[~_missing_mask(series)]
+    if values.empty:
+        return False
+    normalized = values.astype("string").str.strip().str.lower()
+    unique_text = set(normalized.dropna().tolist())
+    if unique_text and unique_text.issubset({"0", "0.0", "1", "1.0", "false", "true"}):
+        return len(unique_text) <= 2
+    return len(unique_text) == 2 and not pd.api.types.is_numeric_dtype(values)
+
+
+def _binary_regression_controls(
+    csv_path: str | None,
+    target: str | None,
+    problem_type: str,
+) -> tuple[gr.HTML, gr.Checkbox]:
+    """Show an explicit opt-in when a binary target is assigned to regression."""
+    mismatch = False
+    if csv_path and target and problem_type == "Regression":
+        try:
+            dataframe = _read_csv(csv_path)
+            mismatch = target in dataframe.columns and _looks_like_classification_target(
+                dataframe[target]
+            )
+        except ValueError:
+            mismatch = False
+    if not mismatch:
+        return gr.HTML(value="", visible=False), gr.Checkbox(value=False, visible=False)
+    warning = (
+        '<div class="input-status-panel caution">'
+        '<div class="input-status-title">&#9888; Possible classification target</div>'
+        '<p>The selected target contains two class-like values (for example, 0 and 1), '
+        'but <strong>Regression</strong> is selected. Change the problem type to '
+        '<strong>Classification</strong>, or confirm below that you intentionally want '
+        'to continue with a regression model.</p></div>'
+    )
+    return (
+        gr.HTML(value=warning, visible=True),
+        gr.Checkbox(
+            value=False,
+            visible=True,
+            label="Continue with regression despite the binary target",
+        ),
+    )
 
 
 def _loaded_dataset_status(
@@ -2044,7 +2095,9 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
 def _format_score(value: float | None) -> str:
     if value is None:
         return "—"
-    return str(int(value)) if float(value).is_integer() else f"{value:.1f}"
+    # ROBERT scores are discrete totals out of 10. Metrics such as R2/MCC may
+    # contain decimals, but the score card itself must never display them.
+    return str(int(round(float(value))))
 
 
 def _score_presentation(value: float | None) -> tuple[str, str]:
@@ -2483,7 +2536,7 @@ def _plot_prediction_source(
                 ).tolist()
                 guide_annotations.append(
                     {
-                        "text": "95% CI (±2 SD)",
+                        "text": "Prediction uncertainty: ±2 SD",
                         "x": 0.01,
                         "xref": "paper",
                         "y": 0.99,
@@ -2688,36 +2741,30 @@ def _plot_prediction_source(
     }
 
     figure = go.Figure()
-    figure.add_trace(
-        go.Scatter(
-            x=x_values,
-            y=y_values,
-            mode="markers",
-            customdata=customdata,
-            marker={
-                "color": [colour_map[set_name] for set_name in plot_sets],
-                "line": {"color": "#111827", "width": 1.15},
-                "opacity": 0.94,
-                "size": 10,
-            },
-            error_y=prediction_error_y,
-            name="Datapoints",
-            hovertemplate=hover_template,
-        )
-    )
     for set_name in discovered_sets:
+        indices = [
+            index for index, value in enumerate(plot_sets.tolist()) if value == set_name
+        ]
+        set_error_y = None
+        if prediction_error_y is not None:
+            set_error_y = dict(prediction_error_y)
+            error_values = prediction_error_y.get("array", [])
+            set_error_y["array"] = [error_values[index] for index in indices]
         figure.add_trace(
             go.Scatter(
-                x=[None],
-                y=[None],
+                x=[x_values[index] for index in indices],
+                y=[y_values[index] for index in indices],
                 mode="markers",
+                customdata=[customdata[index] for index in indices],
                 marker={
                     "color": colour_map[set_name],
-                    "line": {"color": "#111827", "width": 1},
-                    "size": 9,
+                    "line": {"color": "#111827", "width": 1.15},
+                    "opacity": 0.94,
+                    "size": 10,
                 },
+                error_y=set_error_y,
                 name=set_name,
-                hoverinfo="skip",
+                hovertemplate=hover_template,
             )
         )
     figure.update_layout(
@@ -3183,6 +3230,7 @@ def run_evaluate(
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
+    confirm_binary_regression: bool,
     test_csv: str | None,
     model_source: str,
     sklearn_model: str | None,
@@ -3253,6 +3301,29 @@ def run_evaluate(
         missing = [column for column in required_columns if column not in training_data.columns]
         if missing:
             raise ValueError("Columns not found in the CSV: " + ", ".join(missing))
+
+        classification_like_target = _looks_like_classification_target(
+            training_data[target]
+        )
+        if (
+            problem_type == "Regression"
+            and classification_like_target
+            and not confirm_binary_regression
+        ):
+            warning_message = (
+                "The selected target looks like a classification problem (for "
+                "example, values 0 and 1), but Regression is selected. Change the "
+                "problem type to Classification, or tick the confirmation box to "
+                "continue intentionally with regression."
+            )
+            gr.Warning(warning_message, duration=12)
+            yield (
+                f"⚠️ {warning_message}",
+                gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
+                gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
+                gr.skip(), gr.skip(), gr.skip(),
+            )
+            return
 
         descriptor_columns, input_issues = _dataset_validation_issues(
             training_data,
@@ -3582,7 +3653,9 @@ def run_evaluate(
             status,
             _diagnostic_dashboard(
                 reports,
-                problem_type=problem_type,
+                problem_type=(
+                    "Classification" if classification_like_target else problem_type
+                ),
                 captured_warnings=captured_warnings,
             ),
             visible_log,
@@ -3710,6 +3783,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="Problem type",
                 choices=["Regression", "Classification"],
                 value="Regression",
+            )
+            binary_target_warning = gr.HTML(value="", visible=False)
+            confirm_binary_regression = gr.Checkbox(
+                label="Continue with regression despite the binary target",
+                value=False,
+                visible=False,
             )
             test_file = gr.File(
                 label="External test dataset (.csv, optional)",
@@ -3877,7 +3956,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     # File components in Gradio 6 expose upload/clear events rather than the
     # generic input event. Keeping them separate also prevents a rejected file
     # from recursively replacing its own validation message.
-    training_file.upload(
+    training_upload_event = training_file.upload(
         fn=inspect_training_csv,
         inputs=[training_file, problem_type, model_source],
         outputs=[
@@ -3890,6 +3969,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
             run_button,
             training_file,
         ],
+    )
+    training_upload_event.then(
+        fn=_binary_regression_controls,
+        inputs=[training_file, target_column, problem_type],
+        outputs=[binary_target_warning, confirm_binary_regression],
+        queue=False,
     )
     training_file.clear(
         fn=reset_training_csv,
@@ -3905,11 +3990,32 @@ with gr.Blocks(title=APP_TITLE) as demo:
         ],
         queue=False,
     )
+    training_file.clear(
+        fn=lambda: (
+            gr.HTML(value="", visible=False),
+            gr.Checkbox(value=False, visible=False),
+        ),
+        inputs=None,
+        outputs=[binary_target_warning, confirm_binary_regression],
+        queue=False,
+    )
 
     target_column.change(
         fn=update_distribution,
         inputs=[training_file, target_column],
         outputs=distribution_plot,
+        queue=False,
+    )
+    target_column.change(
+        fn=_binary_regression_controls,
+        inputs=[training_file, target_column, problem_type],
+        outputs=[binary_target_warning, confirm_binary_regression],
+        queue=False,
+    )
+    problem_type.change(
+        fn=_binary_regression_controls,
+        inputs=[training_file, target_column, problem_type],
+        outputs=[binary_target_warning, confirm_binary_regression],
         queue=False,
     )
 
@@ -3969,6 +4075,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             names_column,
             smiles_column,
             problem_type,
+            confirm_binary_regression,
             test_file,
             model_source,
             sklearn_model,
