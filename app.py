@@ -1299,7 +1299,7 @@ def _problem_type_controls(
     csv_path: str | None,
     target: str | None,
     problem_type: str,
-) -> tuple[gr.HTML, gr.Checkbox]:
+) -> tuple[str, gr.Checkbox]:
     """Reset confirmation whenever the dataset, target or selected type changes."""
     message = ""
     if csv_path and target:
@@ -1310,14 +1310,14 @@ def _problem_type_controls(
         except ValueError:
             pass
     if not message:
-        return gr.HTML(value="", visible=False), gr.Checkbox(value=False, visible=False)
+        return "", gr.Checkbox(value=False, visible=False)
     warning = (
         '<div class="input-status-panel caution">'
         '<div class="input-status-title">&#9888; Input check — confirm problem type</div>'
         f'<p>{html.escape(message)}</p></div>'
     )
     return (
-        gr.HTML(value=warning, visible=True),
+        warning,
         gr.Checkbox(value=False, visible=True,
                     label=f"I confirm: continue with {problem_type.lower()}"),
     )
@@ -3803,7 +3803,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=["Regression", "Classification"],
                 value="Regression",
             )
-            problem_type_warning = gr.HTML(value="", visible=False)
+            problem_type_warning = gr.HTML(value="", container=False)
             confirm_problem_type = gr.Checkbox(
                 label="Confirm the selected problem type",
                 value=False,
@@ -4011,7 +4011,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     )
     training_file.clear(
         fn=lambda: (
-            gr.HTML(value="", visible=False),
+            "",
             gr.Checkbox(value=False, visible=False),
         ),
         inputs=None,
