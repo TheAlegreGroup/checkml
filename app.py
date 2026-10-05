@@ -153,8 +153,8 @@ gr.set_static_paths(paths=[REPORT_ROOT, LOGO_PATH])
 # Conservative defaults for a public, shared Space. They can be changed in the
 # Space Settings by adding variables with these names.
 MAX_UPLOAD_MB = int(os.getenv("ROBERT_MAX_UPLOAD_MB", "100"))
-MAX_ROWS = int(os.getenv("ROBERT_MAX_ROWS", "25000"))
-MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "200"))
+MAX_ROWS = int(os.getenv("ROBERT_MAX_ROWS", "10000"))
+MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "100"))
 # CPU Spaces do not impose the short ZeroGPU function limit. A one-hour default
 # still protects a public deployment from abandoned or unexpectedly stuck jobs.
 TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))

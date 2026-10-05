@@ -97,7 +97,7 @@ text values; and that an external test CSV uses the same descriptors. Invalid
 input is reported directly in the interface and no ROBERT subprocess is
 started.
 
-The public web app accepts at most 25,000 entries and 200 descriptors. Larger
+The public web app accepts at most 10,000 entries and 100 descriptors. Larger
 databases, or users who prefer a private offline workflow, can use the
 [easyROB desktop executable](https://github.com/MiguelMartzFdez/easyROB/releases/latest).
 
