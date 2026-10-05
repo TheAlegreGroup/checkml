@@ -1284,7 +1284,7 @@ def _problem_type_warning(series: pd.Series, problem_type: str) -> str:
             f"target values. Classification would treat these as {distinct:,} classes. "
             f"Are you sure you want to evaluate a classifier with {distinct:,} classes? "
             "If the target represents a continuous quantity, select Regression. "
-            "Otherwise, tick the confirmation box and click Evaluate model again."
+            "Otherwise, confirm below before clicking Evaluate model."
         )
     if problem_type == "Regression" and _looks_like_classification_target(series):
         return (
@@ -1313,7 +1313,7 @@ def _problem_type_controls(
         return gr.HTML(value="", visible=False), gr.Checkbox(value=False, visible=False)
     warning = (
         '<div class="input-status-panel caution">'
-        '<div class="input-status-title">&#9888; Confirm problem type</div>'
+        '<div class="input-status-title">&#9888; Input check — confirm problem type</div>'
         f'<p>{html.escape(message)}</p></div>'
     )
     return (
@@ -3334,7 +3334,6 @@ def run_evaluate(
 
         warning_message = _problem_type_warning(training_data[target], problem_type)
         if warning_message and not confirm_problem_type:
-            gr.Warning(warning_message, duration=12)
             yield (
                 f"⚠️ {warning_message}",
                 gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
