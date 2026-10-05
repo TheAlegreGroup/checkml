@@ -447,6 +447,19 @@ robert_utils.outlier_plot = _capture_outlier_plot
 robert_utils.applicability_domain_plot = _capture_applicability_domain
 robert_utils._williams_plot = _capture_williams_plot
 
+# The web preflight asks the user to confirm binary-target regression. Respect
+# that explicit choice instead of running ROBERT's automatic class conversion.
+_original_check_clas_problem = robert_utils.check_clas_problem
+
+def _respect_requested_problem_type(owner, dataframe, *args, **kwargs):
+    if os.environ.get("CHECKML_REQUESTED_TYPE") == "reg":
+        if owner.args.type != "reg":
+            raise ValueError("Backend problem type differs from the requested regression type.")
+        return owner
+    return _original_check_clas_problem(owner, dataframe, *args, **kwargs)
+
+robert_utils.check_clas_problem = _respect_requested_problem_type
+
 sys.setprofile(_capture_warning_locals)
 try:
     runpy.run_module("robert", run_name="__main__")
@@ -1247,49 +1260,66 @@ def _model_configuration_issue(problem_type: str, model_source: str | None) -> s
 
 
 def _looks_like_classification_target(series: pd.Series) -> bool:
-    """Mirror ROBERT's practical binary-target warning before evaluation."""
+    """Suggest classification for exactly two distinct observed target values.
+
+    This is a UI warning only; the confirmed problem type controls evaluation.
+    """
     values = series.loc[~_missing_mask(series)]
-    if values.empty:
-        return False
-    normalized = values.astype("string").str.strip().str.lower()
-    unique_text = set(normalized.dropna().tolist())
-    if unique_text and unique_text.issubset({"0", "0.0", "1", "1.0", "false", "true"}):
-        return len(unique_text) <= 2
-    return len(unique_text) == 2 and not pd.api.types.is_numeric_dtype(values)
+    numeric = pd.to_numeric(values, errors="coerce")
+    if numeric.notna().all():
+        return numeric.nunique() == 2
+    return values.astype("string").str.strip().nunique() == 2
 
 
-def _binary_regression_controls(
+def _problem_type_warning(series: pd.Series, problem_type: str) -> str:
+    """Require an informed choice without changing labels or problem type."""
+    values = series.loc[~_missing_mask(series)]
+    numeric = pd.to_numeric(values, errors="coerce")
+    distinct = int(numeric.nunique() if numeric.notna().all()
+                   else values.astype("string").str.strip().nunique())
+    count = len(series)
+    if problem_type == "Classification" and distinct > 3:
+        return (
+            f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
+            f"target values. Classification would treat these as {distinct:,} classes. "
+            f"Are you sure you want to evaluate a classifier with {distinct:,} classes? "
+            "If the target represents a continuous quantity, select Regression. "
+            "Otherwise, tick the confirmation box and click Evaluate model again."
+        )
+    if problem_type == "Regression" and _looks_like_classification_target(series):
+        return (
+            f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
+            "target values. The target may represent classes, but Regression is selected. "
+            "Select Classification, or tick the confirmation box to continue with regression."
+        )
+    return ""
+
+
+def _problem_type_controls(
     csv_path: str | None,
     target: str | None,
     problem_type: str,
 ) -> tuple[gr.HTML, gr.Checkbox]:
-    """Show an explicit opt-in when a binary target is assigned to regression."""
-    mismatch = False
-    if csv_path and target and problem_type == "Regression":
+    """Reset confirmation whenever the dataset, target or selected type changes."""
+    message = ""
+    if csv_path and target:
         try:
             dataframe = _read_csv(csv_path)
-            mismatch = target in dataframe.columns and _looks_like_classification_target(
-                dataframe[target]
-            )
+            if target in dataframe.columns:
+                message = _problem_type_warning(dataframe[target], problem_type)
         except ValueError:
-            mismatch = False
-    if not mismatch:
+            pass
+    if not message:
         return gr.HTML(value="", visible=False), gr.Checkbox(value=False, visible=False)
     warning = (
         '<div class="input-status-panel caution">'
-        '<div class="input-status-title">&#9888; Possible classification target</div>'
-        '<p>The selected target contains two class-like values (for example, 0 and 1), '
-        'but <strong>Regression</strong> is selected. Change the problem type to '
-        '<strong>Classification</strong>, or confirm below that you intentionally want '
-        'to continue with a regression model.</p></div>'
+        '<div class="input-status-title">&#9888; Confirm problem type</div>'
+        f'<p>{html.escape(message)}</p></div>'
     )
     return (
         gr.HTML(value=warning, visible=True),
-        gr.Checkbox(
-            value=False,
-            visible=True,
-            label="Continue with regression despite the binary target",
-        ),
+        gr.Checkbox(value=False, visible=True,
+                    label=f"I confirm: continue with {problem_type.lower()}"),
     )
 
 
@@ -1800,8 +1830,7 @@ def _build_command(
         names,
     ]
 
-    if problem_type == "Classification":
-        command.extend(["--type", "clas"])
+    command.extend(["--type", "clas" if problem_type == "Classification" else "reg"])
     if test_name:
         command.extend(["--csv_test", test_name])
     if model_params_name:
@@ -2097,7 +2126,8 @@ def _format_score(value: float | None) -> str:
         return "—"
     # ROBERT scores are discrete totals out of 10. Metrics such as R2/MCC may
     # contain decimals, but the score card itself must never display them.
-    return str(int(round(float(value))))
+    number = float(value)
+    return str(int(number)) if np.isfinite(number) and number.is_integer() and 0 <= number <= 10 else "—"
 
 
 def _score_presentation(value: float | None) -> tuple[str, str]:
@@ -3230,7 +3260,7 @@ def run_evaluate(
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
-    confirm_binary_regression: bool,
+    confirm_problem_type: bool,
     test_csv: str | None,
     model_source: str,
     sklearn_model: str | None,
@@ -3302,20 +3332,8 @@ def run_evaluate(
         if missing:
             raise ValueError("Columns not found in the CSV: " + ", ".join(missing))
 
-        classification_like_target = _looks_like_classification_target(
-            training_data[target]
-        )
-        if (
-            problem_type == "Regression"
-            and classification_like_target
-            and not confirm_binary_regression
-        ):
-            warning_message = (
-                "The selected target looks like a classification problem (for "
-                "example, values 0 and 1), but Regression is selected. Change the "
-                "problem type to Classification, or tick the confirmation box to "
-                "continue intentionally with regression."
-            )
+        warning_message = _problem_type_warning(training_data[target], problem_type)
+        if warning_message and not confirm_problem_type:
             gr.Warning(warning_message, duration=12)
             yield (
                 f"⚠️ {warning_message}",
@@ -3418,6 +3436,7 @@ def run_evaluate(
         environment = os.environ.copy()
         environment.update(
             {
+                "CHECKML_REQUESTED_TYPE": "clas" if problem_type == "Classification" else "reg",
                 "PYTHONUNBUFFERED": "1",
                 "MPLBACKEND": "Agg",
                 "MPLCONFIGDIR": str(run_directory / ".matplotlib"),
@@ -3449,6 +3468,7 @@ def run_evaluate(
             start_new_session=True,
         )
 
+        log_lines.append(f"Selected problem type: {problem_type}")
         log_lines.append("CheckML evaluation started.")
         save_log()
         live_process_state = "running"
@@ -3654,7 +3674,7 @@ def run_evaluate(
             _diagnostic_dashboard(
                 reports,
                 problem_type=(
-                    "Classification" if classification_like_target else problem_type
+                    problem_type
                 ),
                 captured_warnings=captured_warnings,
             ),
@@ -3784,9 +3804,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=["Regression", "Classification"],
                 value="Regression",
             )
-            binary_target_warning = gr.HTML(value="", visible=False)
-            confirm_binary_regression = gr.Checkbox(
-                label="Continue with regression despite the binary target",
+            problem_type_warning = gr.HTML(value="", visible=False)
+            confirm_problem_type = gr.Checkbox(
+                label="Confirm the selected problem type",
                 value=False,
                 visible=False,
             )
@@ -3971,9 +3991,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
         ],
     )
     training_upload_event.then(
-        fn=_binary_regression_controls,
+        fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
-        outputs=[binary_target_warning, confirm_binary_regression],
+        outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
     training_file.clear(
@@ -3996,7 +4016,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             gr.Checkbox(value=False, visible=False),
         ),
         inputs=None,
-        outputs=[binary_target_warning, confirm_binary_regression],
+        outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
 
@@ -4007,15 +4027,15 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
     target_column.change(
-        fn=_binary_regression_controls,
+        fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
-        outputs=[binary_target_warning, confirm_binary_regression],
+        outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
     problem_type.change(
-        fn=_binary_regression_controls,
+        fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
-        outputs=[binary_target_warning, confirm_binary_regression],
+        outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
 
@@ -4075,7 +4095,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             names_column,
             smiles_column,
             problem_type,
-            confirm_binary_regression,
+            confirm_problem_type,
             test_file,
             model_source,
             sklearn_model,
