@@ -1748,6 +1748,13 @@ def update_model_source(
     )
 
 
+def update_problem_type_configuration(csv_path, target, problem_type):
+    """Update model controls and the warning together from the selected type."""
+    warning_controls = _problem_type_controls(csv_path, target, problem_type)
+    model_controls = update_estimator_list(problem_type)
+    return (*model_controls, *warning_controls)
+
+
 def update_estimator_list(
     problem_type: str,
 ) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dataframe]:
@@ -4031,12 +4038,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
-    problem_type.change(
-        fn=_problem_type_controls,
-        inputs=[training_file, target_column, problem_type],
-        outputs=[problem_type_warning, confirm_problem_type],
-        queue=False,
-    )
 
     validation_inputs = [
         training_file,
@@ -4072,11 +4073,13 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
 
-    problem_type.change(
-        fn=update_estimator_list,
-        inputs=problem_type,
-        outputs=[model_source, sklearn_model, model_parameter_table],
+    problem_type.input(
+        fn=update_problem_type_configuration,
+        inputs=[training_file, target_column, problem_type],
+        outputs=[model_source, sklearn_model, model_parameter_table,
+                 problem_type_warning, confirm_problem_type],
         queue=False,
+        trigger_mode="always_last",
     )
 
     sklearn_model.change(
