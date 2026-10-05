@@ -1013,6 +1013,22 @@ def _empty_column_controls(
     )
 
 
+def _uploaded_csv_name(source: str, used: tuple[str, ...] = ()) -> str:
+    """Keep the uploaded basename while avoiding collisions with job files."""
+    name = str(source).replace("\\", "/").rsplit("/", 1)[-1]
+    if name in {"", ".", ".."}:
+        name = "dataset.csv"
+    if not name.lower().endswith(".csv"):
+        name += ".csv"
+    reserved = {value.casefold() for value in (*used, "model_params.csv")}
+    candidate = name
+    index = 2
+    while candidate.casefold() in reserved:
+        candidate = f"{Path(name).stem}_{index}{Path(name).suffix}"
+        index += 1
+    return candidate
+
+
 def _read_csv(path: str | Path, *, preview_only: bool = False) -> pd.DataFrame:
     """Read common CSV variants and fail with a concise user-facing message."""
     source = Path(path)
@@ -3373,7 +3389,7 @@ def run_evaluate(
         _cleanup_old_jobs()
         run_directory = Path(tempfile.mkdtemp(prefix="job_", dir=JOB_ROOT))
         log_path = run_directory / "CheckML_log.txt"
-        training_path = run_directory / "training.csv"
+        training_path = run_directory / _uploaded_csv_name(training_csv)
 
         # SMILES is retained in memory for the molecule-on-hover panel, but it
         # is display metadata rather than a model descriptor. EVALUATE receives
@@ -3385,7 +3401,7 @@ def run_evaluate(
 
         test_name: str | None = None
         if test_csv and external_data is not None:
-            test_path = run_directory / "external_test.csv"
+            test_path = run_directory / _uploaded_csv_name(test_csv, (training_path.name,))
             evaluate_external = external_data.copy()
             if smiles_column and smiles_column in evaluate_external.columns:
                 evaluate_external = evaluate_external.drop(columns=[smiles_column])
