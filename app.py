@@ -544,7 +544,7 @@ CSS = """
     color: #64748b;
     font-size: 1.05rem;
     margin: 0 auto;
-    max-width: 700px;
+    max-width: 1100px;
 }
 .hero-flow {
     align-items: center;
@@ -3768,12 +3768,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             descriptors, CheckML supports compatible scikit-learn algorithms
             and linear models. See interpolation and boundary robustness
             scores, together with severe and moderate warnings, at a glance.
-          </p>
-          <p>
-            <strong>Not supported:</strong> graph neural networks,
-            machine-learning interatomic potentials (MLIPs), deep or complex
-            neural network architectures, or models that use text directly
-            as input, such as SMILES strings instead of numerical descriptors.
           </p>
           <div class="hero-flow">
             <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
