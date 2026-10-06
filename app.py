@@ -3764,9 +3764,16 @@ with gr.Blocks(title=APP_TITLE) as demo:
         <div class="hero">
           <p>
             Evaluate an existing chemical machine-learning model without
-            reoptimizing it. See the interpolation and boundary robustness
-            scores, together with severe and moderate warnings,
-            at a glance.
+            reoptimizing it. Designed for tabular datasets of numerical
+            descriptors, CheckML supports compatible scikit-learn algorithms
+            and linear models. See interpolation and boundary robustness
+            scores, together with severe and moderate warnings, at a glance.
+          </p>
+          <p>
+            <strong>Not supported:</strong> graph neural networks,
+            machine-learning interatomic potentials (MLIPs), deep or complex
+            neural network architectures, or models that use text directly
+            as input, such as SMILES strings instead of numerical descriptors.
           </p>
           <div class="hero-flow">
             <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
