@@ -822,6 +822,20 @@ CSS = """
     margin: .65rem auto .35rem;
     max-width: 18rem;
 }
+.score-documentation-link {
+    color: var(--body-text-color-subdued);
+    font-size: .96rem;
+    font-weight: 650;
+    margin: -.05rem 0 .1rem;
+    text-align: center;
+}
+.score-documentation-link a {
+    color: #2563eb;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.score-documentation-link a:hover { color: #1d4ed8; }
 .assessment-card { margin-top: .85rem; }
 .assessment-card.primary-assessment {
     border-left: 6px solid var(--assessment-color, #6366f1);
@@ -2290,6 +2304,11 @@ def _diagnostic_dashboard(
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
             f'{boundary_card}</div>'
+            '<p class="score-documentation-link">'
+            'Want to know how these scores are calculated? '
+            '<a href="https://robert.readthedocs.io/en/latest/Report/score.html" '
+            'target="_blank" rel="noopener noreferrer">Read the ROBERT score documentation</a>.'
+            '</p>'
             f'<h3 class="warnings-heading">{warnings_heading}</h3>'
             f'<div class="test-overview">{"".join(warning_cards)}</div>'
             + '</section>'
@@ -2517,6 +2536,75 @@ def _plot_prediction_source(
         return _empty_interactive_figure(
             f"{view} is available for regression models only."
         )
+    if problem_type == "Classification" and view == INTERACTIVE_VIEWS[0]:
+        # An observed-vs-predicted scatter collapses classification results into
+        # a handful of corners. A confusion matrix retains the full result and
+        # exposes the cases in each observed/predicted combination on hover.
+        actual_labels = dataframe["__actual"].fillna("Missing").astype(str)
+        predicted_labels = dataframe["__predicted"].fillna("Missing").astype(str)
+        labels = list(dict.fromkeys(actual_labels.tolist() + predicted_labels.tolist()))
+        matrix = [[0 for _ in labels] for _ in labels]
+        cell_points: list[list[list[str]]] = [
+            [[] for _ in labels] for _ in labels
+        ]
+        label_index = {label: index for index, label in enumerate(labels)}
+        for row_index, (actual, predicted) in enumerate(zip(actual_labels, predicted_labels)):
+            actual_index = label_index[actual]
+            predicted_index = label_index[predicted]
+            matrix[actual_index][predicted_index] += 1
+            identifier = html.escape(str(dataframe.iloc[row_index]["__id"]))
+            set_name = html.escape(str(dataframe.iloc[row_index]["__set"]))
+            cell_points[actual_index][predicted_index].append(
+                f"{identifier} ({set_name})"
+            )
+
+        hover_details: list[list[str]] = []
+        for row in cell_points:
+            detail_row: list[str] = []
+            for points in row:
+                preview = "<br>".join(points[:18])
+                remainder = len(points) - len(points[:18])
+                if remainder:
+                    preview += f"<br>… and {remainder} more"
+                detail_row.append(f"Datapoints:<br>{preview or 'None'}")
+            hover_details.append(detail_row)
+
+        figure = go.Figure(
+            data=go.Heatmap(
+                x=labels,
+                y=labels,
+                z=matrix,
+                customdata=hover_details,
+                colorscale=[[0, "#eff6ff"], [0.5, "#60a5fa"], [1, "#1d4ed8"]],
+                hovertemplate=(
+                    "Observed: %{y}<br>Predicted: %{x}<br>Cases: %{z}<br>"
+                    "%{customdata}<extra></extra>"
+                ),
+                colorbar={"title": "Cases"},
+            )
+        )
+        figure.update_layout(
+            title={
+                "text": f"Confusion matrix · {source.replace('PREDICT/', '')}",
+                "x": 0.02,
+                "font": {"color": "#111827", "size": 16},
+            },
+            height=540,
+            margin={"l": 95, "r": 70, "t": 65, "b": 90},
+            paper_bgcolor="#ffffff",
+            plot_bgcolor="#ffffff",
+            font={"color": "#111827"},
+            hoverlabel={
+                "bgcolor": "#ffffff",
+                "bordercolor": "#111827",
+                "font": {"color": "#111827", "size": 13},
+                "align": "left",
+            },
+            uirevision=f"{source}:{view}",
+            xaxis={**_report_axis("Predicted class"), "side": "bottom"},
+            yaxis={**_report_axis("Observed class"), "autorange": "reversed"},
+        )
+        return figure
     plot_sets = dataframe["__set"].fillna("Unassigned").astype(str)
 
     actual_numeric = pd.to_numeric(dataframe["__actual"], errors="coerce")
@@ -3928,8 +4016,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Tab("Interactive predictions"):
             gr.Markdown(
                 "Hover over a point to update the structure and prediction details "
-                "automatically. Click or tap a point to keep using the panel on "
-                "touch screens."
+                "automatically. For classification, hover over a confusion-matrix "
+                "cell to see the datapoints it contains."
             )
             plot_source = gr.Dropdown(
                 label="Prediction table / model",
@@ -3940,10 +4028,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
             with gr.Row(equal_height=False):
                 with gr.Column(scale=7):
                     with gr.Tabs():
-                        with gr.Tab("Observed vs predicted"):
+                        with gr.Tab("Prediction performance"):
                             observed_plot = gr.Plot(
                                 value=_empty_interactive_figure(),
-                                label="Observed vs predicted",
+                                label="Prediction performance",
                                 elem_classes="interactive-plot",
                             )
                         with gr.Tab("Outlier analysis"):
