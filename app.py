@@ -769,6 +769,27 @@ CSS = """
     gap: .8rem;
     grid-template-columns: repeat(2, minmax(220px,1fr));
 }
+.score-warning-summary { align-items: start; }
+.score-warning-column { min-width: 0; }
+.score-warnings-heading {
+    color: var(--body-text-color);
+    font-size: .98rem;
+    margin: .8rem 0 .45rem;
+    text-align: center;
+}
+.score-warning-list {
+    display: grid;
+    gap: .55rem;
+}
+.score-warning-list .test-card {
+    min-height: 0;
+    padding: .75rem .85rem;
+}
+.score-warning-list .test-card h4 {
+    font-size: .95rem;
+    line-height: 1.25;
+    margin-bottom: 0;
+}
 .score-card, .assessment-card, .test-card, .empty-check-card {
     background: color-mix(in srgb, var(--block-background-fill) 94%, #6366f1 6%);
     border: 1px solid var(--border-color-primary);
@@ -826,8 +847,11 @@ CSS = """
     color: var(--body-text-color-subdued);
     font-size: .96rem;
     font-weight: 650;
-    margin: -.05rem 0 .1rem;
+    margin: .7rem 0 .25rem;
     text-align: center;
+}
+.hero-score-documentation-link {
+    margin: .95rem 0 .75rem;
 }
 .score-documentation-link a {
     color: #2563eb;
@@ -1041,6 +1065,20 @@ def _uploaded_csv_name(source: str, used: tuple[str, ...] = ()) -> str:
         candidate = f"{Path(name).stem}_{index}{Path(name).suffix}"
         index += 1
     return candidate
+
+
+def _csv_filename_issue(source: str | Path | None) -> str | None:
+    """Return a concise error when a name is unsafe for ROBERT's CLI workflow."""
+    if not source:
+        return None
+    name = str(source).replace("\\", "/").rsplit("/", 1)[-1]
+    if re.fullmatch(r"[A-Za-z0-9_-]+\.csv", name):
+        return None
+    return (
+        f"The CSV file name `{name}` is not supported. Rename it using only "
+        "letters, numbers, underscores (_) or hyphens (-), followed by `.csv` "
+        "(for example, `robert_example.csv`)."
+    )
 
 
 def _read_csv(path: str | Path, *, preview_only: bool = False) -> pd.DataFrame:
@@ -1411,6 +1449,12 @@ def validate_training_selection(
             ),
             gr.Button(interactive=False),
         )
+    filename_issue = _csv_filename_issue(csv_path)
+    if filename_issue:
+        return (
+            _input_check_panel(False, "The CSV file name is not supported.", [filename_issue]),
+            gr.Button(interactive=False),
+        )
     try:
         dataframe = _read_csv(csv_path)
         status, valid = _loaded_dataset_status(
@@ -1439,6 +1483,25 @@ def inspect_training_csv(
             smiles,
             _initial_upload_message(),
             _empty_distribution_figure(),
+            gr.Button(interactive=False),
+            None,
+        )
+
+    filename_issue = _csv_filename_issue(csv_path)
+    if filename_issue:
+        target, names, smiles = _empty_column_controls()
+        return (
+            pd.DataFrame(),
+            target,
+            names,
+            smiles,
+            _input_check_panel(
+                False,
+                "The uploaded CSV was rejected because its file name is not supported.",
+                [filename_issue],
+                rejected=True,
+            ),
+            _empty_distribution_figure("The rejected CSV was not loaded."),
             gr.Button(interactive=False),
             None,
         )
@@ -2176,6 +2239,32 @@ def _score_presentation(value: float | None) -> tuple[str, str]:
     return "#2563eb", "Strong"
 
 
+def _warning_score_area(warning: str) -> str:
+    """Map report-summary warnings to the score that they describe."""
+    text = warning.casefold()
+    return "boundary" if "boundary" in text or "extrapolat" in text else "interpolation"
+
+
+def _warning_cards(items: list[tuple[str, str]], empty_text: str) -> str:
+    """Render compact report-summary warning cards for one diagnostic score."""
+    cards: list[str] = []
+    for warning, detail in items:
+        severity = "fail" if detail == "severe" else "warning"
+        state = "Severe warning" if detail == "severe" else "Moderate warning"
+        cards.append(
+            f'<article class="test-card {severity}">'
+            f'<div class="test-state">! {state}</div>'
+            f'<h4>{html.escape(warning)}</h4></article>'
+        )
+    if not cards:
+        cards.append(
+            '<article class="test-card pass">'
+            '<div class="test-state">✓ Passed</div>'
+            f'<h4>{html.escape(empty_text)}</h4></article>'
+        )
+    return "".join(cards)
+
+
 def _diagnostic_dashboard(
     report_paths: list[Path] | None,
     state: str = "empty",
@@ -2222,52 +2311,25 @@ def _diagnostic_dashboard(
             (captured_warnings or {}).get("moderate"),
         )
 
-        # Mirror the report-summary categories only. The runtime capture keeps
-        # entries hidden by the PDF's final ellipsis, while Section B's scored
-        # components remain explanations rather than extra warning cards.
-        severe_items: list[tuple[str, str]] = [(warning, "") for warning in severe_warnings]
-        moderate_items: list[tuple[str, str]] = [
-            (warning, "") for warning in moderate_warnings
-        ]
-
-        warning_cards: list[str] = []
-        for warning, detail in severe_items:
-            detail_markup = (
-                f'<p class="warning-detail">{html.escape(detail)}</p>' if detail else ""
-            )
-            warning_cards.append(
-                '<article class="test-card fail">'
-                '<div class="test-state">! Severe warning</div>'
-                f'<h4>{html.escape(warning)}</h4>{detail_markup}</article>'
-            )
-        for warning, detail in moderate_items:
-            detail_markup = (
-                f'<p class="warning-detail">{html.escape(detail)}</p>' if detail else ""
-            )
-            warning_cards.append(
-                '<article class="test-card warning">'
-                '<div class="test-state">! Moderate warning</div>'
-                f'<h4>{html.escape(warning)}</h4>{detail_markup}</article>'
-            )
-        if not warning_cards:
-            warning_cards.append(
-                '<article class="test-card pass">'
-                '<div class="test-state">✓ Passed</div>'
-                '<h4>No severe or moderate warnings were detected.</h4></article>'
-            )
-        warnings_heading = (
-            "Report warnings"
-            if severe_items or moderate_items
-            else "Warning checks"
-        )
-
+        # Keep the report-summary warnings only, while placing each warning
+        # directly below the score it qualifies. Boundary/extrapolation
+        # warnings form the boundary group; all other report warnings concern
+        # interpolation quality.
+        score_warnings: dict[str, list[tuple[str, str]]] = {
+            "interpolation": [],
+            "boundary": [],
+        }
+        for warning in severe_warnings:
+            score_warnings[_warning_score_area(warning)].append((warning, "severe"))
+        for warning in moderate_warnings:
+            score_warnings[_warning_score_area(warning)].append((warning, "moderate"))
         assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
-        if severe_items:
+        if severe_warnings:
             assessment_colour = "#ef4444"
-        elif moderate_items:
+        elif moderate_warnings:
             assessment_colour = "#f59e0b"
         else:
             assessment_colour = "#10b981"
@@ -2297,20 +2359,28 @@ def _diagnostic_dashboard(
             '<h3>Overall assessment</h3>'
             f'<p class="assessment-text">{assessment}</p>{extraction_note}'
             '<small>Read directly from the generated report.</small></div>'
-            '<div class="checkml-summary">'
+            '<div class="checkml-summary score-warning-summary">'
+            '<section class="score-warning-column">'
             f'<div class="score-card interpolation-score" style="--score-color:{interpolation_colour}">'
             '<span class="score-title">Interpolation</span>'
             f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
-            f'{boundary_card}</div>'
+            '<h3 class="score-warnings-heading">Interpolation warnings</h3>'
+            '<div class="score-warning-list">'
+            f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'
+            '</div></section>'
+            '<section class="score-warning-column">'
+            f'{boundary_card}'
+            '<h3 class="score-warnings-heading">Boundary robustness warnings</h3>'
+            '<div class="score-warning-list">'
+            f'{_warning_cards(score_warnings["boundary"], "No boundary robustness warnings were detected.")}'
+            '</div></section></div>'
             '<p class="score-documentation-link">'
             'Want to know how these scores are calculated? '
             '<a href="https://robert.readthedocs.io/en/latest/Report/score.html" '
             'target="_blank" rel="noopener noreferrer">Read the ROBERT score documentation</a>.'
             '</p>'
-            f'<h3 class="warnings-heading">{warnings_heading}</h3>'
-            f'<div class="test-overview">{"".join(warning_cards)}</div>'
             + '</section>'
         )
 
@@ -3405,6 +3475,12 @@ def run_evaluate(
     try:
         if not training_csv:
             raise ValueError("Upload the CSV used by the model before running CheckML.")
+        training_filename_issue = _csv_filename_issue(training_csv)
+        if training_filename_issue:
+            raise ValueError(f"Input validation failed:\n• {training_filename_issue}")
+        test_filename_issue = _csv_filename_issue(test_csv)
+        if test_filename_issue:
+            raise ValueError(f"Input validation failed:\n• {test_filename_issue}")
         if not target or not names:
             raise ValueError("Select both the target and name/ID columns.")
         if target == names:
@@ -3860,6 +3936,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
           <div class="hero-flow">
             <span>Upload data</span><i>→</i><span>Select model</span><i>→</i>
             <span>Evaluate model</span><i>→</i><span>Find weaknesses</span>
+          </div>
+          <div class="score-documentation-link hero-score-documentation-link">
+            Want to know how these scores are calculated?
+            <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
+               target="_blank" rel="noopener noreferrer">Read the ROBERT score documentation</a>.
           </div>
           <div class="offline-link">
             Need to work offline or evaluate a larger database?
