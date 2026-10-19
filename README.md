@@ -21,7 +21,7 @@ internal white margins are cropped visually and the corners use a 16 px radius.
 
 CheckML is a simplified web interface powered by
 [ROBERT](https://github.com/jvalegre/robert/tree/ddg_branch). It runs ROBERT's
-dedicated `EVALUATE` workflow on an existing scikit-learn model and turns the
+dedicated `CHECKML` workflow on an existing scikit-learn model and turns the
 result into a concise diagnostic dashboard. It does not run CURATE, GENERATE or
 hyperparameter optimization.
 
@@ -72,7 +72,7 @@ controls added upstream still need to be deliberately exposed in CheckML's
 - The same numeric descriptor columns expected by the model.
 - Optionally, a SMILES column and an external test CSV.
 
-The model can be supplied in the same ways exposed by the easyROB EVALUATE tab:
+The model can be supplied in the same ways exposed by the easyROB CHECKML tab:
 
 - ROBERT's default MVL estimator, with no hyperparameters to tune;
 - any compatible scikit-learn regressor or classifier, plus optional constructor
@@ -84,14 +84,14 @@ Saved pickle/joblib uploads are disabled by default because loading an untrusted
 pickle can execute arbitrary code. A private Space owner may enable the option
 with the Space variable `CHECKML_ALLOW_PICKLE_MODELS=1`.
 
-EVALUATE keeps ROBERT's own defaults (`seed=0`, 10-times repeated 5-fold
+CHECKML keeps ROBERT's own defaults (`seed=0`, 10-times repeated 5-fold
 cross-validations).
 If the main CSV has a `Set` column, rows marked `Test` are held out. Otherwise,
 a standardized split samples points evenly across the full target-value range.
 The optional SMILES column is excluded from the descriptor matrix and is used
 only to render molecular structures in the interactive plots.
 
-Before starting EVALUATE, CheckML checks that the selected target, identifiers
+Before starting CHECKML, CheckML checks that the selected target, identifiers
 and descriptors exist; that X and y do not contain missing, infinite or invalid
 text values; and that an external test CSV uses the same descriptors. Invalid
 input is reported directly in the interface and no ROBERT subprocess is
@@ -106,7 +106,7 @@ databases, or users who prefer a private offline workflow, can use the
 CheckML keeps ROBERT's reports and calculations intact, while adding:
 
 - an immediate target-distribution plot after CSV upload;
-- a live `INPUT CHECK → EVALUATE → PREDICT → REPORT` progress bar that marks
+- a live `INPUT CHECK → CHECKML → PREDICT → REPORT` progress bar that marks
   completed, active, pending and failed stages;
 - an independent Live log poller that reads only the last 180 lines from disk,
   without sharing the calculation's response stream or retransmitting plots;

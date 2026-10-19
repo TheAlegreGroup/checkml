@@ -187,7 +187,7 @@ INTERACTIVE_VIEWS = [
     "Outlier analysis",
     "Williams plot",
 ]
-CHECKML_STAGES = ("INPUT CHECK", "EVALUATE", "PREDICT", "REPORT")
+CHECKML_STAGES = ("INPUT CHECK", "CHECKML", "PREDICT", "REPORT")
 
 
 # ROBERT remains the sole source of the scientific values used by the two
@@ -640,6 +640,37 @@ CSS = """
 .models-accordion > summary {
     background: color-mix(in srgb, var(--block-background-fill) 82%, #d97706 18%) !important;
     color: color-mix(in srgb, var(--body-text-color) 82%, #fbbf24 18%) !important;
+}
+/* The scikit-learn catalogue is longer than a viewport on many screens.
+   Keep its menu inside a scrollable, foreground layer instead of clipping it
+   at the surrounding configuration card. The selectors cover Gradio 6's
+   current markup and its accessible listbox fallback. */
+#sklearn-estimator,
+#sklearn-estimator .wrap,
+#sklearn-estimator .secondary-wrap {
+    overflow: visible !important;
+}
+#sklearn-estimator .dropdown-options,
+#sklearn-estimator [role="listbox"],
+#sklearn-estimator ul.options {
+    max-height: min(420px, 55vh) !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    touch-action: pan-y;
+    z-index: 1000 !important;
+}
+#sklearn-estimator .dropdown-options::-webkit-scrollbar,
+#sklearn-estimator [role="listbox"]::-webkit-scrollbar,
+#sklearn-estimator ul.options::-webkit-scrollbar { width: 11px; }
+#sklearn-estimator .dropdown-options::-webkit-scrollbar-thumb,
+#sklearn-estimator [role="listbox"]::-webkit-scrollbar-thumb,
+#sklearn-estimator ul.options::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
 }
 .config-accordion:has([aria-expanded="true"]) {
     border-width: 2px !important;
@@ -1908,13 +1939,13 @@ def _build_command(
     model_params_name: str | None = None,
     model_file_name: str | None = None,
 ) -> list[str]:
-    """Build the same EVALUATE command used by the easyROB tab."""
+    """Build the CHECKML command used by the current ROBERT interface."""
     command = [
         sys.executable,
         "-u",
         "-m",
         "robert",
-        "--evaluate",
+        "--checkml",
         "--csv_name",
         csv_name,
         "--y",
@@ -3292,7 +3323,7 @@ def _workflow_progress_html(
         active_index = 2
     else:
         # Reaching the subprocess means the input check already passed and the
-        # dedicated EVALUATE workflow is active.
+        # dedicated CHECKML workflow is active.
         active_index = 1
 
     if state == "success":
@@ -3442,7 +3473,7 @@ def run_evaluate(
     model_params_csv: str | None,
     model_file: str | None,
 ) -> Generator[tuple[object, ...], None, None]:
-    """Evaluate one existing model with ROBERT's dedicated EVALUATE module."""
+    """Evaluate one existing model with ROBERT's dedicated CHECKML module."""
     process: subprocess.Popen[str] | None = None
     log_lines: list[str] = []
     run_directory: Path | None = None
@@ -3556,7 +3587,7 @@ def run_evaluate(
         training_path = run_directory / _uploaded_csv_name(training_csv)
 
         # SMILES is retained in memory for the molecule-on-hover panel, but it
-        # is display metadata rather than a model descriptor. EVALUATE receives
+        # is display metadata rather than a model descriptor. CHECKML receives
         # the same numeric descriptor matrix the user's estimator expects.
         evaluate_training = training_data.copy()
         if smiles_column:
@@ -4025,6 +4056,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value=initial_estimator,
                 visible=False,
                 info="Choose the estimator class used by your existing model.",
+                elem_id="sklearn-estimator",
             )
             model_parameter_table = gr.Dataframe(
                 headers=["param", "value", "scikit-learn default"],
