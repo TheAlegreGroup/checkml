@@ -573,20 +573,14 @@ CSS = """
     margin: .35rem 0 1rem;
 }
 .dataset-title a {
-    align-items: center;
-    border: 1px solid #6366f1;
-    border-radius: 50%;
     color: #4f46e5;
-    display: inline-flex;
-    font-size: .8rem;
-    height: 1.25rem;
-    justify-content: center;
-    margin-left: .3rem;
-    text-decoration: none;
-    vertical-align: .08rem;
-    width: 1.25rem;
+    font-size: .95rem;
+    font-weight: 650;
+    margin-left: .35rem;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
-.dataset-title a:hover { background: #eef2ff; color: #3730a3; }
+.dataset-title a:hover { color: #3730a3; }
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -720,6 +714,10 @@ CSS = """
     border-radius: 999px;
     background-clip: padding-box;
 }
+#model-parameters-table button[aria-label*="Copy"],
+#model-parameters-table button[aria-label*="Fullscreen"],
+#model-parameters-table button[title*="Copy"],
+#model-parameters-table button[title*="Fullscreen"] { display: none !important; }
 #run-status {
     border-left: 3px solid #6366f1;
     padding: .45rem .8rem;
@@ -1118,6 +1116,43 @@ HOVER_PANEL_JS = r"""
 
     bindPlots();
     window.setInterval(bindPlots, 500);
+    return [];
+}
+"""
+
+
+# Gradio's dataframe toolbar exposes copy/fullscreen actions by default. For
+# model parameters, a fixed-height in-page scroller is clearer and avoids
+# sending users to the fullscreen view just to reach later rows.
+PARAMETER_TABLE_JS = r"""
+() => {
+    if (window.__checkmlParameterTableStarted) return [];
+    window.__checkmlParameterTableStarted = true;
+
+    const configure = () => {
+        const component = document.querySelector("#model-parameters-table");
+        if (!component) return;
+
+        component.querySelectorAll("button").forEach((button) => {
+            const label = `${button.getAttribute("aria-label") || ""} ${button.getAttribute("title") || ""} ${button.textContent || ""}`.toLowerCase();
+            if (label.includes("copy table") || label.includes("copy data") || label.includes("fullscreen") || label.includes("full screen")) {
+                button.style.setProperty("display", "none", "important");
+            }
+        });
+
+        const table = component.querySelector("table");
+        const scroller = table && table.parentElement;
+        if (!scroller) return;
+        scroller.style.setProperty("display", "block", "important");
+        scroller.style.setProperty("height", "460px", "important");
+        scroller.style.setProperty("max-height", "460px", "important");
+        scroller.style.setProperty("overflow-y", "auto", "important");
+        scroller.style.setProperty("overflow-x", "auto", "important");
+        scroller.style.setProperty("overscroll-behavior", "contain", "important");
+    };
+
+    configure();
+    new MutationObserver(configure).observe(document.body, {childList: true, subtree: true});
     return [];
 }
 """
@@ -4007,7 +4042,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 '<div class="dataset-title">1 · Dataset '
                 '<a href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
                 'target="_blank" rel="noopener noreferrer" '
-                'title="Prepare a database for CheckML" aria-label="Prepare a database for CheckML">ⓘ</a>'
+                'title="Prepare a database for CheckML">“How to prepare a database”</a>'
                 '</div>'
             )
             training_file = gr.File(
@@ -4388,6 +4423,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     )
 
     demo.load(fn=None, js=HOVER_PANEL_JS)
+    demo.load(fn=None, js=PARAMETER_TABLE_JS)
 
 
 if __name__ == "__main__":
