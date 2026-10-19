@@ -705,6 +705,10 @@ CSS = """
     overflow-y: auto !important;
     overscroll-behavior: contain;
 }
+#model-parameters-table table {
+    min-width: 100% !important;
+    width: 100% !important;
+}
 #model-parameters-table .table-wrap::-webkit-scrollbar,
 #model-parameters-table .table-container::-webkit-scrollbar { width: 11px; }
 #model-parameters-table .table-wrap::-webkit-scrollbar-thumb,
@@ -1149,6 +1153,8 @@ PARAMETER_TABLE_JS = r"""
         scroller.style.setProperty("overflow-y", "auto", "important");
         scroller.style.setProperty("overflow-x", "auto", "important");
         scroller.style.setProperty("overscroll-behavior", "contain", "important");
+        table.style.setProperty("min-width", "100%", "important");
+        table.style.setProperty("width", "100%", "important");
     };
 
     configure();
