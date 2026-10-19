@@ -7,4 +7,4 @@ pymupdf>=1.24,<2
 
 # Build-time fallback. app.py refreshes this branch into /tmp on every Space
 # startup so a normal restart does not keep an older cached checkout.
-robert @ git+https://github.com/jvalegre/robert.git@ddg_branch
+robert @ git+https://github.com/jvalegre/robert.git@master

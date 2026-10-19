@@ -20,7 +20,7 @@ visual proportions of ROBERT and nearly spanning the setup cards below. Its
 internal white margins are cropped visually and the corners use a 16 px radius.
 
 CheckML is a simplified web interface powered by
-[ROBERT](https://github.com/jvalegre/robert/tree/ddg_branch). It runs ROBERT's
+[ROBERT](https://github.com/jvalegre/robert/tree/master). It runs ROBERT's
 dedicated `CHECKML` workflow on an existing scikit-learn model and turns the
 result into a concise diagnostic dashboard. It does not run CURATE, GENERATE or
 hyperparameter optimization.
@@ -42,10 +42,10 @@ before the PDF layout truncates them. Individual Section B scoring components
 are not repeated as additional warning cards. CheckML does not define a
 separate scoring or warning system.
 
-## ROBERT development branch
+## ROBERT main branch
 
 On every Hugging Face Space startup, CheckML downloads a fresh copy of
-ROBERT's `ddg_branch` into temporary storage and gives it priority over the
+ROBERT's `master` branch into temporary storage and gives it priority over the
 version installed during the image build. Consequently, a normal **Restart**
 uses the current branch rather than a potentially cached dependency layer.
 
@@ -55,7 +55,7 @@ prevent the Space from opening. The behaviour can be configured with these
 Space variables:
 
 - `CHECKML_AUTO_UPDATE_ROBERT=0` disables the startup refresh;
-- `CHECKML_ROBERT_GIT_REF=ddg_branch` selects the branch, tag or commit;
+- `CHECKML_ROBERT_GIT_REF=master` selects the branch, tag or commit;
 - `CHECKML_ROBERT_UPDATE_TIMEOUT=300` controls the download timeout in seconds.
 
 This refresh updates the scientific backend. New command-line options or GUI
@@ -70,7 +70,7 @@ controls added upstream still need to be deliberately exposed in CheckML's
 - One target column.
 - One column containing datapoint names or IDs.
 - The same numeric descriptor columns expected by the model.
-- Optionally, a SMILES column and an external test CSV.
+- Optionally, a SMILES column for interactive structures.
 
 The model can be supplied in the same ways exposed by the easyROB CHECKML tab:
 
@@ -92,10 +92,9 @@ The optional SMILES column is excluded from the descriptor matrix and is used
 only to render molecular structures in the interactive plots.
 
 Before starting CHECKML, CheckML checks that the selected target, identifiers
-and descriptors exist; that X and y do not contain missing, infinite or invalid
-text values; and that an external test CSV uses the same descriptors. Invalid
-input is reported directly in the interface and no ROBERT subprocess is
-started.
+and descriptors exist and that X and y do not contain missing, infinite or
+invalid text values. Invalid input is reported directly in the interface and
+no ROBERT subprocess is started.
 
 The public web app accepts at most 10,000 entries and 100 descriptors. Larger
 databases, or users who prefer a private offline workflow, can use the

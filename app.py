@@ -52,7 +52,7 @@ def _patch_build_backend_wording() -> int:
 
 
 def _load_latest_robert_branch() -> str:
-    """Refresh ROBERT from its development branch on every Space startup.
+    """Refresh ROBERT from its main branch on every Space startup.
 
     A normal Hugging Face restart reuses the already-built container image, so
     a VCS dependency in requirements.txt is not necessarily downloaded again.
@@ -67,9 +67,9 @@ def _load_latest_robert_branch() -> str:
         _patch_build_backend_wording()
         return "automatic update disabled"
 
-    git_ref = os.getenv("CHECKML_ROBERT_GIT_REF", "ddg_branch").strip()
+    git_ref = os.getenv("CHECKML_ROBERT_GIT_REF", "master").strip()
     if not git_ref:
-        git_ref = "ddg_branch"
+        git_ref = "master"
     live_dir = Path(tempfile.gettempdir()) / "checkml_robert_live"
     shutil.rmtree(live_dir, ignore_errors=True)
     live_dir.mkdir(parents=True, exist_ok=True)
@@ -567,6 +567,26 @@ CSS = """
 .section-title {
     margin-top: .35rem;
 }
+.dataset-title {
+    font-size: 1.17rem;
+    font-weight: 800;
+    margin: .35rem 0 1rem;
+}
+.dataset-title a {
+    align-items: center;
+    border: 1px solid #6366f1;
+    border-radius: 50%;
+    color: #4f46e5;
+    display: inline-flex;
+    font-size: .8rem;
+    height: 1.25rem;
+    justify-content: center;
+    margin-left: .3rem;
+    text-decoration: none;
+    vertical-align: .08rem;
+    width: 1.25rem;
+}
+.dataset-title a:hover { background: #eef2ff; color: #3730a3; }
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -1935,7 +1955,6 @@ def _build_command(
     target: str,
     names: str,
     problem_type: str,
-    test_name: str | None = None,
     model_params_name: str | None = None,
     model_file_name: str | None = None,
 ) -> list[str]:
@@ -1955,8 +1974,6 @@ def _build_command(
     ]
 
     command.extend(["--type", "clas" if problem_type == "Classification" else "reg"])
-    if test_name:
-        command.extend(["--csv_test", test_name])
     if model_params_name:
         command.extend(["--model_params", model_params_name])
     if model_file_name:
@@ -2410,7 +2427,7 @@ def _diagnostic_dashboard(
             '<p class="score-documentation-link">'
             'Want to know how these scores are calculated? '
             '<a href="https://robert.readthedocs.io/en/latest/Report/score.html" '
-            'target="_blank" rel="noopener noreferrer">Read the ROBERT score documentation</a>.'
+            'target="_blank" rel="noopener noreferrer">CheckML score</a>.'
             '</p>'
             + '</section>'
         )
@@ -3466,7 +3483,6 @@ def run_evaluate(
     smiles_column: str | None,
     problem_type: str,
     confirm_problem_type: bool,
-    test_csv: str | None,
     model_source: str,
     sklearn_model: str | None,
     model_parameter_table: pd.DataFrame | list[list[object]] | None,
@@ -3509,9 +3525,6 @@ def run_evaluate(
         training_filename_issue = _csv_filename_issue(training_csv)
         if training_filename_issue:
             raise ValueError(f"Input validation failed:\n• {training_filename_issue}")
-        test_filename_issue = _csv_filename_issue(test_csv)
-        if test_filename_issue:
-            raise ValueError(f"Input validation failed:\n• {test_filename_issue}")
         if not target or not names:
             raise ValueError("Select both the target and name/ID columns.")
         if target == names:
@@ -3561,20 +3574,6 @@ def run_evaluate(
             problem_type,
         )
 
-        external_data: pd.DataFrame | None = None
-        if test_csv:
-            external_data = _read_csv(test_csv)
-            _, external_issues = _dataset_validation_issues(
-                external_data,
-                target,
-                names,
-                smiles_column if smiles_column in external_data.columns else None,
-                problem_type,
-                dataset_label="external test dataset",
-                expected_descriptors=descriptor_columns,
-            )
-            input_issues.extend(external_issues)
-
         if input_issues:
             details = "\n".join(f"• {issue}" for issue in input_issues)
             raise ValueError(f"Input validation failed:\n{details}")
@@ -3593,15 +3592,6 @@ def run_evaluate(
         if smiles_column:
             evaluate_training = evaluate_training.drop(columns=[smiles_column])
         evaluate_training.to_csv(training_path, index=False)
-
-        test_name: str | None = None
-        if test_csv and external_data is not None:
-            test_path = run_directory / _uploaded_csv_name(test_csv, (training_path.name,))
-            evaluate_external = external_data.copy()
-            if smiles_column and smiles_column in evaluate_external.columns:
-                evaluate_external = evaluate_external.drop(columns=[smiles_column])
-            evaluate_external.to_csv(test_path, index=False)
-            test_name = test_path.name
 
         model_params_name: str | None = None
         model_file_name: str | None = None
@@ -3633,7 +3623,6 @@ def run_evaluate(
             target,
             names,
             problem_type,
-            test_name,
             model_params_name,
             model_file_name,
         )
@@ -3971,7 +3960,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
           <div class="score-documentation-link hero-score-documentation-link">
             Want to know how these scores are calculated?
             <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
-               target="_blank" rel="noopener noreferrer">Read the ROBERT score documentation</a>.
+               target="_blank" rel="noopener noreferrer">CheckML score</a>.
+          </div>
+          <div class="score-documentation-link hero-score-documentation-link">
+            New to CheckML?
+            <a href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html"
+               target="_blank" rel="noopener noreferrer">Perform a CheckML evaluation</a>.
           </div>
           <div class="offline-link">
             Need to work offline or evaluate a larger database?
@@ -3984,13 +3978,18 @@ with gr.Blocks(title=APP_TITLE) as demo:
 
     with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes="workspace-card"):
-            gr.Markdown("### 1 · Dataset", elem_classes="section-title")
+            gr.HTML(
+                '<div class="dataset-title">1 · Dataset '
+                '<a href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
+                'target="_blank" rel="noopener noreferrer" '
+                'title="Prepare a database for CheckML" aria-label="Prepare a database for CheckML">ⓘ</a>'
+                '</div>'
+            )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
                 file_types=[".csv"],
                 type="filepath",
             )
-            file_status = gr.HTML(_initial_upload_message())
             preview = gr.Dataframe(
                 label="Dataset preview",
                 interactive=False,
@@ -4026,11 +4025,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value=False,
                 visible=False,
             )
-            test_file = gr.File(
-                label="External test dataset (.csv, optional)",
-                file_types=[".csv"],
-                type="filepath",
-            )
+            file_status = gr.HTML(_initial_upload_message())
             gr.Markdown(
                 "The evaluation uses seed 0 and 10-times repeated 5-fold "
                 "cross-validations. "
@@ -4182,7 +4177,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
         <div class="footer">
           CheckML ·
-          <a href="https://github.com/jvalegre/robert/tree/ddg_branch" target="_blank">GitHub</a>
+          <a href="https://github.com/jvalegre/robert/tree/master" target="_blank">GitHub</a>
           ·
           <a href="https://robert.readthedocs.io/" target="_blank">Documentation</a>
           <br>Uploaded files and results are temporary. Do not upload confidential data.
@@ -4313,7 +4308,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             smiles_column,
             problem_type,
             confirm_problem_type,
-            test_file,
             model_source,
             sklearn_model,
             model_parameter_table,
