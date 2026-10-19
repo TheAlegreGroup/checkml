@@ -696,14 +696,14 @@ CSS = """
     filter: brightness(1.22);
 }
 /* Keep long estimator parameter lists usable in the normal page view. */
-#model-parameters-table,
 #model-parameters-table .table-wrap,
-#model-parameters-table .table-container,
-#model-parameters-table [data-testid="dataframe"] {
-    max-height: 510px !important;
+#model-parameters-table .table-container {
+    height: 460px !important;
+    max-height: 460px !important;
     overflow-x: auto !important;
     overflow-y: auto !important;
     overscroll-behavior: contain;
+    scrollbar-gutter: stable;
 }
 #model-parameters-table .table-wrap::-webkit-scrollbar,
 #model-parameters-table .table-container::-webkit-scrollbar { width: 11px; }
@@ -1116,43 +1116,6 @@ HOVER_PANEL_JS = r"""
 
     bindPlots();
     window.setInterval(bindPlots, 500);
-    return [];
-}
-"""
-
-
-# Gradio's dataframe toolbar exposes copy/fullscreen actions by default. For
-# model parameters, a fixed-height in-page scroller is clearer and avoids
-# sending users to the fullscreen view just to reach later rows.
-PARAMETER_TABLE_JS = r"""
-() => {
-    if (window.__checkmlParameterTableStarted) return [];
-    window.__checkmlParameterTableStarted = true;
-
-    const configure = () => {
-        const component = document.querySelector("#model-parameters-table");
-        if (!component) return;
-
-        component.querySelectorAll("button").forEach((button) => {
-            const label = `${button.getAttribute("aria-label") || ""} ${button.getAttribute("title") || ""} ${button.textContent || ""}`.toLowerCase();
-            if (label.includes("copy table") || label.includes("copy data") || label.includes("fullscreen") || label.includes("full screen")) {
-                button.style.setProperty("display", "none", "important");
-            }
-        });
-
-        const table = component.querySelector("table");
-        const scroller = table && table.parentElement;
-        if (!scroller) return;
-        scroller.style.setProperty("display", "block", "important");
-        scroller.style.setProperty("height", "460px", "important");
-        scroller.style.setProperty("max-height", "460px", "important");
-        scroller.style.setProperty("overflow-y", "auto", "important");
-        scroller.style.setProperty("overflow-x", "auto", "important");
-        scroller.style.setProperty("overscroll-behavior", "contain", "important");
-    };
-
-    configure();
-    new MutationObserver(configure).observe(document.body, {childList: true, subtree: true});
     return [];
 }
 """
@@ -4425,7 +4388,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
     )
 
     demo.load(fn=None, js=HOVER_PANEL_JS)
-    demo.load(fn=None, js=PARAMETER_TABLE_JS)
 
 
 if __name__ == "__main__":
