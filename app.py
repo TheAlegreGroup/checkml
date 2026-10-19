@@ -214,6 +214,43 @@ _williams_context = {}
 _warning_summary = {"severe": [], "moderate": []}
 
 
+# Hyperparameters are loaded from CSV by ROBERT. Its generic dictionary parser
+# turns dictionary keys into strings, while scikit-learn's class_weight needs
+# the same numeric labels as the internally encoded 0/1 target. Restore only
+# numeric class_weight keys, leaving non-numeric labels and every other
+# hyperparameter untouched.
+_original_dict_formating = robert_utils.dict_formating
+
+
+def _numeric_class_label(value):
+    if not isinstance(value, str):
+        return value
+    cleaned = value.strip()
+    try:
+        numeric = float(cleaned)
+    except ValueError:
+        return value
+    if not np.isfinite(numeric):
+        return value
+    return int(numeric) if numeric.is_integer() else numeric
+
+
+def _restore_class_weight_keys(params):
+    formatted = _original_dict_formating(params)
+    target = formatted if isinstance(formatted, dict) else params
+    if not isinstance(target, dict):
+        return formatted
+    weights = target.get("class_weight")
+    if isinstance(weights, dict):
+        target["class_weight"] = {
+            _numeric_class_label(key): value for key, value in weights.items()
+        }
+    return formatted
+
+
+robert_utils.dict_formating = _restore_class_weight_keys
+
+
 def _warning_strings(value):
     """Extract plain warning text without serializing arbitrary objects."""
     if isinstance(value, str):
@@ -2464,6 +2501,23 @@ def _diagnostic_dashboard(
                 '<span class="score-denominator">out of 10</span>'
                 f'<span class="score-rating">{html.escape(boundary_rating)}</span></div>'
             )
+        if classification:
+            # Boundary robustness is not evaluated for classification, so it
+            # must not be presented as a successful test or warning-free area.
+            boundary_section = (
+                '<section class="score-warning-column">'
+                f'{boundary_card}'
+                '</section>'
+            )
+        else:
+            boundary_section = (
+                '<section class="score-warning-column">'
+                f'{boundary_card}'
+                '<h3 class="score-warnings-heading">Boundary robustness warnings</h3>'
+                '<div class="score-warning-list">'
+                f'{_warning_cards(score_warnings["boundary"], "No boundary robustness warnings were detected.")}'
+                '</div></section>'
+            )
 
         model_blocks.append(
             '<section class="model-diagnostic">'
@@ -2484,12 +2538,7 @@ def _diagnostic_dashboard(
             '<div class="score-warning-list">'
             f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'
             '</div></section>'
-            '<section class="score-warning-column">'
-            f'{boundary_card}'
-            '<h3 class="score-warnings-heading">Boundary robustness warnings</h3>'
-            '<div class="score-warning-list">'
-            f'{_warning_cards(score_warnings["boundary"], "No boundary robustness warnings were detected.")}'
-            '</div></section></div>'
+            f'{boundary_section}</div>'
             '<p class="score-documentation-link">'
             'Want to know how these scores are calculated? '
             '<a href="https://robert.readthedocs.io/en/latest/Report/score.html" '
