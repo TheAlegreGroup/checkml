@@ -1932,11 +1932,13 @@ def update_estimator_list(
         else MODEL_SOURCE_CHOICES
     )
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
+    parameter_rows = _constructor_parameter_rows(selected, problem_type)
     return (
         gr.Dropdown(choices=model_choices, value=model_value),
         gr.Dropdown(choices=names, value=selected, visible=classification),
         gr.Dataframe(
-            value=_constructor_parameter_rows(selected, problem_type),
+            value=parameter_rows,
+            row_count=(max(1, len(parameter_rows)), "fixed"),
             visible=classification,
         ),
     )
@@ -1945,7 +1947,8 @@ def update_estimator_list(
 def update_estimator_parameters(
     model_name: str | None, problem_type: str
 ) -> gr.Dataframe:
-    return gr.Dataframe(value=_constructor_parameter_rows(model_name, problem_type))
+    rows = _constructor_parameter_rows(model_name, problem_type)
+    return gr.Dataframe(value=rows, row_count=(max(1, len(rows)), "fixed"))
 
 
 def _cleanup_old_jobs() -> None:
@@ -4069,6 +4072,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
             )
             initial_estimators = _estimator_names("Regression")
             initial_estimator = initial_estimators[0] if initial_estimators else None
+            initial_parameter_rows = _constructor_parameter_rows(
+                initial_estimator, "Regression"
+            )
             sklearn_model = gr.Dropdown(
                 label="scikit-learn estimator",
                 choices=initial_estimators,
@@ -4079,9 +4085,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
             )
             model_parameter_table = gr.Dataframe(
                 headers=["Parameter", "Your value (optional)", "Default if blank"],
-                value=_constructor_parameter_rows(initial_estimator, "Regression"),
+                value=initial_parameter_rows,
                 datatype=["str", "str", "str"],
                 column_widths=["50%", "15%", "35%"],
+                row_count=(max(1, len(initial_parameter_rows)), "fixed"),
                 interactive=True,
                 wrap=True,
                 visible=False,
