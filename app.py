@@ -701,6 +701,25 @@ CSS = """
 .config-accordion:has([aria-expanded="true"]) > summary {
     filter: brightness(1.22);
 }
+/* Keep long estimator parameter lists usable in the normal page view. */
+#model-parameters-table,
+#model-parameters-table .table-wrap,
+#model-parameters-table .table-container,
+#model-parameters-table [data-testid="dataframe"] {
+    max-height: 510px !important;
+    overflow-x: auto !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+}
+#model-parameters-table .table-wrap::-webkit-scrollbar,
+#model-parameters-table .table-container::-webkit-scrollbar { width: 11px; }
+#model-parameters-table .table-wrap::-webkit-scrollbar-thumb,
+#model-parameters-table .table-container::-webkit-scrollbar-thumb {
+    background: #94a3b8;
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: padding-box;
+}
 #run-status {
     border-left: 3px solid #6366f1;
     padding: .45rem .8rem;
@@ -903,6 +922,17 @@ CSS = """
 }
 .hero-score-documentation-link {
     margin: .95rem 0 .75rem;
+}
+.checkml-help-link {
+    color: var(--body-text-color-subdued);
+    font-size: .9rem;
+    margin: .7rem 0 .1rem;
+}
+.checkml-help-link a {
+    color: #2563eb;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 .score-documentation-link a {
     color: #2563eb;
@@ -3962,11 +3992,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
                target="_blank" rel="noopener noreferrer">CheckML score</a>.
           </div>
-          <div class="score-documentation-link hero-score-documentation-link">
-            New to CheckML?
-            <a href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html"
-               target="_blank" rel="noopener noreferrer">Perform a CheckML evaluation</a>.
-          </div>
           <div class="offline-link">
             Need to work offline or evaluate a larger database?
             <a href="https://github.com/MiguelMartzFdez/easyROB/releases/latest"
@@ -4027,12 +4052,13 @@ with gr.Blocks(title=APP_TITLE) as demo:
             )
             file_status = gr.HTML(_initial_upload_message())
             gr.Markdown(
-                "The evaluation uses seed 0 and 10-times repeated 5-fold "
-                "cross-validations. "
-                "If the main CSV contains a `Set` column, rows marked `Test` are "
-                "held out; otherwise a standardized split samples points evenly "
-                "across the full target-value range. CheckML does "
-                "not curate or optimize the model."
+                "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
+                "to evaluate the complete dataset. It does not curate or optimize "
+                "the model.\n\n"
+                "<div class=\"checkml-help-link\">New to CheckML? "
+                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
+                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
+                "</div>"
             )
 
     with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
@@ -4061,6 +4087,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 wrap=True,
                 visible=False,
                 label="Constructor hyperparameters",
+                max_height=510,
+                elem_id="model-parameters-table",
             )
             model_params_file = gr.File(
                 label="Model hyperparameters CSV",
