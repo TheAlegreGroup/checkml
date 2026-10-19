@@ -3883,7 +3883,9 @@ def run_evaluate(
             smiles_column,
             problem_type,
             training_data,
-            external_data,
+            # CheckML uses the held-out split created internally by ROBERT;
+            # the former external-test upload is no longer part of the UI.
+            None,
         )
         captured_warnings = _captured_warning_summary(run_directory)
         # Capture tables are an internal bridge between ROBERT and Plotly, not
