@@ -4115,9 +4115,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 elem_id="sklearn-estimator",
             )
             model_parameter_table = gr.Dataframe(
-                headers=["param", "value", "scikit-learn default"],
+                headers=["Parameter", "Your value (optional)", "Default if blank"],
                 value=_constructor_parameter_rows(initial_estimator, "Regression"),
                 datatype=["str", "str", "str"],
+                column_widths=["50%", "15%", "35%"],
                 interactive=True,
                 wrap=True,
                 visible=False,
@@ -4138,8 +4139,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 visible=False,
             )
             gr.Markdown(
-                "In the parameter table, enter only overrides in the `value` "
-                "column; blank rows use scikit-learn defaults. For a "
+                "Enter a value only in `Your value (optional)` when you want "
+                "to override a setting. Leave it blank to use the value shown "
+                "under `Default if blank`. For a "
                 "hyperparameters CSV, use columns `param,value` and include "
                 "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
                 "uploads are disabled by default on public Spaces because loading "
