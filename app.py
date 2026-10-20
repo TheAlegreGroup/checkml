@@ -689,6 +689,12 @@ CSS = """
     opacity: .48;
     pointer-events: none;
 }
+.model-config-card:has(#descriptor-scope-confirmation input:not(:checked)),
+.model-config-card:has(#datapoint-scope-confirmation input:not(:checked)) {
+    filter: grayscale(.35) blur(.45px);
+    opacity: .48;
+    pointer-events: none;
+}
 .evaluation-step-card:has(#target-column [disabled]),
 .evaluation-step-card:has(#target-column [aria-disabled="true"]) {
     filter: grayscale(.25) blur(.3px);
@@ -1592,7 +1598,16 @@ def _problem_type_controls(
         except ValueError:
             pass
     if not message:
-        return "", gr.Checkbox(value=False, visible=False)
+        return (
+            "",
+            gr.Checkbox(
+                value=False,
+                visible=True,
+                label=f"I confirm: continue with {problem_type.lower()}",
+                elem_id="problem-type-confirmation",
+                elem_classes="dataset-check-confirmation",
+            ),
+        )
     warning = (
         '<div class="input-status-panel caution">'
         '<div class="input-status-title">&#9888; Input check — confirm problem type</div>'
@@ -1648,6 +1663,7 @@ def _dataset_scope_controls(
                 f"I confirm that these {len(descriptors):,} final descriptors are "
                 "exactly those used by the fitted model."
             ),
+            elem_id="descriptor-scope-confirmation",
             elem_classes="dataset-check-confirmation",
         ),
         (
@@ -1664,6 +1680,7 @@ def _dataset_scope_controls(
                 f"I confirm that this CSV contains all {len(dataframe):,} datapoints "
                 "used for training, validation and testing."
             ),
+            elem_id="datapoint-scope-confirmation",
             elem_classes="dataset-check-confirmation",
         ),
     )
@@ -4264,16 +4281,24 @@ with gr.Blocks(title=APP_TITLE) as demo:
             file_status = gr.HTML(_initial_upload_message())
             problem_type_warning = gr.HTML(value="", container=False)
             confirm_problem_type = gr.Checkbox(
-                label="Confirm the selected problem type",
+                label="I confirm: continue with the selected problem type",
                 value=False,
-                visible=False,
+                visible=True,
                 elem_id="problem-type-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
             descriptor_scope_warning = gr.HTML(value="", container=False)
-            confirm_descriptor_count = gr.Checkbox(value=False, visible=False)
+            confirm_descriptor_count = gr.Checkbox(
+                value=False,
+                visible=False,
+                elem_id="descriptor-scope-confirmation",
+            )
             datapoint_scope_warning = gr.HTML(value="", container=False)
-            confirm_datapoint_count = gr.Checkbox(value=False, visible=False)
+            confirm_datapoint_count = gr.Checkbox(
+                value=False,
+                visible=False,
+                elem_id="datapoint-scope-confirmation",
+            )
 
     with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes=["workspace-card", "evaluation-step-card"]):
