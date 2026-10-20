@@ -1566,14 +1566,6 @@ def _problem_type_warning(series: pd.Series, problem_type: str) -> str:
     distinct = int(numeric.nunique() if numeric.notna().all()
                    else values.astype("string").str.strip().nunique())
     count = len(series)
-    if problem_type == "Classification" and distinct > 3:
-        return (
-            f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
-            f"target values. Classification would treat these as {distinct:,} classes. "
-            f"Are you sure you want to evaluate a classifier with {distinct:,} classes? "
-            "If the target represents a continuous quantity, select Regression. "
-            "Otherwise, confirm below before clicking Evaluate model."
-        )
     if problem_type == "Regression" and _looks_like_classification_target(series):
         return (
             f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
@@ -1602,7 +1594,7 @@ def _problem_type_controls(
             "",
             gr.Checkbox(
                 value=False,
-                visible=True,
+                visible=False,
                 label=f"I confirm: continue with {problem_type.lower()}",
                 elem_id="problem-type-confirmation",
                 elem_classes="dataset-check-confirmation",
@@ -1684,6 +1676,33 @@ def _dataset_scope_controls(
             elem_classes="dataset-check-confirmation",
         ),
     )
+
+
+def _model_step_access(
+    csv_path: str | None,
+    target: str | None,
+    problem_type: str,
+    confirm_problem_type: bool,
+    confirm_descriptor_count: bool,
+    confirm_datapoint_count: bool,
+) -> gr.Dropdown:
+    """Unlock model configuration only after the applicable confirmations."""
+    needs_problem_confirmation = False
+    if csv_path and target:
+        try:
+            dataframe = _read_csv(csv_path)
+            if target in dataframe.columns:
+                needs_problem_confirmation = bool(
+                    _problem_type_warning(dataframe[target], problem_type)
+                )
+        except ValueError:
+            pass
+    unlocked = (
+        confirm_descriptor_count
+        and confirm_datapoint_count
+        and (not needs_problem_confirmation or confirm_problem_type)
+    )
+    return gr.Dropdown(interactive=unlocked)
 
 
 def _loaded_dataset_status(
@@ -2170,7 +2189,7 @@ def update_estimator_list(
     )
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
-        gr.Dropdown(choices=model_choices, value=model_value),
+        gr.Dropdown(choices=model_choices, value=model_value, interactive=False),
         gr.Dropdown(choices=names, value=selected, visible=classification),
         gr.Dataframe(
             value=_constructor_parameter_rows(selected, problem_type),
@@ -4283,7 +4302,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             confirm_problem_type = gr.Checkbox(
                 label="I confirm: continue with the selected problem type",
                 value=False,
-                visible=True,
+                visible=False,
                 elem_id="problem-type-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
@@ -4341,6 +4360,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=MODEL_SOURCE_CHOICES,
                 value=MODEL_SOURCE_DEFAULT,
                 info="Choose how the model configuration is supplied to CheckML.",
+                interactive=False,
                 elem_id="model-source",
             )
             initial_estimators = _estimator_names("Regression")
@@ -4539,6 +4559,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
     training_file.clear(
+        fn=lambda: gr.Dropdown(interactive=False),
+        inputs=None,
+        outputs=model_source,
+        queue=False,
+    )
+    training_file.clear(
         fn=lambda: (
             "",
             gr.Checkbox(value=False, visible=False),
@@ -4579,10 +4605,24 @@ with gr.Blocks(title=APP_TITLE) as demo:
         confirm_descriptor_count,
         confirm_datapoint_count,
     ]
+    model_gate_inputs = [
+        training_file,
+        target_column,
+        problem_type,
+        confirm_problem_type,
+        confirm_descriptor_count,
+        confirm_datapoint_count,
+    ]
     upload_scope_event.then(
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
+        queue=False,
+    )
+    upload_scope_event.then(
+        fn=_model_step_access,
+        inputs=model_gate_inputs,
+        outputs=model_source,
         queue=False,
     )
     target_scope_event = target_problem_event.then(
@@ -4600,6 +4640,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
+        queue=False,
+    )
+    target_scope_event.then(
+        fn=_model_step_access,
+        inputs=model_gate_inputs,
+        outputs=model_source,
         queue=False,
     )
     for validation_control in (
@@ -4623,6 +4669,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
             outputs=[file_status, run_button],
             queue=False,
         )
+        scope_event.then(
+            fn=_model_step_access,
+            inputs=model_gate_inputs,
+            outputs=model_source,
+            queue=False,
+        )
 
     model_source.change(
         fn=validate_training_selection,
@@ -4640,6 +4692,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
             fn=validate_training_selection,
             inputs=validation_inputs,
             outputs=[file_status, run_button],
+            queue=False,
+        )
+        confirmation_control.change(
+            fn=_model_step_access,
+            inputs=model_gate_inputs,
+            outputs=model_source,
             queue=False,
         )
 
@@ -4682,6 +4740,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
+        queue=False,
+    )
+    problem_scope_event.then(
+        fn=_model_step_access,
+        inputs=model_gate_inputs,
+        outputs=model_source,
         queue=False,
     )
 
