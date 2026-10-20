@@ -1775,6 +1775,8 @@ def inspect_training_csv(
             _empty_distribution_figure(),
             gr.Button(interactive=False),
             None,
+            "",
+            gr.Checkbox(value=False, visible=False),
         )
 
     filename_issue = _csv_filename_issue(csv_path)
@@ -1794,6 +1796,8 @@ def inspect_training_csv(
             _empty_distribution_figure("The rejected CSV was not loaded."),
             gr.Button(interactive=False),
             None,
+            "",
+            gr.Checkbox(value=False, visible=False),
         )
 
     try:
@@ -1814,6 +1818,8 @@ def inspect_training_csv(
             _empty_distribution_figure("The data distribution is unavailable."),
             gr.Button(interactive=False),
             None,
+            "",
+            gr.Checkbox(value=False, visible=False),
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -1866,6 +1872,8 @@ def inspect_training_csv(
             _empty_distribution_figure("The rejected CSV was not loaded."),
             gr.Button(interactive=False),
             None,
+            "",
+            gr.Checkbox(value=False, visible=False),
         )
 
     status, valid = _loaded_dataset_status(
@@ -1886,6 +1894,7 @@ def inspect_training_csv(
         _distribution_figure(dataframe, target_value),
         gr.Button(interactive=False),
         gr.skip(),
+        *_problem_type_controls(csv_path, target_value, problem_type),
     )
 
 
@@ -4466,15 +4475,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
             distribution_plot,
             run_button,
             training_file,
+            problem_type_warning,
+            confirm_problem_type,
         ],
     )
-    upload_problem_event = training_upload_event.then(
-        fn=_problem_type_controls,
-        inputs=[training_file, target_column, problem_type],
-        outputs=[problem_type_warning, confirm_problem_type],
-        queue=False,
-    )
-    upload_scope_event = upload_problem_event.then(
+    upload_scope_event = training_upload_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
         outputs=[
