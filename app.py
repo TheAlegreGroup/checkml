@@ -695,6 +695,20 @@ CSS = """
     opacity: .48;
     pointer-events: none;
 }
+.model-config-card.model-config-locked {
+    filter: grayscale(.35) blur(.45px);
+    opacity: .48;
+    pointer-events: none;
+}
+.setup-row:has(#problem-type-warning .problem-type-needed)
+.model-config-card:has(#problem-type-confirmation input:not(:checked)) {
+    filter: grayscale(.35) blur(.45px);
+    opacity: .48;
+    pointer-events: none;
+}
+#problem-type-confirmation { display: none !important; }
+.dataset-checks-card:has(#problem-type-warning .problem-type-needed)
+#problem-type-confirmation { display: block !important; }
 .evaluation-step-card:has(#target-column [disabled]),
 .evaluation-step-card:has(#target-column [aria-disabled="true"]) {
     filter: grayscale(.25) blur(.3px);
@@ -1261,6 +1275,34 @@ PARAMETER_TABLE_JS = r"""
 }
 """
 
+CHECK_CONFIRMATIONS_JS = r"""
+() => {
+  const confirmationIds = [
+    "descriptor-scope-confirmation",
+    "datapoint-scope-confirmation",
+  ];
+  const checked = (id) => Boolean(document.querySelector(`#${id} input`)?.checked);
+  const refresh = () => {
+    const modelCard = document.querySelector(".model-config-card");
+    if (!modelCard) return;
+    const typeWarning = document.querySelector(
+      "#problem-type-warning .problem-type-needed"
+    );
+    const typeConfirmed = !typeWarning || checked("problem-type-confirmation");
+    const unlocked = confirmationIds.every(checked) && typeConfirmed;
+    modelCard.classList.toggle("model-config-locked", !unlocked);
+  };
+  document.addEventListener("change", (event) => {
+    if (event.target.closest("#problem-type-confirmation, #descriptor-scope-confirmation, #datapoint-scope-confirmation")) {
+      refresh();
+    }
+  });
+  document.addEventListener("input", () => window.setTimeout(refresh, 80));
+  window.setTimeout(refresh, 250);
+  window.setTimeout(refresh, 1000);
+}
+"""
+
 
 def _empty_column_controls(
 ) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dropdown]:
@@ -1594,14 +1636,11 @@ def _problem_type_controls(
             "",
             gr.Checkbox(
                 value=False,
-                visible=False,
-                label=f"I confirm: continue with {problem_type.lower()}",
-                elem_id="problem-type-confirmation",
-                elem_classes="dataset-check-confirmation",
+                label="I confirm: continue with the selected problem type",
             ),
         )
     warning = (
-        '<div class="input-status-panel caution">'
+        '<div class="input-status-panel caution problem-type-needed">'
         '<div class="input-status-title">&#9888; Input check — confirm problem type</div>'
         f'<p>{html.escape(message)}</p></div>'
     )
@@ -1609,10 +1648,7 @@ def _problem_type_controls(
         warning,
         gr.Checkbox(
             value=False,
-            visible=True,
-            label=f"I confirm: continue with {problem_type.lower()}",
-            elem_id="problem-type-confirmation",
-            elem_classes="dataset-check-confirmation",
+            label="I confirm: continue with Regression for this binary target",
         ),
     )
 
@@ -1782,15 +1818,9 @@ def validate_training_selection(
             _input_check_panel(False, "The CSV could not be validated.", [str(exc)]),
             gr.Button(interactive=False),
         )
-    warning = _problem_type_warning(dataframe[target], problem_type)
-    confirmed = (
-        confirm_descriptor_count
-        and confirm_datapoint_count
-        and (not warning or confirm_problem_type)
-    )
     return (
         status,
-        gr.Button(interactive=valid and confirmed),
+        gr.Button(interactive=valid),
     )
 
 
@@ -2189,7 +2219,7 @@ def update_estimator_list(
     )
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
-        gr.Dropdown(choices=model_choices, value=model_value, interactive=False),
+        gr.Dropdown(choices=model_choices, value=model_value, interactive=True),
         gr.Dropdown(choices=names, value=selected, visible=classification),
         gr.Dataframe(
             value=_constructor_parameter_rows(selected, problem_type),
@@ -4298,11 +4328,13 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Column(scale=4, elem_classes=["workspace-card", "dataset-checks-card"]):
             gr.Markdown("### Dataset checks", elem_classes="section-title")
             file_status = gr.HTML(_initial_upload_message())
-            problem_type_warning = gr.HTML(value="", container=False)
+            problem_type_warning = gr.HTML(
+                value="", container=False, elem_id="problem-type-warning"
+            )
             confirm_problem_type = gr.Checkbox(
                 label="I confirm: continue with the selected problem type",
                 value=False,
-                visible=False,
+                visible=True,
                 elem_id="problem-type-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
@@ -4360,7 +4392,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=MODEL_SOURCE_CHOICES,
                 value=MODEL_SOURCE_DEFAULT,
                 info="Choose how the model configuration is supplied to CheckML.",
-                interactive=False,
                 elem_id="model-source",
             )
             initial_estimators = _estimator_names("Regression")
@@ -4559,12 +4590,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         queue=False,
     )
     training_file.clear(
-        fn=lambda: gr.Dropdown(interactive=False),
-        inputs=None,
-        outputs=model_source,
-        queue=False,
-    )
-    training_file.clear(
         fn=lambda: (
             "",
             gr.Checkbox(value=False, visible=False),
@@ -4605,24 +4630,10 @@ with gr.Blocks(title=APP_TITLE) as demo:
         confirm_descriptor_count,
         confirm_datapoint_count,
     ]
-    model_gate_inputs = [
-        training_file,
-        target_column,
-        problem_type,
-        confirm_problem_type,
-        confirm_descriptor_count,
-        confirm_datapoint_count,
-    ]
     upload_scope_event.then(
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
-        queue=False,
-    )
-    upload_scope_event.then(
-        fn=_model_step_access,
-        inputs=model_gate_inputs,
-        outputs=model_source,
         queue=False,
     )
     target_scope_event = target_problem_event.then(
@@ -4640,12 +4651,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
-        queue=False,
-    )
-    target_scope_event.then(
-        fn=_model_step_access,
-        inputs=model_gate_inputs,
-        outputs=model_source,
         queue=False,
     )
     for validation_control in (
@@ -4669,12 +4674,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             outputs=[file_status, run_button],
             queue=False,
         )
-        scope_event.then(
-            fn=_model_step_access,
-            inputs=model_gate_inputs,
-            outputs=model_source,
-            queue=False,
-        )
 
     model_source.change(
         fn=validate_training_selection,
@@ -4682,24 +4681,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=[file_status, run_button],
         queue=False,
     )
-
-    for confirmation_control in (
-        confirm_problem_type,
-        confirm_descriptor_count,
-        confirm_datapoint_count,
-    ):
-        confirmation_control.change(
-            fn=validate_training_selection,
-            inputs=validation_inputs,
-            outputs=[file_status, run_button],
-            queue=False,
-        )
-        confirmation_control.change(
-            fn=_model_step_access,
-            inputs=model_gate_inputs,
-            outputs=model_source,
-            queue=False,
-        )
 
     model_source.change(
         fn=update_model_source,
@@ -4740,12 +4721,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         fn=validate_training_selection,
         inputs=validation_inputs,
         outputs=[file_status, run_button],
-        queue=False,
-    )
-    problem_scope_event.then(
-        fn=_model_step_access,
-        inputs=model_gate_inputs,
-        outputs=model_source,
         queue=False,
     )
 
@@ -4820,6 +4795,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
 
     demo.load(fn=None, js=HOVER_PANEL_JS)
     demo.load(fn=None, js=PARAMETER_TABLE_JS)
+    demo.load(fn=None, js=CHECK_CONFIRMATIONS_JS)
 
 
 if __name__ == "__main__":
