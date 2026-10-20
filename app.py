@@ -200,7 +200,7 @@ INTERACTIVE_VIEWS = [
     "Outlier analysis",
     "Williams plot",
 ]
-CHECKML_STAGES = ("INPUT CHECK", "CHECKML", "PREDICT", "REPORT")
+CHECKML_STAGES = ("INPUT CHECK", "CHECKML", "REPORT")
 
 
 # ROBERT remains the sole source of the scientific values used by the two
@@ -665,6 +665,20 @@ CSS = """
 }
 .setup-row > div {
     height: auto !important;
+}
+.dataset-checks-card {
+    align-self: flex-start !important;
+}
+.dataset-checks-card .form,
+.dataset-checks-card .block {
+    min-height: 0 !important;
+}
+.dataset-check-confirmation {
+    background: color-mix(in srgb, var(--block-background-fill) 91%, #f59e0b 9%);
+    border: 1px solid color-mix(in srgb, var(--border-color-primary) 48%, #f59e0b 52%);
+    border-radius: 10px;
+    margin: -.45rem 0 .7rem !important;
+    padding: .45rem .65rem !important;
 }
 .model-config-card {
     transition: opacity .18s ease, filter .18s ease;
@@ -1597,23 +1611,31 @@ def _dataset_scope_controls(
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
-) -> tuple[gr.Checkbox, gr.Checkbox]:
+) -> tuple[str, gr.Checkbox, str, gr.Checkbox]:
     """Ask the two dataset-scope confirmations without creating event loops."""
     hidden = gr.Checkbox(value=False, visible=False)
     if not csv_path or not target or not names or target == names:
-        return hidden, hidden
+        return "", hidden, "", hidden
     if smiles_column in {target, names}:
-        return hidden, hidden
+        return "", hidden, "", hidden
     try:
         dataframe = _read_csv(csv_path)
         descriptors, issues = _dataset_validation_issues(
             dataframe, target, names, smiles_column, problem_type
         )
     except ValueError:
-        return hidden, hidden
+        return "", hidden, "", hidden
     if issues:
-        return hidden, hidden
+        return "", hidden, "", hidden
     return (
+        (
+            '<div class="input-status-panel caution">'
+            '<div class="input-status-title">&#9888; Input check — confirm final descriptors</div>'
+            f'<p>This CSV currently contains <strong>{len(descriptors):,} final numerical '
+            'descriptor(s)</strong>. It must include only the descriptors used by the '
+            'fitted model—not the original descriptor library or variables removed during '
+            'feature selection.</p></div>'
+        ),
         gr.Checkbox(
             value=False,
             visible=True,
@@ -1621,6 +1643,14 @@ def _dataset_scope_controls(
                 f"I confirm that these {len(descriptors):,} final descriptors are "
                 "exactly those used by the fitted model."
             ),
+            elem_classes="dataset-check-confirmation",
+        ),
+        (
+            '<div class="input-status-panel caution">'
+            '<div class="input-status-title">&#9888; Input check — confirm complete dataset</div>'
+            f'<p>This CSV currently contains <strong>{len(dataframe):,} datapoints</strong>. '
+            'Upload every datapoint used during model development, including the training, '
+            'validation and held-out test entries (if any), rather than only a subset.</p></div>'
         ),
         gr.Checkbox(
             value=False,
@@ -1629,6 +1659,7 @@ def _dataset_scope_controls(
                 f"I confirm that this CSV contains all {len(dataframe):,} datapoints "
                 "used for training, validation and testing."
             ),
+            elem_classes="dataset-check-confirmation",
         ),
     )
 
@@ -3559,8 +3590,6 @@ def _workflow_progress_html(
     """Render progress for CheckML's evaluation-only workflow."""
     combined_log = "\n".join(log_lines or []).upper()
     if re.search(r"\bREPORT\b", combined_log):
-        active_index = 3
-    elif re.search(r"\bPREDICT\b", combined_log):
         active_index = 2
     else:
         # Reaching the subprocess means the input check already passed and the
@@ -4198,7 +4227,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    with gr.Row(equal_height=True, elem_classes="setup-row"):
+    with gr.Row(equal_height=False, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.HTML(
                 '<div class="dataset-title">1 · Dataset</div>'
@@ -4225,7 +4254,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 elem_classes="distribution-plot",
             )
 
-        with gr.Column(scale=4, elem_classes="workspace-card"):
+        with gr.Column(scale=4, elem_classes=["workspace-card", "dataset-checks-card"]):
             gr.Markdown("### Dataset checks", elem_classes="section-title")
             file_status = gr.HTML(_initial_upload_message())
             problem_type_warning = gr.HTML(value="", container=False)
@@ -4234,12 +4263,23 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value=False,
                 visible=False,
             )
+            descriptor_scope_warning = gr.HTML(value="", container=False)
             confirm_descriptor_count = gr.Checkbox(value=False, visible=False)
+            datapoint_scope_warning = gr.HTML(value="", container=False)
             confirm_datapoint_count = gr.Checkbox(value=False, visible=False)
 
     with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes=["workspace-card", "evaluation-step-card"]):
             gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
+            gr.Markdown(
+                "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
+                "to evaluate the complete dataset. It does not curate or optimize "
+                "the model.\n\n"
+                "<div class=\"checkml-help-link\">New to CheckML? "
+                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
+                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
+                "</div>"
+            )
             target_column = gr.Dropdown(
                 label="Target column", choices=[], interactive=False,
                 elem_id="target-column",
@@ -4260,15 +4300,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="Problem type",
                 choices=["Regression", "Classification"],
                 value="Regression",
-            )
-            gr.Markdown(
-                "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
-                "to evaluate the complete dataset. It does not curate or optimize "
-                "the model.\n\n"
-                "<div class=\"checkml-help-link\">New to CheckML? "
-                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
-                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
-                "</div>"
             )
 
         with gr.Column(scale=4, elem_classes=["workspace-card", "model-config-card"]):
@@ -4449,7 +4480,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
     upload_scope_event = upload_problem_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
-        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        outputs=[
+            descriptor_scope_warning,
+            confirm_descriptor_count,
+            datapoint_scope_warning,
+            confirm_datapoint_count,
+        ],
         queue=False,
     )
     training_file.clear(
@@ -4477,11 +4513,18 @@ with gr.Blocks(title=APP_TITLE) as demo:
     )
     training_file.clear(
         fn=lambda: (
+            "",
             gr.Checkbox(value=False, visible=False),
+            "",
             gr.Checkbox(value=False, visible=False),
         ),
         inputs=None,
-        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        outputs=[
+            descriptor_scope_warning,
+            confirm_descriptor_count,
+            datapoint_scope_warning,
+            confirm_datapoint_count,
+        ],
         queue=False,
     )
 
@@ -4518,7 +4561,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
     target_scope_event = target_problem_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
-        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        outputs=[
+            descriptor_scope_warning,
+            confirm_descriptor_count,
+            datapoint_scope_warning,
+            confirm_datapoint_count,
+        ],
         queue=False,
     )
     target_scope_event.then(
@@ -4534,7 +4582,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         scope_event = validation_control.change(
             fn=_dataset_scope_controls,
             inputs=[training_file, target_column, names_column, smiles_column, problem_type],
-            outputs=[confirm_descriptor_count, confirm_datapoint_count],
+            outputs=[
+                descriptor_scope_warning,
+                confirm_descriptor_count,
+                datapoint_scope_warning,
+                confirm_datapoint_count,
+            ],
             queue=False,
         )
         scope_event.then(
@@ -4590,7 +4643,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
     problem_scope_event = problem_confirmation_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
-        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        outputs=[
+            descriptor_scope_warning,
+            confirm_descriptor_count,
+            datapoint_scope_warning,
+            confirm_datapoint_count,
+        ],
         queue=False,
     )
     problem_scope_event.then(
