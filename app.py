@@ -1600,8 +1600,13 @@ def _problem_type_controls(
     )
     return (
         warning,
-        gr.Checkbox(value=False, visible=True,
-                    label=f"I confirm: continue with {problem_type.lower()}"),
+        gr.Checkbox(
+            value=False,
+            visible=True,
+            label=f"I confirm: continue with {problem_type.lower()}",
+            elem_id="problem-type-confirmation",
+            elem_classes="dataset-check-confirmation",
+        ),
     )
 
 
@@ -1703,10 +1708,10 @@ def validate_training_selection(
     confirm_problem_type: bool = False,
     confirm_descriptor_count: bool = False,
     confirm_datapoint_count: bool = False,
-) -> tuple[str, gr.Button, gr.Dropdown]:
+) -> tuple[str, gr.Button]:
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
-        return _initial_upload_message(), gr.Button(interactive=False), gr.Dropdown(interactive=False)
+        return _initial_upload_message(), gr.Button(interactive=False)
     if not target or not names:
         return (
             _input_check_panel(
@@ -1715,7 +1720,6 @@ def validate_training_selection(
                 ["Select both the target and name/ID columns before evaluation."],
             ),
             gr.Button(interactive=False),
-            gr.Dropdown(interactive=False),
         )
     if target == names or smiles_column in {target, names}:
         return (
@@ -1725,14 +1729,12 @@ def validate_training_selection(
                 ["Target, name/ID and SMILES must be different columns."],
             ),
             gr.Button(interactive=False),
-            gr.Dropdown(interactive=False),
         )
     filename_issue = _csv_filename_issue(csv_path)
     if filename_issue:
         return (
             _input_check_panel(False, "The CSV file name is not supported.", [filename_issue]),
             gr.Button(interactive=False),
-            gr.Dropdown(interactive=False),
         )
     try:
         dataframe = _read_csv(csv_path)
@@ -1743,22 +1745,16 @@ def validate_training_selection(
         return (
             _input_check_panel(False, "The CSV could not be validated.", [str(exc)]),
             gr.Button(interactive=False),
-            gr.Dropdown(interactive=False),
         )
     warning = _problem_type_warning(dataframe[target], problem_type)
-    _, dataset_issues = _dataset_validation_issues(
-        dataframe, target, names, smiles_column, problem_type
-    )
     confirmed = (
         confirm_descriptor_count
         and confirm_datapoint_count
         and (not warning or confirm_problem_type)
     )
-    unlock_model_step = not dataset_issues and confirmed
     return (
         status,
         gr.Button(interactive=valid and confirmed),
-        gr.Dropdown(interactive=unlock_model_step),
     )
 
 
@@ -4262,6 +4258,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="Confirm the selected problem type",
                 value=False,
                 visible=False,
+                elem_id="problem-type-confirmation",
+                elem_classes="dataset-check-confirmation",
             )
             descriptor_scope_warning = gr.HTML(value="", container=False)
             confirm_descriptor_count = gr.Checkbox(value=False, visible=False)
@@ -4309,7 +4307,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 choices=MODEL_SOURCE_CHOICES,
                 value=MODEL_SOURCE_DEFAULT,
                 info="Choose how the model configuration is supplied to CheckML.",
-                interactive=False,
                 elem_id="model-source",
             )
             initial_estimators = _estimator_names("Regression")
@@ -4555,7 +4552,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     upload_scope_event.then(
         fn=validate_training_selection,
         inputs=validation_inputs,
-        outputs=[file_status, run_button, model_source],
+        outputs=[file_status, run_button],
         queue=False,
     )
     target_scope_event = target_problem_event.then(
@@ -4572,7 +4569,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     target_scope_event.then(
         fn=validate_training_selection,
         inputs=validation_inputs,
-        outputs=[file_status, run_button, model_source],
+        outputs=[file_status, run_button],
         queue=False,
     )
     for validation_control in (
@@ -4593,14 +4590,14 @@ with gr.Blocks(title=APP_TITLE) as demo:
         scope_event.then(
             fn=validate_training_selection,
             inputs=validation_inputs,
-            outputs=[file_status, run_button, model_source],
+            outputs=[file_status, run_button],
             queue=False,
         )
 
     model_source.change(
         fn=validate_training_selection,
         inputs=validation_inputs,
-        outputs=[file_status, run_button, model_source],
+        outputs=[file_status, run_button],
         queue=False,
     )
 
@@ -4612,7 +4609,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         confirmation_control.change(
             fn=validate_training_selection,
             inputs=validation_inputs,
-            outputs=[file_status, run_button, model_source],
+            outputs=[file_status, run_button],
             queue=False,
         )
 
@@ -4654,7 +4651,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     problem_scope_event.then(
         fn=validate_training_selection,
         inputs=validation_inputs,
-        outputs=[file_status, run_button, model_source],
+        outputs=[file_status, run_button],
         queue=False,
     )
 
