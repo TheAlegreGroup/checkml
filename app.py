@@ -628,6 +628,18 @@ CSS = """
     text-underline-offset: 2px;
 }
 .dataset-title a:hover { color: #3730a3; }
+.dataset-limit-note {
+    color: var(--body-text-color-subdued);
+    font-size: .86rem;
+    line-height: 1.4;
+    margin: -0.6rem 0 1rem;
+}
+.dataset-limit-note a {
+    color: #4f46e5;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -1444,10 +1456,10 @@ def _initial_upload_message() -> str:
         'For example, if descriptor selection retained two descriptors, upload '
         'those two—not the full initial descriptor library. Keep the target and '
         'name/ID columns as well.</p>'
-        f'<p>The online version accepts up to {MAX_ROWS:,} entries and '
-        f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
-        f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
-        'rel="noopener noreferrer">easyROB desktop executable</a> offline.</p>'
+        '<p>Need more information? <a '
+        'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
+        'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
+        'guide to prepare a database.</a></p>'
         '</div>'
     )
 
@@ -4105,11 +4117,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
     with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.HTML(
-                '<div class="dataset-title">1 · Dataset '
-                '<a href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
-                'target="_blank" rel="noopener noreferrer" '
-                'title="Prepare a database for CheckML">“How to prepare a database”</a>'
-                '</div>'
+                '<div class="dataset-title">1 · Dataset</div>'
+                f'<div class="dataset-limit-note">The online version accepts up to '
+                f'{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. For '
+                f'larger databases, use the <a href="{EASYROB_DOWNLOAD_URL}" '
+                'target="_blank" rel="noopener noreferrer">easyROB desktop '
+                'executable</a> offline.</div>'
             )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
