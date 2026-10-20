@@ -1591,6 +1591,48 @@ def _problem_type_controls(
     )
 
 
+def _dataset_scope_controls(
+    csv_path: str | None,
+    target: str | None,
+    names: str | None,
+    smiles_column: str | None,
+    problem_type: str,
+) -> tuple[gr.Checkbox, gr.Checkbox]:
+    """Ask the two dataset-scope confirmations without creating event loops."""
+    hidden = gr.Checkbox(value=False, visible=False)
+    if not csv_path or not target or not names or target == names:
+        return hidden, hidden
+    if smiles_column in {target, names}:
+        return hidden, hidden
+    try:
+        dataframe = _read_csv(csv_path)
+        descriptors, issues = _dataset_validation_issues(
+            dataframe, target, names, smiles_column, problem_type
+        )
+    except ValueError:
+        return hidden, hidden
+    if issues:
+        return hidden, hidden
+    return (
+        gr.Checkbox(
+            value=False,
+            visible=True,
+            label=(
+                f"I confirm that these {len(descriptors):,} final descriptors are "
+                "exactly those used by the fitted model."
+            ),
+        ),
+        gr.Checkbox(
+            value=False,
+            visible=True,
+            label=(
+                f"I confirm that this CSV contains all {len(dataframe):,} datapoints "
+                "used for training, validation and testing."
+            ),
+        ),
+    )
+
+
 def _loaded_dataset_status(
     dataframe: pd.DataFrame,
     target: str,
@@ -1627,6 +1669,9 @@ def validate_training_selection(
     smiles_column: str | None,
     problem_type: str,
     model_source: str,
+    confirm_problem_type: bool = False,
+    confirm_descriptor_count: bool = False,
+    confirm_datapoint_count: bool = False,
 ) -> tuple[str, gr.Button, gr.Dropdown]:
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
@@ -1669,7 +1714,21 @@ def validate_training_selection(
             gr.Button(interactive=False),
             gr.Dropdown(interactive=False),
         )
-    return status, gr.Button(interactive=valid), gr.Dropdown(interactive=valid)
+    warning = _problem_type_warning(dataframe[target], problem_type)
+    _, dataset_issues = _dataset_validation_issues(
+        dataframe, target, names, smiles_column, problem_type
+    )
+    confirmed = (
+        confirm_descriptor_count
+        and confirm_datapoint_count
+        and (not warning or confirm_problem_type)
+    )
+    unlock_model_step = not dataset_issues and confirmed
+    return (
+        status,
+        gr.Button(interactive=valid and confirmed),
+        gr.Dropdown(interactive=unlock_model_step),
+    )
 
 
 def inspect_training_csv(
@@ -3648,6 +3707,8 @@ def run_evaluate(
     smiles_column: str | None,
     problem_type: str,
     confirm_problem_type: bool,
+    confirm_descriptor_count: bool,
+    confirm_datapoint_count: bool,
     model_source: str,
     sklearn_model: str | None,
     model_parameter_table: pd.DataFrame | list[list[object]] | None,
@@ -3696,6 +3757,11 @@ def run_evaluate(
             raise ValueError("Target and name/ID must be different columns.")
         if smiles_column in {target, names}:
             raise ValueError("The SMILES column must differ from target and name/ID.")
+        if not confirm_descriptor_count or not confirm_datapoint_count:
+            raise ValueError(
+                "Confirm both the final descriptor count and the complete dataset "
+                "scope before running CheckML."
+            )
         if model_source not in MODEL_SOURCE_CHOICES:
             raise ValueError("Select a valid model source.")
         model_issue = _model_configuration_issue(problem_type, model_source)
@@ -4132,33 +4198,44 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    with gr.Column(elem_classes="workspace-card"):
-        gr.HTML(
-            '<div class="dataset-title">1 · Dataset</div>'
-            f'<div class="dataset-limit-note">The online version accepts up to '
-            f'{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. For '
-            f'larger databases, use the <a href="{EASYROB_DOWNLOAD_URL}" '
-            'target="_blank" rel="noopener noreferrer">easyROB desktop '
-            'executable</a> offline.</div>'
-        )
-        training_file = gr.File(
-            label="Complete model dataset (.csv)",
-            file_types=[".csv"],
-            type="filepath",
-        )
-        preview = gr.Dataframe(
-            label="Dataset preview",
-            interactive=False,
-            wrap=True,
-            max_height=330,
-        )
-        distribution_plot = gr.Plot(
-            value=_empty_distribution_figure(),
-            label="Target distribution",
-            elem_classes="distribution-plot",
-        )
-        gr.Markdown("### Dataset checks", elem_classes="section-title")
-        file_status = gr.HTML(_initial_upload_message())
+    with gr.Row(equal_height=True, elem_classes="setup-row"):
+        with gr.Column(scale=5, elem_classes="workspace-card"):
+            gr.HTML(
+                '<div class="dataset-title">1 · Dataset</div>'
+                f'<div class="dataset-limit-note">The online version accepts up to '
+                f'{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. For '
+                f'larger databases, use the <a href="{EASYROB_DOWNLOAD_URL}" '
+                'target="_blank" rel="noopener noreferrer">easyROB desktop '
+                'executable</a> offline.</div>'
+            )
+            training_file = gr.File(
+                label="Complete model dataset (.csv)",
+                file_types=[".csv"],
+                type="filepath",
+            )
+            preview = gr.Dataframe(
+                label="Dataset preview",
+                interactive=False,
+                wrap=True,
+                max_height=330,
+            )
+            distribution_plot = gr.Plot(
+                value=_empty_distribution_figure(),
+                label="Target distribution",
+                elem_classes="distribution-plot",
+            )
+
+        with gr.Column(scale=4, elem_classes="workspace-card"):
+            gr.Markdown("### Dataset checks", elem_classes="section-title")
+            file_status = gr.HTML(_initial_upload_message())
+            problem_type_warning = gr.HTML(value="", container=False)
+            confirm_problem_type = gr.Checkbox(
+                label="Confirm the selected problem type",
+                value=False,
+                visible=False,
+            )
+            confirm_descriptor_count = gr.Checkbox(value=False, visible=False)
+            confirm_datapoint_count = gr.Checkbox(value=False, visible=False)
 
     with gr.Row(equal_height=True, elem_classes="setup-row"):
         with gr.Column(scale=5, elem_classes=["workspace-card", "evaluation-step-card"]):
@@ -4183,12 +4260,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="Problem type",
                 choices=["Regression", "Classification"],
                 value="Regression",
-            )
-            problem_type_warning = gr.HTML(value="", container=False)
-            confirm_problem_type = gr.Checkbox(
-                label="Confirm the selected problem type",
-                value=False,
-                visible=False,
             )
             gr.Markdown(
                 "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
@@ -4369,23 +4440,16 @@ with gr.Blocks(title=APP_TITLE) as demo:
             training_file,
         ],
     )
-    training_upload_event.then(
-        fn=validate_training_selection,
-        inputs=[
-            training_file,
-            target_column,
-            names_column,
-            smiles_column,
-            problem_type,
-            model_source,
-        ],
-        outputs=[file_status, run_button, model_source],
-        queue=False,
-    )
-    training_upload_event.then(
+    upload_problem_event = training_upload_event.then(
         fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
         outputs=[problem_type_warning, confirm_problem_type],
+        queue=False,
+    )
+    upload_scope_event = upload_problem_event.then(
+        fn=_dataset_scope_controls,
+        inputs=[training_file, target_column, names_column, smiles_column, problem_type],
+        outputs=[confirm_descriptor_count, confirm_datapoint_count],
         queue=False,
     )
     training_file.clear(
@@ -4411,6 +4475,15 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=[problem_type_warning, confirm_problem_type],
         queue=False,
     )
+    training_file.clear(
+        fn=lambda: (
+            gr.Checkbox(value=False, visible=False),
+            gr.Checkbox(value=False, visible=False),
+        ),
+        inputs=None,
+        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        queue=False,
+    )
 
     target_column.change(
         fn=update_distribution,
@@ -4418,7 +4491,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=distribution_plot,
         queue=False,
     )
-    target_column.change(
+    target_problem_event = target_column.change(
         fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
         outputs=[problem_type_warning, confirm_problem_type],
@@ -4432,15 +4505,58 @@ with gr.Blocks(title=APP_TITLE) as demo:
         smiles_column,
         problem_type,
         model_source,
+        confirm_problem_type,
+        confirm_descriptor_count,
+        confirm_datapoint_count,
     ]
+    upload_scope_event.then(
+        fn=validate_training_selection,
+        inputs=validation_inputs,
+        outputs=[file_status, run_button, model_source],
+        queue=False,
+    )
+    target_scope_event = target_problem_event.then(
+        fn=_dataset_scope_controls,
+        inputs=[training_file, target_column, names_column, smiles_column, problem_type],
+        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        queue=False,
+    )
+    target_scope_event.then(
+        fn=validate_training_selection,
+        inputs=validation_inputs,
+        outputs=[file_status, run_button, model_source],
+        queue=False,
+    )
     for validation_control in (
-        target_column,
         names_column,
         smiles_column,
-        problem_type,
-        model_source,
     ):
-        validation_control.change(
+        scope_event = validation_control.change(
+            fn=_dataset_scope_controls,
+            inputs=[training_file, target_column, names_column, smiles_column, problem_type],
+            outputs=[confirm_descriptor_count, confirm_datapoint_count],
+            queue=False,
+        )
+        scope_event.then(
+            fn=validate_training_selection,
+            inputs=validation_inputs,
+            outputs=[file_status, run_button, model_source],
+            queue=False,
+        )
+
+    model_source.change(
+        fn=validate_training_selection,
+        inputs=validation_inputs,
+        outputs=[file_status, run_button, model_source],
+        queue=False,
+    )
+
+    for confirmation_control in (
+        confirm_problem_type,
+        confirm_descriptor_count,
+        confirm_datapoint_count,
+    ):
+        confirmation_control.change(
             fn=validate_training_selection,
             inputs=validation_inputs,
             outputs=[file_status, run_button, model_source],
@@ -4465,10 +4581,22 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=[model_source, sklearn_model, model_parameter_table],
         queue=False,
     )
-    problem_type_event.then(
+    problem_confirmation_event = problem_type_event.then(
         fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
         outputs=[problem_type_warning, confirm_problem_type],
+        queue=False,
+    )
+    problem_scope_event = problem_confirmation_event.then(
+        fn=_dataset_scope_controls,
+        inputs=[training_file, target_column, names_column, smiles_column, problem_type],
+        outputs=[confirm_descriptor_count, confirm_datapoint_count],
+        queue=False,
+    )
+    problem_scope_event.then(
+        fn=validate_training_selection,
+        inputs=validation_inputs,
+        outputs=[file_status, run_button, model_source],
         queue=False,
     )
 
@@ -4488,6 +4616,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
             smiles_column,
             problem_type,
             confirm_problem_type,
+            confirm_descriptor_count,
+            confirm_datapoint_count,
             model_source,
             sklearn_model,
             model_parameter_table,
