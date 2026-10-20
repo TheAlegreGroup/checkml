@@ -201,10 +201,20 @@ import os
 import runpy
 import inspect
 import sys
+import importlib
 
 import numpy as np
 import pandas as pd
-import robert.utils as robert_utils
+
+# CheckML was renamed from ROBERT in current development builds. Support both
+# module names so the instrumentation always patches the package that is
+# actually launched by the Space.
+try:
+    robert_utils = importlib.import_module("CheckML.utils")
+    _backend_module = "CheckML"
+except ModuleNotFoundError:
+    robert_utils = importlib.import_module("robert.utils")
+    _backend_module = "robert"
 
 
 _original_outlier_plot = robert_utils.outlier_plot
@@ -285,7 +295,7 @@ def _capture_warning_locals(frame, event, return_value):
         if event != "return":
             return
         filename = str(frame.f_code.co_filename).replace("\\", "/").lower()
-        if "/robert/" not in filename:
+        if "/robert/" not in filename and "/checkml/" not in filename:
             return
 
         candidates = list(frame.f_locals.items())
@@ -499,7 +509,7 @@ robert_utils.check_clas_problem = _respect_requested_problem_type
 
 sys.setprofile(_capture_warning_locals)
 try:
-    runpy.run_module("robert", run_name="__main__")
+    runpy.run_module(_backend_module, run_name="__main__")
 finally:
     sys.setprofile(None)
     with open("CheckML_warning_summary.json", "w", encoding="utf-8") as capture_file:
@@ -532,7 +542,7 @@ CSS = """
     border: 0 !important;
     border-radius: 16px !important;
     box-shadow: none !important;
-    height: 245px !important;
+    height: 300px !important;
     margin: 1.15rem auto 0 !important;
     flex: 0 0 auto !important;
     max-width: calc(100% - 2rem) !important;
@@ -543,14 +553,14 @@ CSS = """
 .brand-logo > div,
 .brand-logo .image-container,
 .brand-logo .image-frame {
-    height: 245px !important;
+    height: 300px !important;
     max-width: none !important;
     width: 100% !important;
 }
 .brand-logo img {
     background: #ffffff !important;
     border-radius: 16px !important;
-    height: 245px !important;
+    height: 300px !important;
     object-fit: cover !important;
     object-position: center !important;
     width: 100% !important;
@@ -1429,7 +1439,11 @@ def _initial_upload_message() -> str:
         '<div class="input-status-panel info">'
         '<div class="input-status-title">Upload a CSV to begin</div>'
         '<p>Upload the complete database used to build the model, including all '
-        'training, validation and held-out test entries.</p>'
+        'datapoints used during its development.</p>'
+        '<p><strong>Keep only the final descriptors used by the fitted model.</strong> '
+        'For example, if descriptor selection retained two descriptors, upload '
+        'those two—not the full initial descriptor library. Keep the target and '
+        'name/ID columns as well.</p>'
         f'<p>The online version accepts up to {MAX_ROWS:,} entries and '
         f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
         f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
@@ -4056,7 +4070,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         value=str(LOGO_PATH),
         show_label=False,
         interactive=False,
-        height=245,
+        height=300,
         buttons=[],
         elem_classes="brand-logo",
     )
@@ -4115,6 +4129,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
             )
 
         with gr.Column(scale=4, elem_classes="workspace-card"):
+            # Explain the required CSV before exposing fields that depend on it.
+            file_status = gr.HTML(_initial_upload_message())
             gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
             target_column = gr.Dropdown(label="Target column", choices=[])
             names_column = gr.Dropdown(label="Name / ID column", choices=[])
@@ -4137,7 +4153,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value=False,
                 visible=False,
             )
-            file_status = gr.HTML(_initial_upload_message())
             gr.Markdown(
                 "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
                 "to evaluate the complete dataset. It does not curate or optimize "
