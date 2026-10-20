@@ -158,8 +158,21 @@ MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "100"))
 # CPU Spaces do not impose the short ZeroGPU function limit. A one-hour default
 # still protects a public deployment from abandoned or unexpectedly stuck jobs.
 TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
-CPU_THREADS = max(1, int(os.getenv("ROBERT_CPU_THREADS", "2")))
-MAX_CONCURRENT_JOBS = max(1, int(os.getenv("ROBERT_MAX_CONCURRENT_JOBS", "1")))
+# Give each public CheckML evaluation one CPU. The queue can then use every
+# vCPU available to the Space (eight simultaneous users on an 8-vCPU Space),
+# rather than giving a few threads to one user and leaving the rest idle.
+# Explicit Space variables remain available but cannot exceed the hardware.
+AVAILABLE_CPU_COUNT = max(1, os.cpu_count() or 1)
+CPU_THREADS = min(
+    AVAILABLE_CPU_COUNT, max(1, int(os.getenv("ROBERT_CPU_THREADS", "1")))
+)
+MAX_CONCURRENT_JOBS = min(
+    AVAILABLE_CPU_COUNT,
+    max(
+        1,
+        int(os.getenv("ROBERT_MAX_CONCURRENT_JOBS", str(AVAILABLE_CPU_COUNT))),
+    ),
+)
 JOB_TTL_SECONDS = int(os.getenv("ROBERT_JOB_TTL_SECONDS", "21600"))
 MAX_LIVE_LOG_CHARS = int(os.getenv("CHECKML_MAX_LIVE_LOG_CHARS", "12000"))
 MAX_LIVE_LOG_LINES = int(os.getenv("CHECKML_MAX_LIVE_LOG_LINES", "180"))
@@ -4105,11 +4118,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
             <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
                target="_blank" rel="noopener noreferrer">CheckML score</a>.
           </div>
-          <div class="offline-link">
-            Need to work offline or evaluate a larger database?
-            <a href="https://github.com/MiguelMartzFdez/easyROB/releases/latest"
-               target="_blank" rel="noopener noreferrer">Download the easyROB desktop executable</a>.
-          </div>
         </div>
         """
     )
@@ -4324,6 +4332,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
           <a href="https://github.com/jvalegre/robert/tree/master" target="_blank">GitHub</a>
           ·
           <a href="https://robert.readthedocs.io/" target="_blank">Documentation</a>
+          <br>Contact: <a href="mailto:ddalmau@unizar.es">ddalmau@unizar.es</a>
+          and <a href="mailto:jv.alegre@csic.es">jv.alegre@csic.es</a>
           <br>Uploaded files and results are temporary. Do not upload confidential data.
         </div>
         """

@@ -124,8 +124,9 @@ job remains isolated internally so concurrent users cannot overwrite it.
 ## Hardware and data
 
 The Space is intended for CPU hardware; a GPU is not required. By default it
-runs one job at a time with two CPU threads. These Space variables can change
-the limits: `ROBERT_CPU_THREADS`, `ROBERT_MAX_CONCURRENT_JOBS` and
+uses one CPU thread per evaluation and permits as many concurrent evaluations
+as detected vCPUs (eight users on an 8-vCPU Space). These Space variables can
+lower the limits: `ROBERT_CPU_THREADS`, `ROBERT_MAX_CONCURRENT_JOBS` and
 `ROBERT_TIMEOUT_SECONDS`.
 
 Uploaded datasets and generated results are kept only on temporary Space disk.
