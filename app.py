@@ -4372,7 +4372,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
             gr.Markdown(
                 "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
                 "to evaluate the complete dataset. It does not curate or optimize "
-                "the model."
+                "the model.\n\n"
+                "<div class=\"checkml-help-link\">New to CheckML? "
+                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
+                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
+                "</div>"
             )
             target_column = gr.Dropdown(
                 label="Target column", choices=[], interactive=False,
