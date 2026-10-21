@@ -689,6 +689,51 @@ CSS = """
     transform: translateY(-1px);
 }
 .snapshot-title { display: none; }
+#results-snapshot {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+#checkml-print-root { display: none; }
+@media print {
+    @page { size: A4; margin: 12mm; }
+    body.checkml-printing > :not(#checkml-print-root) {
+        display: none !important;
+    }
+    body.checkml-printing #checkml-print-root {
+        display: block !important;
+    }
+    body.checkml-printing #print-results-button { display: none !important; }
+    body.checkml-printing .snapshot-title {
+        display: block !important;
+        margin: 0 0 16px;
+    }
+    body.checkml-printing .snapshot-title h1 {
+        color: #1e293b;
+        font-size: 22px;
+        margin: 0 0 3px;
+    }
+    body.checkml-printing .snapshot-title p {
+        color: #475569;
+        font-size: 13px;
+        margin: 0;
+    }
+    body.checkml-printing #results-snapshot { width: 100% !important; }
+    body.checkml-printing .workflow-progress,
+    body.checkml-printing .input-status-panel,
+    body.checkml-printing .score-card,
+    body.checkml-printing .warning-card {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+    body.checkml-printing,
+    body.checkml-printing * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}
 .setup-row {
     align-items: stretch !important;
 }
@@ -4851,35 +4896,17 @@ with gr.Blocks(title=APP_TITLE) as demo:
         js=r"""() => {
             const snapshot = document.querySelector("#results-snapshot");
             if (!snapshot) return;
-            const printWindow = window.open("", "_blank");
-            if (!printWindow) {
-                alert("Please allow pop-ups to save the results PDF.");
-                return;
-            }
-            const styles = Array.from(
-                document.head.querySelectorAll('link[rel="stylesheet"], style')
-            ).map((node) => node.outerHTML).join("\n");
-            printWindow.document.write(`<!doctype html>
-              <html><head><base href="${window.location.href}">${styles}
-              <style>
-                @page { size: A4; margin: 12mm; }
-                * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-                body { background: #f8fafc; margin: 0; padding: 0; }
-                #print-results-button { display: none !important; }
-                .snapshot-title { display: block !important; margin: 0 0 16px; }
-                .snapshot-title h1 { color: #1e293b; font-size: 22px; margin: 0 0 3px; }
-                .snapshot-title p { color: #475569; font-size: 13px; margin: 0; }
-                #results-snapshot { width: 100% !important; }
-                .workflow-progress, .input-status-panel, .score-card, .warning-card {
-                  break-inside: avoid;
-                  page-break-inside: avoid;
-                }
-              </style></head><body>${snapshot.outerHTML}</body></html>`);
-            printWindow.document.close();
-            window.setTimeout(() => {
-                printWindow.focus();
-                printWindow.print();
-            }, 600);
+            const printRoot = document.createElement("div");
+            printRoot.id = "checkml-print-root";
+            printRoot.append(snapshot.cloneNode(true));
+            document.body.append(printRoot);
+            document.body.classList.add("checkml-printing");
+            const cleanUp = () => {
+                document.body.classList.remove("checkml-printing");
+                printRoot.remove();
+            };
+            window.addEventListener("afterprint", cleanUp, { once: true });
+            window.setTimeout(() => window.print(), 80);
         }""",
         queue=False,
     )
