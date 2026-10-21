@@ -674,6 +674,14 @@ CSS = """
     box-shadow: 0 12px 35px rgba(15, 23, 42, .07);
     padding: 1rem 1.05rem .9rem;
 }
+@media print {
+    @page { margin: 10mm; }
+    html, body, .gradio-container, .gradio-container * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    #print-results-button { display: none !important; }
+}
 .setup-row {
     align-items: stretch !important;
 }
@@ -4516,6 +4524,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 results_archive = gr.File(
                     label="Raw CheckML results (ZIP)", interactive=False
                 )
+            print_results_button = gr.Button(
+                "Save results snapshot as PDF",
+                variant="secondary",
+                elem_id="print-results-button",
+            )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
         with gr.Tab("Figures"):
@@ -4819,6 +4832,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
         concurrency_id="robert_calculation",
     )
     stop_button.click(fn=None, cancels=[run_event])
+    print_results_button.click(
+        fn=None,
+        js="() => { window.print(); }",
+        queue=False,
+    )
 
     live_log_timer.tick(
         fn=poll_live_log,
