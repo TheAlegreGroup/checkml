@@ -678,24 +678,6 @@ CSS = """
     box-shadow: 0 12px 35px rgba(15, 23, 42, .07);
     padding: 1rem 1.05rem .9rem;
 }
-#print-results-button {
-    background: linear-gradient(135deg, #4f46e5, #2563eb) !important;
-    border: 1px solid #312e81 !important;
-    box-shadow: 0 5px 14px rgba(79, 70, 229, .28) !important;
-    color: #ffffff !important;
-    font-size: .92rem !important;
-    font-weight: 750 !important;
-    margin: .85rem 0 .35rem !important;
-    min-height: 44px !important;
-}
-#print-results-button:hover {
-    filter: brightness(1.08);
-    transform: translateY(-1px);
-}
-.pdf-snapshot-action {
-    justify-content: center !important;
-    margin: .8rem auto 1.25rem !important;
-}
 .setup-row {
     align-items: stretch !important;
 }
@@ -2827,7 +2809,16 @@ def _diagnostic_dashboard(
 
 def _results_summary_pdf(
     report_values: str | Path | list[str] | list[Path] | None,
+    training_csv: str | None,
+    target: str | None,
+    names: str | None,
+    smiles_column: str | None,
     problem_type: str,
+    model_source: str,
+    sklearn_model: str | None,
+    model_parameter_table: pd.DataFrame | list[list[object]] | None,
+    model_params_csv: str | None,
+    model_file: str | None,
 ) -> gr.File:
     """Create a consistently formatted PDF summary, independent of browser print CSS."""
     if isinstance(report_values, (str, Path)):
@@ -2865,7 +2856,7 @@ def _results_summary_pdf(
         document.setFont("Helvetica-Bold", 20)
         document.drawString(margin, page_height - 43, "CheckML results summary")
         document.setFont("Helvetica", 9)
-        document.drawString(margin, page_height - 61, "Model reliability assessment")
+        document.drawString(margin, page_height - 61, "Concise complement to the complete CheckML report")
         return page_height - 112
 
     def ensure_space(y: float, needed: float) -> float:
@@ -2878,6 +2869,126 @@ def _results_summary_pdf(
         return simpleSplit(str(text), font, size, width)
 
     y = new_page()
+    try:
+        dataset = _read_csv(training_csv) if training_csv else pd.DataFrame()
+    except (OSError, ValueError, pd.errors.ParserError):
+        dataset = pd.DataFrame()
+    excluded_columns = {value for value in (target, names, smiles_column) if value}
+    descriptor_names = [
+        column for column in dataset.columns
+        if column not in excluded_columns and pd.api.types.is_numeric_dtype(dataset[column])
+    ]
+    target_series = dataset[target] if target and target in dataset.columns else pd.Series(dtype=float)
+    if problem_type == "Classification":
+        class_counts = target_series.value_counts(dropna=False)
+        distribution = "; ".join(
+            f"{value}: {count}" for value, count in class_counts.items()
+        ) or "No target values available"
+    else:
+        numeric_target = pd.to_numeric(target_series, errors="coerce").dropna()
+        if numeric_target.empty:
+            distribution = "No numeric target values available"
+        else:
+            distribution = (
+                f"n = {len(numeric_target):,}; range = {numeric_target.min():.4g} to "
+                f"{numeric_target.max():.4g}; mean = {numeric_target.mean():.4g}; "
+                f"SD = {numeric_target.std(ddof=0):.4g}"
+            )
+
+    model_label = model_source
+    parameters = pd.DataFrame()
+    try:
+        if model_source == MODEL_SOURCE_PICKER:
+            model_label = sklearn_model or "scikit-learn estimator"
+            parameters = _picker_params_dataframe(
+                sklearn_model, model_parameter_table, problem_type
+            )
+        elif model_source == MODEL_SOURCE_CSV and model_params_csv:
+            model_label = f"Hyperparameters CSV: {Path(model_params_csv).name}"
+            parameters = _read_model_params_csv(model_params_csv)
+        elif model_source == MODEL_SOURCE_FILE and model_file:
+            model_label = f"Saved scikit-learn model: {Path(model_file).name}"
+        elif model_source == MODEL_SOURCE_DEFAULT:
+            model_label = "Multivariate linear model (MVL)"
+    except (OSError, ValueError, TypeError):
+        parameters = pd.DataFrame()
+
+    document.setFillColor(colors.HexColor("#eef2ff"))
+    document.roundRect(margin, y - 136, content_width, 136, 9, fill=1, stroke=0)
+    document.setFillColor(navy)
+    document.setFont("Helvetica-Bold", 13)
+    document.drawString(margin + 14, y - 20, "Evaluation setup")
+    setup_lines = [
+        f"Dataset: {Path(training_csv).name if training_csv else 'Not available'}",
+        f"Datapoints: {len(dataset):,} | Final numerical descriptors: {len(descriptor_names):,}",
+        f"Target: {target or 'Not selected'} | Name / ID: {names or 'Not selected'}",
+        f"SMILES column: {smiles_column or 'Not used'} | Problem type: {problem_type}",
+        f"Model: {model_label}",
+    ]
+    document.setFont("Helvetica", 9.5)
+    line_y = y - 38
+    for setup_line in setup_lines:
+        document.drawString(margin + 14, line_y, setup_line)
+        line_y -= 17
+    y -= 151
+
+    y = ensure_space(y, 74)
+    document.setFillColor(navy)
+    document.setFont("Helvetica-Bold", 13)
+    document.drawString(margin, y, "Target distribution")
+    document.setFillColor(colors.white)
+    document.setStrokeColor(colors.HexColor("#cbd5e1"))
+    document.roundRect(margin, y - 48, content_width, 35, 6, fill=1, stroke=1)
+    document.setFillColor(muted)
+    document.setFont("Helvetica", 9.5)
+    distribution_lines = lines(distribution, "Helvetica", 9.5, content_width - 20)
+    distribution_y = y - 27
+    for distribution_line in distribution_lines[:2]:
+        document.drawString(margin + 10, distribution_y, distribution_line)
+        distribution_y -= 12
+    y -= 65
+
+    if not parameters.empty:
+        y = ensure_space(y, 58)
+        document.setFillColor(navy)
+        document.setFont("Helvetica-Bold", 13)
+        document.drawString(margin, y, "Model hyperparameters")
+        y -= 14
+        available_columns = [column for column in ("param", "value", "scikit-learn default") if column in parameters.columns]
+        if not available_columns:
+            available_columns = list(parameters.columns[:3])
+        for _, parameter in parameters.iterrows():
+            parameter_text = " | ".join(
+                f"{column}: {parameter.get(column, '')}" for column in available_columns
+            )
+            parameter_lines = lines(parameter_text, "Helvetica", 9, content_width - 20)
+            row_height = max(24, 11 + len(parameter_lines) * 11)
+            y = ensure_space(y, row_height + 4)
+            document.setFillColor(colors.white)
+            document.setStrokeColor(colors.HexColor("#cbd5e1"))
+            document.roundRect(margin, y - row_height, content_width, row_height, 4, fill=1, stroke=1)
+            document.setFillColor(muted)
+            document.setFont("Helvetica", 9)
+            row_y = y - 14
+            for parameter_line in parameter_lines:
+                document.drawString(margin + 10, row_y, parameter_line)
+                row_y -= 11
+            y -= row_height + 4
+        y -= 10
+
+    y = ensure_space(y, 60)
+    document.setFillColor(colors.HexColor("#e0f2fe"))
+    document.roundRect(margin, y - 43, content_width, 43, 7, fill=1, stroke=0)
+    document.setFillColor(colors.HexColor("#0f172a"))
+    document.setFont("Helvetica-Bold", 10)
+    document.drawString(margin + 12, y - 17, "About this PDF")
+    document.setFont("Helvetica", 8.8)
+    document.drawString(
+        margin + 12, y - 31,
+        "This concise summary complements the complete CheckML report(s), which contain all analyses and studies.",
+    )
+    y -= 62
+
     for index, report_path in enumerate(reports):
         diagnostic = _parse_report_diagnostic(report_path)
         is_classification = problem_type.strip().lower() == "classification"
@@ -4683,18 +4794,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
     run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
     workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
     diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
-    with gr.Row(elem_classes="pdf-snapshot-action"):
-        print_results_button = gr.Button(
-            "Generate structured results PDF",
-            variant="primary",
-            elem_id="print-results-button",
-            scale=0,
-        )
-        results_summary_file = gr.File(
-            label="Results summary PDF",
-            interactive=False,
-            visible=False,
-        )
     plot_store = gr.State({})
     live_log_state = gr.State(None)
     live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
@@ -4706,9 +4805,18 @@ with gr.Blocks(title=APP_TITLE) as demo:
                     file_count="multiple",
                     interactive=False,
                 )
+                results_summary_file = gr.File(
+                    label="CheckML summary (PDF)",
+                    interactive=False,
+                    visible=False,
+                )
                 results_archive = gr.File(
                     label="Raw CheckML results (ZIP)", interactive=False
                 )
+            gr.Markdown(
+                "The **CheckML summary** is a concise overview of this web evaluation. "
+                "Use the **CheckML report(s)** for the complete analyses and studies."
+            )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
         with gr.Tab("Figures"):
@@ -5012,9 +5120,21 @@ with gr.Blocks(title=APP_TITLE) as demo:
         concurrency_id="robert_calculation",
     )
     stop_button.click(fn=None, cancels=[run_event])
-    print_results_button.click(
+    report_file.change(
         fn=_results_summary_pdf,
-        inputs=[report_file, problem_type],
+        inputs=[
+            report_file,
+            training_file,
+            target_column,
+            names_column,
+            smiles_column,
+            problem_type,
+            model_source,
+            sklearn_model,
+            model_parameter_table,
+            model_params_file,
+            model_file,
+        ],
         outputs=results_summary_file,
         queue=False,
     )
