@@ -674,14 +674,21 @@ CSS = """
     box-shadow: 0 12px 35px rgba(15, 23, 42, .07);
     padding: 1rem 1.05rem .9rem;
 }
-@media print {
-    @page { margin: 10mm; }
-    html, body, .gradio-container, .gradio-container * {
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-    }
-    #print-results-button { display: none !important; }
+#print-results-button {
+    background: linear-gradient(135deg, #4f46e5, #2563eb) !important;
+    border: 1px solid #312e81 !important;
+    box-shadow: 0 5px 14px rgba(79, 70, 229, .28) !important;
+    color: #ffffff !important;
+    font-size: .92rem !important;
+    font-weight: 750 !important;
+    margin: .85rem 0 .35rem !important;
+    min-height: 44px !important;
 }
+#print-results-button:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+.snapshot-title { display: none; }
 .setup-row {
     align-items: stretch !important;
 }
@@ -4506,10 +4513,22 @@ with gr.Blocks(title=APP_TITLE) as demo:
             "Stop", variant="stop", elem_id="stop-button", scale=0
         )
 
-    gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
-    run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
-    workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
-    diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
+    with gr.Group(elem_id="results-snapshot"):
+        gr.HTML(
+            '<div class="snapshot-title"><h1>CheckML evaluation snapshot</h1>'
+            '<p>Model reliability assessment</p></div>'
+        )
+        gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
+        run_status = gr.Markdown(
+            "The diagnosis will appear here.", elem_id="run-status"
+        )
+        workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
+        diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
+        print_results_button = gr.Button(
+            "Save clean results PDF",
+            variant="primary",
+            elem_id="print-results-button",
+        )
     plot_store = gr.State({})
     live_log_state = gr.State(None)
     live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
@@ -4524,11 +4543,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 results_archive = gr.File(
                     label="Raw CheckML results (ZIP)", interactive=False
                 )
-            print_results_button = gr.Button(
-                "Save results snapshot as PDF",
-                variant="secondary",
-                elem_id="print-results-button",
-            )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
         with gr.Tab("Figures"):
@@ -4834,7 +4848,39 @@ with gr.Blocks(title=APP_TITLE) as demo:
     stop_button.click(fn=None, cancels=[run_event])
     print_results_button.click(
         fn=None,
-        js="() => { window.print(); }",
+        js=r"""() => {
+            const snapshot = document.querySelector("#results-snapshot");
+            if (!snapshot) return;
+            const printWindow = window.open("", "_blank");
+            if (!printWindow) {
+                alert("Please allow pop-ups to save the results PDF.");
+                return;
+            }
+            const styles = Array.from(
+                document.head.querySelectorAll('link[rel="stylesheet"], style')
+            ).map((node) => node.outerHTML).join("\n");
+            printWindow.document.write(`<!doctype html>
+              <html><head><base href="${window.location.href}">${styles}
+              <style>
+                @page { size: A4; margin: 12mm; }
+                * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+                body { background: #f8fafc; margin: 0; padding: 0; }
+                #print-results-button { display: none !important; }
+                .snapshot-title { display: block !important; margin: 0 0 16px; }
+                .snapshot-title h1 { color: #1e293b; font-size: 22px; margin: 0 0 3px; }
+                .snapshot-title p { color: #475569; font-size: 13px; margin: 0; }
+                #results-snapshot { width: 100% !important; }
+                .workflow-progress, .input-status-panel, .score-card, .warning-card {
+                  break-inside: avoid;
+                  page-break-inside: avoid;
+                }
+              </style></head><body>${snapshot.outerHTML}</body></html>`);
+            printWindow.document.close();
+            window.setTimeout(() => {
+                printWindow.focus();
+                printWindow.print();
+            }, 600);
+        }""",
         queue=False,
     )
 
