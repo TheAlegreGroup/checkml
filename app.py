@@ -653,6 +653,20 @@ CSS = """
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+.dataset-info-list {
+    color: var(--body-text-color-subdued);
+    font-size: .86rem;
+    line-height: 1.45;
+    margin: -.55rem 0 1rem 1.2rem;
+    padding: 0;
+}
+.dataset-info-list li { margin: .24rem 0; }
+.dataset-info-list a {
+    color: #4f46e5;
+    font-weight: 750;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -4298,15 +4312,16 @@ with gr.Blocks(title=APP_TITLE) as demo:
         with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.HTML(
                 '<div class="dataset-title">1 · Dataset</div>'
-                f'<div class="dataset-limit-note">The online version accepts up to '
-                f'{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. For '
-                f'larger databases, use the <a href="{EASYROB_DOWNLOAD_URL}" '
-                'target="_blank" rel="noopener noreferrer">easyROB desktop '
-                'executable</a> offline.<br>'
-                'New to CheckML or need more information? <a '
+                '<ul class="dataset-info-list">'
+                '<li>New to CheckML or need more information? <a '
                 'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
                 'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
-                'guide to prepare a database.</a></div>'
+                'guide to prepare a database.</a></li>'
+                f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
+                f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
+                f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
+                'rel="noopener noreferrer">easyROB desktop executable</a> offline.</li>'
+                '</ul>'
             )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
