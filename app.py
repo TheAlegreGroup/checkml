@@ -2946,11 +2946,35 @@ def _results_summary_pdf(
 
     model_label = model_source
     parameters = pd.DataFrame()
+    picker_defaults = False
     try:
         if model_source == MODEL_SOURCE_PICKER:
             model_label = sklearn_model or "scikit-learn estimator"
-            parameters = _picker_params_dataframe(
-                sklearn_model, model_parameter_table, problem_type
+            picker_defaults = True
+            override_values: dict[str, str] = {}
+            if model_parameter_table is not None:
+                parameter_frame = (
+                    model_parameter_table.copy()
+                    if isinstance(model_parameter_table, pd.DataFrame)
+                    else pd.DataFrame(model_parameter_table)
+                )
+                if not parameter_frame.empty and len(parameter_frame.columns) >= 2:
+                    name_column = parameter_frame.columns[0]
+                    value_column = parameter_frame.columns[1]
+                    for _, row in parameter_frame.iterrows():
+                        name = str(row.get(name_column, "")).strip()
+                        raw_value = row.get(value_column, "")
+                        value = "" if pd.isna(raw_value) else str(raw_value).strip()
+                        if name and value:
+                            override_values[name] = value
+            parameters = pd.DataFrame(
+                [
+                    [name, override_values.get(name, ""), default]
+                    for name, _, default in _constructor_parameter_rows(
+                        sklearn_model, problem_type
+                    )
+                ],
+                columns=["Parameter", "Your value (optional)", "Default if blank"],
             )
         elif model_source == MODEL_SOURCE_CSV and model_params_csv:
             model_label = f"Hyperparameters CSV: {Path(model_params_csv).name}"
@@ -2998,45 +3022,61 @@ def _results_summary_pdf(
     y -= 65
 
     if not parameters.empty:
-        y = ensure_space(y, 58)
+        y = ensure_space(y, 76)
         document.setFillColor(navy)
         document.setFont("Helvetica-Bold", 13)
         document.drawString(margin, y, "Model hyperparameters")
-        y -= 14
-        available_columns = [column for column in ("param", "value", "scikit-learn default") if column in parameters.columns]
-        if not available_columns:
-            available_columns = list(parameters.columns[:3])
-        for _, parameter in parameters.iterrows():
-            parameter_text = " | ".join(
-                f"{column}: {parameter.get(column, '')}" for column in available_columns
-            )
-            parameter_lines = lines(parameter_text, "Helvetica", 9, content_width - 20)
-            row_height = max(24, 11 + len(parameter_lines) * 11)
-            y = ensure_space(y, row_height + 4)
-            document.setFillColor(colors.white)
-            document.setStrokeColor(colors.HexColor("#cbd5e1"))
-            document.roundRect(margin, y - row_height, content_width, row_height, 4, fill=1, stroke=1)
+        y -= 16
+        if picker_defaults:
+            has_overrides = parameters["Your value (optional)"].astype(str).str.strip().ne("").any()
             document.setFillColor(muted)
-            document.setFont("Helvetica", 9)
-            row_y = y - 14
-            for parameter_line in parameter_lines:
-                document.drawString(margin + 10, row_y, parameter_line)
-                row_y -= 11
-            y -= row_height + 4
+            document.setFont("Helvetica", 8.5)
+            document.drawString(
+                margin, y,
+                "Custom values are shown in 'Your value (optional)'. "
+                + ("Blank entries use the displayed scikit-learn defaults." if has_overrides
+                   else "No custom values were entered; all scikit-learn defaults below are used."),
+            )
+            y -= 15
+            table_columns = ["Parameter", "Your value (optional)", "Default if blank"]
+            table_widths = [content_width * .48, content_width * .24, content_width * .28]
+        else:
+            table_columns = list(parameters.columns[:2])
+            table_widths = [content_width * .42, content_width * .58]
+        header_height = 24
+        y = ensure_space(y, header_height + 24)
+        x = margin
+        for column, width in zip(table_columns, table_widths):
+            document.setFillColor(navy)
+            document.rect(x, y - header_height, width, header_height, fill=1, stroke=0)
+            document.setFillColor(colors.white)
+            document.setFont("Helvetica-Bold", 8)
+            for line_index, header_line in enumerate(lines(column, "Helvetica-Bold", 8, width - 10)[:2]):
+                document.drawString(x + 5, y - 14 - line_index * 9, header_line)
+            x += width
+        y -= header_height
+        for _, parameter in parameters.iterrows():
+            cell_lines = [
+                lines(
+                    ("—" if picker_defaults and column == "Your value (optional)" and not str(parameter.get(column, "")).strip() else parameter.get(column, "")),
+                    "Helvetica", 8.5, width - 10,
+                )[:2]
+                for column, width in zip(table_columns, table_widths)
+            ]
+            row_height = max(22, 8 + max(len(value) for value in cell_lines) * 10)
+            y = ensure_space(y, row_height + 2)
+            x = margin
+            for value_lines, width in zip(cell_lines, table_widths):
+                document.setFillColor(colors.white)
+                document.setStrokeColor(colors.HexColor("#cbd5e1"))
+                document.rect(x, y - row_height, width, row_height, fill=1, stroke=1)
+                document.setFillColor(muted)
+                document.setFont("Helvetica", 8.5)
+                for line_index, value_line in enumerate(value_lines):
+                    document.drawString(x + 5, y - 13 - line_index * 10, value_line)
+                x += width
+            y -= row_height
         y -= 10
-
-    y = ensure_space(y, 60)
-    document.setFillColor(colors.HexColor("#e0f2fe"))
-    document.roundRect(margin, y - 43, content_width, 43, 7, fill=1, stroke=0)
-    document.setFillColor(colors.HexColor("#0f172a"))
-    document.setFont("Helvetica-Bold", 10)
-    document.drawString(margin + 12, y - 17, "About this PDF")
-    document.setFont("Helvetica", 8.8)
-    document.drawString(
-        margin + 12, y - 31,
-        "This concise summary complements the complete CheckML report(s), which contain all analyses and studies.",
-    )
-    y -= 62
 
     for index, report_path in enumerate(reports):
         diagnostic = _parse_report_diagnostic(report_path)
@@ -3184,6 +3224,17 @@ def _results_summary_pdf(
             document.showPage()
             y = new_page()
 
+    y = ensure_space(y, 62)
+    document.setFillColor(colors.HexColor("#e0f2fe"))
+    document.roundRect(margin, y - 43, content_width, 43, 7, fill=1, stroke=0)
+    document.setFillColor(colors.HexColor("#0f172a"))
+    document.setFont("Helvetica-Bold", 10)
+    document.drawString(margin + 12, y - 17, "About this PDF")
+    document.setFont("Helvetica", 8.8)
+    document.drawString(
+        margin + 12, y - 31,
+        "This concise summary complements the complete CheckML report(s), which contain all analyses and studies.",
+    )
     document.setFillColor(muted)
     document.setFont("Helvetica", 8)
     document.drawRightString(page_width - margin, 22, "Generated by CheckML")
