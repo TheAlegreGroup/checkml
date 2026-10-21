@@ -688,11 +688,43 @@ CSS = """
     min-height: 0 !important;
 }
 .dataset-check-confirmation {
-    background: color-mix(in srgb, var(--block-background-fill) 91%, #f59e0b 9%);
-    border: 1px solid color-mix(in srgb, var(--border-color-primary) 48%, #f59e0b 52%);
+    /* Keep the acknowledgement controls legible in both light and dark themes. */
+    background: #fffaf0 !important;
+    border: 2px solid #f59e0b !important;
     border-radius: 10px;
     margin: -.45rem 0 .7rem !important;
-    padding: .45rem .65rem !important;
+    padding: .55rem .7rem !important;
+    box-shadow: 0 2px 7px rgba(245, 158, 11, .18);
+    color: #1f2937 !important;
+}
+.dataset-check-confirmation label,
+.dataset-check-confirmation span,
+.dataset-check-confirmation p {
+    color: #1f2937 !important;
+    font-weight: 650 !important;
+    opacity: 1 !important;
+}
+.dataset-check-confirmation input[type="checkbox"] {
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    width: 1.1rem !important;
+    height: 1.1rem !important;
+    min-width: 1.1rem !important;
+    margin: 0 .55rem 0 0 !important;
+    background-color: #ffffff !important;
+    border: 2px solid #334155 !important;
+    border-radius: 4px !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .18) !important;
+    opacity: 1 !important;
+    cursor: pointer;
+}
+.dataset-check-confirmation input[type="checkbox"]:checked {
+    background-color: #4f46e5 !important;
+    border-color: #312e81 !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' d='m3 8 3 3 7-7'/%3E%3C/svg%3E") !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-size: .84rem .84rem !important;
 }
 .model-config-card {
     transition: opacity .18s ease, filter .18s ease;
@@ -4358,12 +4390,14 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value=False,
                 visible=False,
                 elem_id="descriptor-scope-confirmation",
+                elem_classes="dataset-check-confirmation",
             )
             datapoint_scope_warning = gr.HTML(value="", container=False)
             confirm_datapoint_count = gr.Checkbox(
                 value=False,
                 visible=False,
                 elem_id="datapoint-scope-confirmation",
+                elem_classes="dataset-check-confirmation",
             )
 
     with gr.Row(equal_height=True, elem_classes="setup-row"):
