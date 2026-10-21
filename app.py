@@ -688,6 +688,10 @@ CSS = """
     filter: brightness(1.08);
     transform: translateY(-1px);
 }
+.pdf-snapshot-action {
+    justify-content: center !important;
+    margin: .8rem auto 1.25rem !important;
+}
 .snapshot-title { display: none; }
 #results-snapshot {
     background: transparent !important;
@@ -4558,7 +4562,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             "Stop", variant="stop", elem_id="stop-button", scale=0
         )
 
-    with gr.Group(elem_id="results-snapshot"):
+    with gr.Column(elem_id="results-snapshot"):
         gr.HTML(
             '<div class="snapshot-title"><h1>CheckML evaluation snapshot</h1>'
             '<p>Model reliability assessment</p></div>'
@@ -4569,10 +4573,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
         )
         workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
         diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
+    with gr.Row(elem_classes="pdf-snapshot-action"):
         print_results_button = gr.Button(
-            "Save clean results PDF",
+            "Save this results webpage as PDF",
             variant="primary",
             elem_id="print-results-button",
+            scale=0,
         )
     plot_store = gr.State({})
     live_log_state = gr.State(None)
