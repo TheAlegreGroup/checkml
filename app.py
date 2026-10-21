@@ -2880,6 +2880,22 @@ def _results_summary_pdf(
     if not reports:
         return gr.File(value=None, visible=False)
 
+    captured_summary: dict[str, list[str]] = {"severe": [], "moderate": []}
+    for report in reports:
+        capture_path = report.parent / "CheckML_warning_summary.json"
+        try:
+            payload = json.loads(capture_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict):
+            continue
+        for severity in captured_summary:
+            values = payload.get(severity, [])
+            if isinstance(values, list):
+                captured_summary[severity] = _merge_report_warnings(
+                    captured_summary[severity], [str(value) for value in values]
+                )
+
     output_directory = REPORT_ROOT / "result_summaries"
     output_directory.mkdir(parents=True, exist_ok=True)
     output_path = output_directory / f"CheckML_results_summary_{int(time.time())}.pdf"
@@ -3081,14 +3097,20 @@ def _results_summary_pdf(
     for index, report_path in enumerate(reports):
         diagnostic = _parse_report_diagnostic(report_path)
         is_classification = problem_type.strip().lower() == "classification"
-        severe_warnings = [
+        report_severe_warnings = [
             str(value) for value in diagnostic["severe"]
             if "no severe warnings" not in str(value).lower()
         ]
-        moderate_warnings = [
+        report_moderate_warnings = [
             str(value) for value in diagnostic["moderate"]
             if "no moderate warnings" not in str(value).lower()
         ]
+        severe_warnings = _merge_report_warnings(
+            report_severe_warnings, captured_summary["severe"]
+        )
+        moderate_warnings = _merge_report_warnings(
+            report_moderate_warnings, captured_summary["moderate"]
+        )
         assessment_colour = severe if severe_warnings else moderate if moderate_warnings else passed
         interpolation_text = diagnostic["interpolation_assessment"] or diagnostic["assessment"]
         assessment_text = f"Interpolation: {interpolation_text or 'See the detailed CheckML report.'}"
@@ -4633,6 +4655,19 @@ def run_evaluate(
             None,
         )
         captured_warnings = _captured_warning_summary(run_directory)
+        # The complete warning list is captured before the backend PDF layout.
+        # Keep a small sidecar beside the public reports so the concise PDF
+        # summary can contain the same warnings shown in the web dashboard.
+        if report_paths:
+            try:
+                summary_capture_path = (
+                    Path(report_paths[0]).parent / "CheckML_warning_summary.json"
+                )
+                summary_capture_path.write_text(
+                    json.dumps(captured_warnings, ensure_ascii=False), encoding="utf-8"
+                )
+            except OSError:
+                pass
         # Capture tables are an internal bridge between ROBERT and Plotly, not
         # new ROBERT result files. Keep the downloaded ZIP identical in spirit
         # to a normal ROBERT run.
