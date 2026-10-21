@@ -1125,6 +1125,11 @@ CSS = """
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
 .assessment-card p, .test-card p { margin: .2rem 0; }
 .assessment-card .assessment-text { font-size: 1.12rem; font-weight: 800; }
+.assessment-card .assessment-secondary {
+    border-top: 1px solid color-mix(in srgb, var(--border-color-primary) 72%, transparent);
+    margin-top: .7rem !important;
+    padding-top: .7rem;
+}
 .warning-detail {
     color: var(--body-text-color-subdued);
     font-size: .86rem;
@@ -2553,6 +2558,8 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
         boundary_score = float(score_matches[1])
 
     assessment = ""
+    interpolation_assessment = ""
+    boundary_assessment = ""
     for index, raw_line in enumerate(lines):
         line = _clean_report_line(raw_line)
         lower = line.lower()
@@ -2562,8 +2569,29 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
             inline_assessment = line[len("overall assessment") :].lstrip(
                 " :\u2013\u2014-"
             )
-            assessment = inline_assessment or _next_report_statement(lines, index + 1)
-            if assessment:
+            assessment_candidates = [inline_assessment] if inline_assessment else []
+            assessment_candidates.extend(lines[index + 1 : index + 7])
+            for candidate in assessment_candidates:
+                candidate = _clean_report_line(candidate)
+                candidate_lower = candidate.lower()
+                if not candidate or candidate_lower.startswith("section "):
+                    break
+                interpolation_match = re.match(
+                    r"interpolation\s*:\s*(.+)", candidate, re.IGNORECASE
+                )
+                boundary_match = re.match(
+                    r"boundary\s+robustness(?:\s*\([^)]*\))?\s*:\s*(.+)",
+                    candidate,
+                    re.IGNORECASE,
+                )
+                if interpolation_match:
+                    interpolation_assessment = interpolation_match.group(1).strip()
+                elif boundary_match:
+                    boundary_assessment = boundary_match.group(1).strip()
+                elif not assessment:
+                    assessment = candidate
+            assessment = interpolation_assessment or assessment or _next_report_statement(lines, index + 1)
+            if assessment or boundary_assessment:
                 break
 
     components: list[dict[str, object]] = []
@@ -2615,6 +2643,8 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
         "interpolation_score": interpolation_score,
         "boundary_score": boundary_score,
         "assessment": assessment,
+        "interpolation_assessment": interpolation_assessment or assessment,
+        "boundary_assessment": boundary_assessment,
         "components": unique_components,
         "severe": severe,
         "moderate": moderate,
@@ -2636,15 +2666,15 @@ def _score_presentation(value: float | None) -> tuple[str, str]:
     if value is None:
         return "#94a3b8", "Not available"
     score = max(0.0, min(10.0, float(value)))
-    if score <= 2:
+    if score <= 1:
         return "#ef4444", "Very weak"
     if score <= 4:
         return "#f97316", "Weak"
     if score <= 6:
-        return "#eab308", "Weak"
+        return "#eab308", "Moderate"
     if score <= 8:
-        return "#67b7dc", "Moderate"
-    return "#2563eb", "Strong"
+        return "#67b7dc", "Strong"
+    return "#2563eb", "Very strong"
 
 
 def _warning_score_area(warning: str) -> str:
@@ -2731,7 +2761,20 @@ def _diagnostic_dashboard(
             score_warnings[_warning_score_area(warning)].append((warning, "severe"))
         for warning in moderate_warnings:
             score_warnings[_warning_score_area(warning)].append((warning, "moderate"))
-        assessment = html.escape(str(diagnostic["assessment"] or "See the detailed report."))
+        interpolation_assessment = html.escape(
+            str(diagnostic["interpolation_assessment"] or "See the detailed report.")
+        )
+        boundary_assessment = html.escape(str(diagnostic["boundary_assessment"] or ""))
+        assessment_html = (
+            '<p class="assessment-text"><strong>Interpolation:</strong> '
+            f'{interpolation_assessment}</p>'
+        )
+        if not classification and boundary_assessment:
+            assessment_html += (
+                '<p class="assessment-text assessment-secondary"><strong>'
+                'Boundary robustness (extrapolation):</strong> '
+                f'{boundary_assessment}</p>'
+            )
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
@@ -2767,13 +2810,19 @@ def _diagnostic_dashboard(
                 '</section>'
             )
         else:
+            boundary_warnings_html = ""
+            if score_warnings["boundary"]:
+                boundary_warnings_html = (
+                    '<h3 class="score-warnings-heading">Boundary robustness warnings</h3>'
+                    '<div class="score-warning-list">'
+                    f'{_warning_cards(score_warnings["boundary"], "")}'
+                    '</div>'
+                )
             boundary_section = (
                 '<section class="score-warning-column">'
                 f'{boundary_card}'
-                '<h3 class="score-warnings-heading">Boundary robustness warnings</h3>'
-                '<div class="score-warning-list">'
-                f'{_warning_cards(score_warnings["boundary"], "No boundary robustness warnings were detected.")}'
-                '</div></section>'
+                f'{boundary_warnings_html}'
+                '</section>'
             )
 
         model_blocks.append(
@@ -2782,7 +2831,7 @@ def _diagnostic_dashboard(
             '<div class="assessment-card primary-assessment" '
             f'style="--assessment-color:{assessment_colour}">'
             '<h3>Overall assessment</h3>'
-            f'<p class="assessment-text">{assessment}</p>{extraction_note}'
+            f'{assessment_html}{extraction_note}'
             '<small>Read directly from the generated report.</small></div>'
             '<div class="checkml-summary score-warning-summary">'
             '<section class="score-warning-column">'
@@ -3001,8 +3050,15 @@ def _results_summary_pdf(
             if "no moderate warnings" not in str(value).lower()
         ]
         assessment_colour = severe if severe_warnings else moderate if moderate_warnings else passed
+        interpolation_text = diagnostic["interpolation_assessment"] or diagnostic["assessment"]
+        assessment_text = f"Interpolation: {interpolation_text or 'See the detailed CheckML report.'}"
+        if not is_classification and diagnostic["boundary_assessment"]:
+            assessment_text += (
+                " | Boundary robustness (extrapolation): "
+                f"{diagnostic['boundary_assessment']}"
+            )
         assessment_lines = lines(
-            diagnostic["assessment"] or "See the detailed CheckML report.",
+            assessment_text,
             "Helvetica-Bold", 14, content_width - 28,
         )
         assessment_height = 42 + (len(assessment_lines) * 18)
@@ -3054,36 +3110,76 @@ def _results_summary_pdf(
                 document.drawCentredString(x + card_width / 2, y - 96, rating)
         y -= 134
 
-        all_warnings = [("Severe warning", warning, severe) for warning in severe_warnings]
-        all_warnings += [("Moderate warning", warning, moderate) for warning in moderate_warnings]
-        y = ensure_space(y, 44 + max(1, len(all_warnings)) * 38)
+        warning_groups: list[tuple[str, list[tuple[str, str, colors.Color]]]] = []
+        interpolation_warnings = [
+            ("Severe warning", warning, severe)
+            for warning in severe_warnings
+            if _warning_score_area(warning) == "interpolation"
+        ] + [
+            ("Moderate warning", warning, moderate)
+            for warning in moderate_warnings
+            if _warning_score_area(warning) == "interpolation"
+        ]
+        warning_groups.append(("Interpolation warnings", interpolation_warnings))
+        if not is_classification:
+            boundary_warnings = [
+                ("Severe warning", warning, severe)
+                for warning in severe_warnings
+                if _warning_score_area(warning) == "boundary"
+            ] + [
+                ("Moderate warning", warning, moderate)
+                for warning in moderate_warnings
+                if _warning_score_area(warning) == "boundary"
+            ]
+            warning_groups.append(("Boundary robustness warnings", boundary_warnings))
+        warning_gap = 12
+        warning_width = (
+            content_width - warning_gap * (len(warning_groups) - 1)
+        ) / len(warning_groups)
+        warning_heights: list[float] = []
+        for _, group_warnings in warning_groups:
+            if not group_warnings:
+                warning_heights.append(46)
+                continue
+            total_height = 0.0
+            for _, warning, _ in group_warnings:
+                warning_lines = lines(warning, "Helvetica-Bold", 8.5, warning_width - 18)
+                total_height += max(33, 21 + len(warning_lines) * 10) + 6
+            warning_heights.append(total_height)
+        warnings_height = max(warning_heights) if warning_heights else 46
+        y = ensure_space(y, 36 + warnings_height)
         document.setFillColor(navy)
         document.setFont("Helvetica-Bold", 13)
         document.drawString(margin, y, "Warnings")
-        y -= 12
-        if not all_warnings:
-            document.setFillColor(passed)
-            document.roundRect(margin, y - 31, content_width, 31, 6, fill=1, stroke=0)
-            document.setFillColor(colors.white)
-            document.setFont("Helvetica-Bold", 10)
-            document.drawString(margin + 10, y - 20, "✓ No severe or moderate warnings were detected.")
-            y -= 48
-        else:
-            for warning_type, warning, colour in all_warnings:
-                warning_lines = lines(warning, "Helvetica-Bold", 10, content_width - 28)
-                box_height = 23 + (len(warning_lines) * 13)
-                y = ensure_space(y, box_height + 8)
+        cards_top = y - 17
+        for group_index, (group_title, group_warnings) in enumerate(warning_groups):
+            x = margin + group_index * (warning_width + warning_gap)
+            document.setFillColor(navy)
+            document.setFont("Helvetica-Bold", 9.5)
+            document.drawString(x, cards_top, group_title)
+            card_y = cards_top - 8
+            if not group_warnings:
+                document.setFillColor(colors.HexColor("#e2e8f0"))
+                document.roundRect(x, card_y - 30, warning_width, 30, 5, fill=1, stroke=0)
+                document.setFillColor(muted)
+                document.setFont("Helvetica", 8.5)
+                document.drawString(x + 8, card_y - 18, "No warnings listed in the report.")
+                continue
+            for warning_type, warning, colour in group_warnings:
+                warning_lines = lines(warning, "Helvetica-Bold", 8.5, warning_width - 18)
+                box_height = max(33, 21 + len(warning_lines) * 10)
                 document.setFillColor(colour)
-                document.roundRect(margin, y - box_height, content_width, box_height, 6, fill=1, stroke=0)
+                document.roundRect(x, card_y - box_height, warning_width, box_height, 5, fill=1, stroke=0)
                 document.setFillColor(colors.white)
                 document.setFont("Helvetica-Bold", 8)
-                document.drawString(margin + 10, y - 13, warning_type.upper())
-                document.setFont("Helvetica-Bold", 10)
-                line_y = y - 27
+                document.drawString(x + 8, card_y - 12, warning_type.upper())
+                document.setFont("Helvetica-Bold", 8.5)
+                line_y = card_y - 23
                 for line in warning_lines:
-                    document.drawString(margin + 10, line_y, line)
-                    line_y -= 13
-                y -= box_height + 8
+                    document.drawString(x + 8, line_y, line)
+                    line_y -= 10
+                card_y -= box_height + 6
+        y -= warnings_height + 34
         if index < len(reports) - 1:
             document.showPage()
             y = new_page()
