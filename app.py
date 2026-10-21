@@ -134,6 +134,10 @@ import pymupdf
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfgen import canvas
 
 
 # PyMuPDF renamed its public import from ``fitz`` to ``pymupdf``. Keep the
@@ -691,52 +695,6 @@ CSS = """
 .pdf-snapshot-action {
     justify-content: center !important;
     margin: .8rem auto 1.25rem !important;
-}
-.snapshot-title { display: none; }
-#results-snapshot {
-    background: transparent !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-}
-#checkml-print-root { display: none; }
-@media print {
-    @page { size: A4; margin: 12mm; }
-    body.checkml-printing > :not(#checkml-print-root) {
-        display: none !important;
-    }
-    body.checkml-printing #checkml-print-root {
-        display: block !important;
-    }
-    body.checkml-printing #print-results-button { display: none !important; }
-    body.checkml-printing .snapshot-title {
-        display: block !important;
-        margin: 0 0 16px;
-    }
-    body.checkml-printing .snapshot-title h1 {
-        color: #1e293b;
-        font-size: 22px;
-        margin: 0 0 3px;
-    }
-    body.checkml-printing .snapshot-title p {
-        color: #475569;
-        font-size: 13px;
-        margin: 0;
-    }
-    body.checkml-printing #results-snapshot { width: 100% !important; }
-    body.checkml-printing .workflow-progress,
-    body.checkml-printing .input-status-panel,
-    body.checkml-printing .score-card,
-    body.checkml-printing .warning-card {
-        break-inside: avoid;
-        page-break-inside: avoid;
-    }
-    body.checkml-printing,
-    body.checkml-printing * {
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-    }
 }
 .setup-row {
     align-items: stretch !important;
@@ -2867,6 +2825,165 @@ def _diagnostic_dashboard(
     return f'<div class="checkml-dashboard">{"".join(model_blocks)}</div>'
 
 
+def _results_summary_pdf(
+    report_values: str | Path | list[str] | list[Path] | None,
+    problem_type: str,
+) -> gr.File:
+    """Create a consistently formatted PDF summary, independent of browser print CSS."""
+    if isinstance(report_values, (str, Path)):
+        candidates = [report_values]
+    elif isinstance(report_values, (list, tuple)):
+        candidates = list(report_values)
+    else:
+        candidates = []
+    reports = [Path(str(value)) for value in candidates if Path(str(value)).is_file()]
+    if not reports:
+        return gr.File(value=None, visible=False)
+
+    output_directory = REPORT_ROOT / "result_summaries"
+    output_directory.mkdir(parents=True, exist_ok=True)
+    output_path = output_directory / f"CheckML_results_summary_{int(time.time())}.pdf"
+    page_width, page_height = A4
+    margin = 42
+    content_width = page_width - (2 * margin)
+    document = canvas.Canvas(str(output_path), pagesize=A4)
+
+    navy = colors.HexColor("#172554")
+    indigo = colors.HexColor("#4f46e5")
+    muted = colors.HexColor("#475569")
+    pale = colors.HexColor("#f8fafc")
+    severe = colors.HexColor("#ef4444")
+    moderate = colors.HexColor("#f59e0b")
+    passed = colors.HexColor("#10b981")
+
+    def new_page() -> float:
+        document.setFillColor(pale)
+        document.rect(0, 0, page_width, page_height, fill=1, stroke=0)
+        document.setFillColor(navy)
+        document.rect(0, page_height - 88, page_width, 88, fill=1, stroke=0)
+        document.setFillColor(colors.white)
+        document.setFont("Helvetica-Bold", 20)
+        document.drawString(margin, page_height - 43, "CheckML results summary")
+        document.setFont("Helvetica", 9)
+        document.drawString(margin, page_height - 61, "Model reliability assessment")
+        return page_height - 112
+
+    def ensure_space(y: float, needed: float) -> float:
+        if y - needed >= 38:
+            return y
+        document.showPage()
+        return new_page()
+
+    def lines(text: object, font: str, size: float, width: float) -> list[str]:
+        return simpleSplit(str(text), font, size, width)
+
+    y = new_page()
+    for index, report_path in enumerate(reports):
+        diagnostic = _parse_report_diagnostic(report_path)
+        is_classification = problem_type.strip().lower() == "classification"
+        severe_warnings = [
+            str(value) for value in diagnostic["severe"]
+            if "no severe warnings" not in str(value).lower()
+        ]
+        moderate_warnings = [
+            str(value) for value in diagnostic["moderate"]
+            if "no moderate warnings" not in str(value).lower()
+        ]
+        assessment_colour = severe if severe_warnings else moderate if moderate_warnings else passed
+        assessment_lines = lines(
+            diagnostic["assessment"] or "See the detailed CheckML report.",
+            "Helvetica-Bold", 14, content_width - 28,
+        )
+        assessment_height = 42 + (len(assessment_lines) * 18)
+        y = ensure_space(y, 70 + assessment_height + 175)
+        document.setFillColor(navy)
+        document.setFont("Helvetica-Bold", 16)
+        document.drawString(margin, y, str(diagnostic["label"]))
+        y -= 16
+        document.setFillColor(assessment_colour)
+        document.roundRect(margin, y - assessment_height, content_width, assessment_height, 9, fill=1, stroke=0)
+        document.setFillColor(colors.white)
+        document.setFont("Helvetica-Bold", 10)
+        document.drawString(margin + 14, y - 18, "OVERALL ASSESSMENT")
+        document.setFont("Helvetica-Bold", 14)
+        current = y - 38
+        for line in assessment_lines:
+            document.drawString(margin + 14, current, line)
+            current -= 18
+        y -= assessment_height + 18
+
+        card_gap = 12
+        card_width = (content_width - card_gap) / 2
+        score_items = [("Interpolation", diagnostic["interpolation_score"])]
+        if is_classification:
+            score_items.append(("Boundary robustness", None))
+        else:
+            score_items.append(("Boundary robustness", diagnostic["boundary_score"]))
+        for card_index, (title, score) in enumerate(score_items):
+            x = margin + (card_index * (card_width + card_gap))
+            colour, rating = _score_presentation(score)
+            document.setFillColor(colors.white)
+            document.setStrokeColor(colors.HexColor(colour) if score is not None else muted)
+            document.setLineWidth(2)
+            document.roundRect(x, y - 112, card_width, 112, 9, fill=1, stroke=1)
+            document.setFillColor(navy)
+            document.setFont("Helvetica-Bold", 12)
+            document.drawCentredString(x + card_width / 2, y - 24, title)
+            if score is None:
+                document.setFillColor(muted)
+                document.setFont("Helvetica-Bold", 11)
+                document.drawCentredString(x + card_width / 2, y - 63, "Disabled for classification")
+            else:
+                document.setFillColor(colors.HexColor(colour))
+                document.setFont("Helvetica-Bold", 30)
+                document.drawCentredString(x + card_width / 2, y - 62, _format_score(score))
+                document.setFont("Helvetica", 9)
+                document.drawCentredString(x + card_width / 2, y - 78, "out of 10")
+                document.setFont("Helvetica-Bold", 10)
+                document.drawCentredString(x + card_width / 2, y - 96, rating)
+        y -= 134
+
+        all_warnings = [("Severe warning", warning, severe) for warning in severe_warnings]
+        all_warnings += [("Moderate warning", warning, moderate) for warning in moderate_warnings]
+        y = ensure_space(y, 44 + max(1, len(all_warnings)) * 38)
+        document.setFillColor(navy)
+        document.setFont("Helvetica-Bold", 13)
+        document.drawString(margin, y, "Warnings")
+        y -= 12
+        if not all_warnings:
+            document.setFillColor(passed)
+            document.roundRect(margin, y - 31, content_width, 31, 6, fill=1, stroke=0)
+            document.setFillColor(colors.white)
+            document.setFont("Helvetica-Bold", 10)
+            document.drawString(margin + 10, y - 20, "✓ No severe or moderate warnings were detected.")
+            y -= 48
+        else:
+            for warning_type, warning, colour in all_warnings:
+                warning_lines = lines(warning, "Helvetica-Bold", 10, content_width - 28)
+                box_height = 23 + (len(warning_lines) * 13)
+                y = ensure_space(y, box_height + 8)
+                document.setFillColor(colour)
+                document.roundRect(margin, y - box_height, content_width, box_height, 6, fill=1, stroke=0)
+                document.setFillColor(colors.white)
+                document.setFont("Helvetica-Bold", 8)
+                document.drawString(margin + 10, y - 13, warning_type.upper())
+                document.setFont("Helvetica-Bold", 10)
+                line_y = y - 27
+                for line in warning_lines:
+                    document.drawString(margin + 10, line_y, line)
+                    line_y -= 13
+                y -= box_height + 8
+        if index < len(reports) - 1:
+            document.showPage()
+            y = new_page()
+
+    document.setFillColor(muted)
+    document.setFont("Helvetica", 8)
+    document.drawRightString(page_width - margin, 22, "Generated by CheckML")
+    document.save()
+    return gr.File(value=str(output_path), visible=True)
+
+
 def _empty_interactive_figure(message: str = "Interactive results will appear here.") -> go.Figure:
     """Create a branded placeholder instead of an empty plotting canvas."""
     figure = go.Figure()
@@ -4562,23 +4679,21 @@ with gr.Blocks(title=APP_TITLE) as demo:
             "Stop", variant="stop", elem_id="stop-button", scale=0
         )
 
-    with gr.Column(elem_id="results-snapshot"):
-        gr.HTML(
-            '<div class="snapshot-title"><h1>CheckML evaluation snapshot</h1>'
-            '<p>Model reliability assessment</p></div>'
-        )
-        gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
-        run_status = gr.Markdown(
-            "The diagnosis will appear here.", elem_id="run-status"
-        )
-        workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
-        diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
+    gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
+    run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
+    workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
+    diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
     with gr.Row(elem_classes="pdf-snapshot-action"):
         print_results_button = gr.Button(
-            "Save this results webpage as PDF",
+            "Generate structured results PDF",
             variant="primary",
             elem_id="print-results-button",
             scale=0,
+        )
+        results_summary_file = gr.File(
+            label="Results summary PDF",
+            interactive=False,
+            visible=False,
         )
     plot_store = gr.State({})
     live_log_state = gr.State(None)
@@ -4898,22 +5013,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
     )
     stop_button.click(fn=None, cancels=[run_event])
     print_results_button.click(
-        fn=None,
-        js=r"""() => {
-            const snapshot = document.querySelector("#results-snapshot");
-            if (!snapshot) return;
-            const printRoot = document.createElement("div");
-            printRoot.id = "checkml-print-root";
-            printRoot.append(snapshot.cloneNode(true));
-            document.body.append(printRoot);
-            document.body.classList.add("checkml-printing");
-            const cleanUp = () => {
-                document.body.classList.remove("checkml-printing");
-                printRoot.remove();
-            };
-            window.addEventListener("afterprint", cleanUp, { once: true });
-            window.setTimeout(() => window.print(), 80);
-        }""",
+        fn=_results_summary_pdf,
+        inputs=[report_file, problem_type],
+        outputs=results_summary_file,
         queue=False,
     )
 

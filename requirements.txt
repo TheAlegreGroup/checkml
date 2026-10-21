@@ -4,6 +4,7 @@ plotly>=6.0,<7
 rdkit>=2024.3,<2027
 pypdf>=5.0,<7
 pymupdf>=1.24,<2
+reportlab>=4.0,<5
 
 # Build-time fallback. app.py refreshes this branch into /tmp on every Space
 # startup so a normal restart does not keep an older cached checkout.
