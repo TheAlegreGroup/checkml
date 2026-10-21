@@ -653,6 +653,20 @@ CSS = """
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+.dataset-guide {
+    background: color-mix(in srgb, var(--block-background-fill) 92%, #4f46e5 8%);
+    border-left: 4px solid #6366f1;
+    border-radius: 8px;
+    color: var(--body-text-color-subdued);
+    font-size: .9rem;
+    line-height: 1.45;
+    margin: .15rem 0 1rem !important;
+    padding: .65rem .8rem;
+}
+.dataset-guide a {
+    color: #4f46e5;
+    font-weight: 750;
+}
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -4308,6 +4322,12 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 'target="_blank" rel="noopener noreferrer">easyROB desktop '
                 'executable</a> offline.</div>'
             )
+            gr.Markdown(
+                "New to CheckML or need more information? "
+                "[Follow the step-by-step guide to prepare a database.]"
+                "(https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html)",
+                elem_classes="dataset-guide",
+            )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
                 file_types=[".csv"],
@@ -4357,11 +4377,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             gr.Markdown(
                 "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
                 "to evaluate the complete dataset. It does not curate or optimize "
-                "the model.\n\n"
-                "<div class=\"checkml-help-link\">New to CheckML? "
-                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
-                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
-                "</div>"
+                "the model."
             )
             target_column = gr.Dropdown(
                 label="Target column", choices=[], interactive=False,
