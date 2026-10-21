@@ -653,20 +653,6 @@ CSS = """
     text-decoration: underline;
     text-underline-offset: 2px;
 }
-.dataset-guide {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #4f46e5 8%);
-    border-left: 4px solid #6366f1;
-    border-radius: 8px;
-    color: var(--body-text-color-subdued);
-    font-size: .9rem;
-    line-height: 1.45;
-    margin: .15rem 0 1rem !important;
-    padding: .65rem .8rem;
-}
-.dataset-guide a {
-    color: #4f46e5;
-    font-weight: 750;
-}
 .workspace-card, .results-card {
     background: color-mix(in srgb, var(--block-background-fill) 95%, #4f46e5 5%);
     border: 1px solid var(--border-color-primary);
@@ -887,7 +873,7 @@ CSS = """
 .workflow-steps {
     display: grid;
     gap: .55rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     margin-top: .8rem;
 }
 .workflow-step {
@@ -1556,10 +1542,6 @@ def _initial_upload_message() -> str:
         'For example, if descriptor selection retained two descriptors, upload '
         'those two—not the full initial descriptor library. Keep the target and '
         'name/ID columns as well.</p>'
-        '<p>Need more information? <a '
-        'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
-        'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
-        'guide to prepare a database.</a></p>'
         '</div>'
     )
 
@@ -4320,13 +4302,11 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 f'{MAX_ROWS:,} entries and {MAX_DESCRIPTORS:,} descriptors. For '
                 f'larger databases, use the <a href="{EASYROB_DOWNLOAD_URL}" '
                 'target="_blank" rel="noopener noreferrer">easyROB desktop '
-                'executable</a> offline.</div>'
-            )
-            gr.Markdown(
-                "New to CheckML or need more information? "
-                "[Follow the step-by-step guide to prepare a database.]"
-                "(https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html)",
-                elem_classes="dataset-guide",
+                'executable</a> offline.<br>'
+                'New to CheckML or need more information? <a '
+                'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
+                'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
+                'guide to prepare a database.</a></div>'
             )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
@@ -4481,7 +4461,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                     interactive=False,
                 )
                 results_archive = gr.File(
-                    label="Raw ROBERT results (ZIP)", interactive=False
+                    label="Raw CheckML results (ZIP)", interactive=False
                 )
         with gr.Tab("PDF preview"):
             report_preview = gr.HTML(_report_preview_html(None))
