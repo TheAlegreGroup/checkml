@@ -756,9 +756,6 @@ CSS = """
     opacity: .48;
     pointer-events: none;
 }
-#problem-type-confirmation { display: none !important; }
-.dataset-checks-card:has(#problem-type-warning .problem-type-needed)
-#problem-type-confirmation { display: block !important; }
 .evaluation-step-card:has(#target-column [disabled]),
 .evaluation-step-card:has(#target-column [aria-disabled="true"]) {
     filter: grayscale(.25) blur(.3px);
@@ -1695,6 +1692,7 @@ def _problem_type_controls(
             "",
             gr.Checkbox(
                 value=False,
+                visible=False,
                 label="I confirm: continue with the selected problem type",
             ),
         )
@@ -1707,6 +1705,8 @@ def _problem_type_controls(
         warning,
         gr.Checkbox(
             value=False,
+            visible=True,
+            interactive=True,
             label=(
                 "I confirm: continue with Classification for these target classes"
                 if problem_type == "Classification"
@@ -4872,7 +4872,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             confirm_problem_type = gr.Checkbox(
                 label="I confirm: continue with the selected problem type",
                 value=False,
-                visible=True,
+                visible=False,
                 elem_id="problem-type-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
