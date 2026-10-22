@@ -1659,6 +1659,14 @@ def _problem_type_warning(series: pd.Series, problem_type: str) -> str:
     distinct = int(numeric.nunique() if numeric.notna().all()
                    else values.astype("string").str.strip().nunique())
     count = len(series)
+    if problem_type == "Classification" and distinct > 3:
+        return (
+            f"The selected target contains {distinct:,} distinct values across "
+            f"{count:,} datapoints. Classification will treat these as "
+            f"{distinct:,} separate classes. Are you sure this is intended? "
+            "If the target is a continuous quantity, select Regression. Otherwise, "
+            "tick the confirmation box to continue with Classification."
+        )
     if problem_type == "Regression" and _looks_like_classification_target(series):
         return (
             f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
@@ -1699,7 +1707,11 @@ def _problem_type_controls(
         warning,
         gr.Checkbox(
             value=False,
-            label="I confirm: continue with Regression for this binary target",
+            label=(
+                "I confirm: continue with Classification for these target classes"
+                if problem_type == "Classification"
+                else "I confirm: continue with Regression for this binary target"
+            ),
         ),
     )
 
@@ -1835,6 +1847,12 @@ def validate_training_selection(
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
         return _initial_upload_message(), gr.Button(interactive=False)
+    filename_issue = _csv_filename_issue(csv_path)
+    if filename_issue:
+        return (
+            _input_check_panel(False, "The CSV file name is not supported.", [filename_issue]),
+            gr.Button(interactive=False),
+        )
     if not target or not names:
         return (
             _input_check_panel(
@@ -1908,11 +1926,10 @@ def inspect_training_csv(
                 False,
                 "The uploaded CSV was rejected because its file name is not supported.",
                 [filename_issue],
-                rejected=True,
             ),
             _empty_distribution_figure("The rejected CSV was not loaded."),
             gr.Button(interactive=False),
-            None,
+            gr.skip(),
             "",
             gr.Checkbox(value=False, visible=False),
         )
