@@ -761,6 +761,9 @@ CSS = """
     filter: grayscale(.25) blur(.3px);
     opacity: .62;
 }
+#problem-type-confirmation { display: none !important; }
+.dataset-checks-card:has(#problem-type-warning .problem-type-needed)
+#problem-type-confirmation { display: block !important; }
 .run-actions {
     align-items: center !important;
     justify-content: center !important;
@@ -1355,6 +1358,17 @@ CHECK_CONFIRMATIONS_JS = r"""
 }
 """
 
+def _problem_confirmation_checkbox(
+    label: str = "I confirm: continue with the selected problem type",
+) -> gr.Checkbox:
+    # Keep the input mounted, including resets. CSS displays it atomically with
+    # the warning; hiding/unmounting it in Gradio can lose the first update.
+    return gr.Checkbox(
+        value=False, visible=True, interactive=True, label=label,
+        elem_id="problem-type-confirmation",
+        elem_classes="dataset-check-confirmation",
+    )
+
 
 def _empty_column_controls(
 ) -> tuple[gr.Dropdown, gr.Dropdown, gr.Dropdown]:
@@ -1690,11 +1704,7 @@ def _problem_type_controls(
     if not message:
         return (
             "",
-            gr.Checkbox(
-                value=False,
-                visible=False,
-                label="I confirm: continue with the selected problem type",
-            ),
+            _problem_confirmation_checkbox(),
         )
     warning = (
         '<div class="input-status-panel caution problem-type-needed">'
@@ -1703,11 +1713,8 @@ def _problem_type_controls(
     )
     return (
         warning,
-        gr.Checkbox(
-            value=False,
-            visible=True,
-            interactive=True,
-            label=(
+        _problem_confirmation_checkbox(
+            (
                 "I confirm: continue with Classification for these target classes"
                 if problem_type == "Classification"
                 else "I confirm: continue with Regression for this binary target"
@@ -1911,7 +1918,7 @@ def inspect_training_csv(
             gr.Button(interactive=False),
             None,
             "",
-            gr.Checkbox(value=False, visible=False),
+            _problem_confirmation_checkbox(),
         )
 
     filename_issue = _csv_filename_issue(csv_path)
@@ -1931,7 +1938,7 @@ def inspect_training_csv(
             gr.Button(interactive=False),
             gr.skip(),
             "",
-            gr.Checkbox(value=False, visible=False),
+            _problem_confirmation_checkbox(),
         )
 
     try:
@@ -1953,7 +1960,7 @@ def inspect_training_csv(
             gr.Button(interactive=False),
             None,
             "",
-            gr.Checkbox(value=False, visible=False),
+            _problem_confirmation_checkbox(),
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -2007,7 +2014,7 @@ def inspect_training_csv(
             gr.Button(interactive=False),
             None,
             "",
-            gr.Checkbox(value=False, visible=False),
+            _problem_confirmation_checkbox(),
         )
 
     status, valid = _loaded_dataset_status(
@@ -4869,13 +4876,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             problem_type_warning = gr.HTML(
                 value="", container=False, elem_id="problem-type-warning"
             )
-            confirm_problem_type = gr.Checkbox(
-                label="I confirm: continue with the selected problem type",
-                value=False,
-                visible=False,
-                elem_id="problem-type-confirmation",
-                elem_classes="dataset-check-confirmation",
-            )
+            confirm_problem_type = _problem_confirmation_checkbox()
             descriptor_scope_warning = gr.HTML(value="", container=False)
             confirm_descriptor_count = gr.Checkbox(
                 value=False,
@@ -5132,7 +5133,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
     training_file.clear(
         fn=lambda: (
             "",
-            gr.Checkbox(value=False, visible=False),
+            _problem_confirmation_checkbox(),
         ),
         inputs=None,
         outputs=[problem_type_warning, confirm_problem_type],
@@ -5161,7 +5162,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=distribution_plot,
         queue=False,
     )
-    target_problem_event = target_column.change(
+    target_problem_event = target_column.input(
         fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
         outputs=[problem_type_warning, confirm_problem_type],
@@ -5249,7 +5250,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
         outputs=[model_source, sklearn_model, model_parameter_table],
         queue=False,
     )
-    problem_confirmation_event = problem_type_event.then(
+    problem_confirmation_event = problem_type.input(
         fn=_problem_type_controls,
         inputs=[training_file, target_column, problem_type],
         outputs=[problem_type_warning, confirm_problem_type],
