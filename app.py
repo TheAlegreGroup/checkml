@@ -396,7 +396,9 @@ def _capture_applicability_domain(self, model_data, Xy_data, path_n_suffix):
                 np.asarray(Xy_data["X_test_scaled"]),
             ]
         )
-        n_test = max(1, round(len(X_all) * 0.2))
+        n_test = max(4, round(len(X_all) * 0.2))
+        if n_test >= len(X_all):
+            raise ValueError("not enough datapoints for the Williams split")
 
         def leverage(X_ref, X_query):
             inverse = np.linalg.pinv(X_ref.T @ X_ref)
@@ -483,6 +485,16 @@ def _capture_williams_plot(*args, **kwargs):
             )
         train_idx = np.asarray(context["train_idx"], dtype=int)
         test_idx = np.asarray(context["test_idx"], dtype=int)
+        if (
+            len(train_idx) != len(leverage_train)
+            or len(test_idx) != len(leverage_test)
+            or len(train_idx) != len(resid_train)
+            or len(test_idx) != len(resid_test)
+        ):
+            raise ValueError(
+                "Williams split differs from the report; interactive data "
+                "were not exported to avoid assigning points to incorrect groups"
+            )
         leverage_values = np.concatenate(
             [np.asarray(leverage_train, dtype=float), np.asarray(leverage_test, dtype=float)]
         )
@@ -1675,14 +1687,14 @@ def _problem_type_warning(series: pd.Series, problem_type: str) -> str:
             f"The selected target contains {distinct:,} distinct values across "
             f"{count:,} datapoints. Classification will treat these as "
             f"{distinct:,} separate classes. Are you sure this is intended? "
-            "If the target is a continuous quantity, select Regression. Otherwise, "
+            "If the target is a continuous quantity, select Regression under Problem type in step 2 (Evaluation setup). Otherwise, "
             "tick the confirmation box to continue with Classification."
         )
     if problem_type == "Regression" and _looks_like_classification_target(series):
         return (
             f"Your dataset contains {count:,} datapoints and {distinct:,} distinct "
             "target values. The target may represent classes, but Regression is selected. "
-            "Select Classification, or tick the confirmation box to continue with regression."
+            "Select Classification under Problem type in step 2 (Evaluation setup), or tick the confirmation box to continue with regression."
         )
     return ""
 
@@ -1865,7 +1877,11 @@ def validate_training_selection(
             _input_check_panel(
                 False,
                 "The CSV is loaded, but its required columns are not configured.",
-                ["Select both the target and name/ID columns before evaluation."],
+                [
+                    "Your CSV must include two separate required columns: Name/ID (a name or identifier for each datapoint) and Target (the output value to predict), in addition to the model descriptors.",
+                    "SMILES is optional and must be a separate column. It cannot be used as the Name/ID column.",
+                    "If your CSV has SMILES and Target but no names, add a Name/ID column with identifiers such as sample_1, sample_2, etc., upload the updated CSV and select the corresponding columns.",
+                ],
             ),
             gr.Button(interactive=False),
         )
@@ -1873,8 +1889,12 @@ def validate_training_selection(
         return (
             _input_check_panel(
                 False,
-                "The selected column roles overlap.",
-                ["Target, name/ID and SMILES must be different columns."],
+                "Name/ID and Target are required and must be different columns.",
+                [
+                    "Your CSV must include a Name/ID column (a name or identifier for each datapoint) and a separate Target column (the output value to predict), in addition to the model descriptors.",
+                    "SMILES is optional. If included, it must be a third, separate column: it cannot also be selected as Name/ID or Target.",
+                    "If you only have SMILES and Target, add a Name/ID column with identifiers such as sample_1, sample_2, etc., upload the updated CSV and select the corresponding columns.",
+                ],
             ),
             gr.Button(interactive=False),
         )
