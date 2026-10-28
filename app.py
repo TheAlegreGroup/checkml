@@ -158,7 +158,7 @@ gr.set_static_paths(paths=[REPORT_ROOT, LOGO_PATH])
 # Space Settings by adding variables with these names.
 MAX_UPLOAD_MB = int(os.getenv("ROBERT_MAX_UPLOAD_MB", "100"))
 MAX_ROWS = int(os.getenv("ROBERT_MAX_ROWS", "10000"))
-MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "100"))
+MAX_DESCRIPTORS = int(os.getenv("CHECKML_MAX_DESCRIPTORS", "300"))
 # CPU Spaces do not impose the short ZeroGPU function limit. A one-hour default
 # still protects a public deployment from abandoned or unexpectedly stuck jobs.
 TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
@@ -1132,6 +1132,23 @@ CSS = """
 .assessment-card.primary-assessment .assessment-text {
     font-size: clamp(1.2rem, 2.2vw, 1.55rem);
     line-height: 1.3;
+    margin: 0;
+}
+.assessment-card.score-assessment {
+    border-left: 6px solid var(--assessment-color, #6366f1);
+    margin: .6rem 0 0;
+    padding: .8rem 1rem;
+}
+.assessment-card.score-assessment h3 {
+    font-size: .8rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--assessment-color, #6366f1);
+    margin-bottom: .25rem;
+}
+.assessment-card.score-assessment .assessment-text {
+    font-size: 1rem;
+    line-height: 1.35;
     margin: 0;
 }
 .assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
@@ -2583,6 +2600,23 @@ def _merge_report_warnings(
     return merged
 
 
+# Same 5-tier Boundary robustness phrases as ROBERT's report (EXTRAP_BANDS).
+_BOUNDARY_ASSESSMENT_BANDS = (
+    (9, "the model seems reliable for extrapolation (predicting points outside the current y range)"),
+    (7, "decent model, with some limitations to predict points outside the current y range"),
+    (5, "moderate model, with important limitations to predict points outside the current y range"),
+    (3, "weak model, unable to predict points outside the current y range"),
+    (0, "very weak model, completely unable to predict points outside the current y range"),
+)
+
+
+def _boundary_assessment_from_score(score: float) -> str:
+    for min_score, phrase in _BOUNDARY_ASSESSMENT_BANDS:
+        if score >= min_score:
+            return phrase
+    return _BOUNDARY_ASSESSMENT_BANDS[-1][1]
+
+
 def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
     text = _extract_report_text(report_path)
     lines = [line for line in text.splitlines() if _clean_report_line(line)]
@@ -2637,6 +2671,12 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
             assessment = interpolation_assessment or assessment or _next_report_statement(lines, index + 1)
             if assessment or boundary_assessment:
                 break
+
+    # With severe warnings, the report prints a single "The model is unreliable"
+    # verdict and no Boundary robustness phrase. Derive that phrase from the
+    # boundary score so both verdicts are always shown separately.
+    if not boundary_assessment and boundary_score is not None:
+        boundary_assessment = _boundary_assessment_from_score(boundary_score)
 
     components: list[dict[str, object]] = []
     for index, raw_line in enumerate(lines):
@@ -2699,17 +2739,19 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
 def _format_score(value: float | None) -> str:
     if value is None:
         return "—"
-    # ROBERT scores are discrete totals out of 10. Metrics such as R2/MCC may
-    # contain decimals, but the score card itself must never display them.
+    # ROBERT scores use gradual scoring (one decimal, e.g. 8.8) and the report
+    # prints them with one decimal, so the score card shows the same value.
     number = float(value)
-    return str(int(number)) if np.isfinite(number) and number.is_integer() and 0 <= number <= 10 else "—"
+    return f"{number:.1f}" if np.isfinite(number) and 0 <= number <= 10 else "—"
 
 
 def _score_presentation(value: float | None) -> tuple[str, str]:
     """Use the PDF's five-colour scale and its documented model classes."""
     if value is None:
         return "#94a3b8", "Not available"
-    score = max(0.0, min(10.0, float(value)))
+    # The report picks its coloured score bar by rounding half up (8.5 -> 9),
+    # so decimal scores get the same colour and class as in the PDF.
+    score = max(0.0, min(10.0, float(np.floor(float(value) + 0.5))))
     if score <= 1:
         return "#ef4444", "Very weak"
     if score <= 4:
@@ -2805,29 +2847,32 @@ def _diagnostic_dashboard(
             score_warnings[_warning_score_area(warning)].append((warning, "severe"))
         for warning in moderate_warnings:
             score_warnings[_warning_score_area(warning)].append((warning, "moderate"))
-        interpolation_assessment = html.escape(
-            str(diagnostic["interpolation_assessment"] or "See the detailed report.")
-        )
-        boundary_assessment = html.escape(str(diagnostic["boundary_assessment"] or ""))
-        assessment_html = (
-            '<p class="assessment-text"><strong>Interpolation:</strong> '
-            f'{interpolation_assessment}</p>'
-        )
-        if not classification and boundary_assessment:
-            assessment_html += (
-                '<p class="assessment-text assessment-secondary"><strong>'
-                'Boundary robustness (extrapolation):</strong> '
-                f'{boundary_assessment}</p>'
-            )
         extraction_note = "" if diagnostic["text_available"] else (
             '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
         )
-        if severe_warnings:
-            assessment_colour = "#ef4444"
-        elif moderate_warnings:
-            assessment_colour = "#f59e0b"
-        else:
-            assessment_colour = "#10b981"
+
+        def assessment_card(text: str, colour: str) -> str:
+            # Each verdict sits in its own score column, below the score it describes.
+            text = text[:1].upper() + text[1:]
+            return (
+                '<div class="assessment-card score-assessment" '
+                f'style="--assessment-color:{colour}">'
+                '<h3>Assessment</h3>'
+                f'<p class="assessment-text">{html.escape(text)}</p>'
+                f'{extraction_note}</div>'
+            )
+
+        # Severe warnings make the report's interpolation verdict "unreliable",
+        # so its card is red regardless of the score colour.
+        interpolation_assessment_html = assessment_card(
+            str(diagnostic["interpolation_assessment"] or "See the detailed report."),
+            "#ef4444" if severe_warnings else interpolation_colour,
+        )
+        boundary_assessment_html = ""
+        if diagnostic["boundary_assessment"]:
+            boundary_assessment_html = assessment_card(
+                str(diagnostic["boundary_assessment"]), boundary_colour
+            )
         if classification:
             boundary_card = (
                 '<div class="score-card boundary-score score-disabled" '
@@ -2865,6 +2910,7 @@ def _diagnostic_dashboard(
             boundary_section = (
                 '<section class="score-warning-column">'
                 f'{boundary_card}'
+                f'{boundary_assessment_html}'
                 f'{boundary_warnings_html}'
                 '</section>'
             )
@@ -2872,11 +2918,6 @@ def _diagnostic_dashboard(
         model_blocks.append(
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
-            '<div class="assessment-card primary-assessment" '
-            f'style="--assessment-color:{assessment_colour}">'
-            '<h3>Overall assessment</h3>'
-            f'{assessment_html}{extraction_note}'
-            '<small>Read directly from the generated report.</small></div>'
             '<div class="checkml-summary score-warning-summary">'
             '<section class="score-warning-column">'
             f'<div class="score-card interpolation-score" style="--score-color:{interpolation_colour}">'
@@ -2884,6 +2925,7 @@ def _diagnostic_dashboard(
             f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
+            f'{interpolation_assessment_html}'
             '<h3 class="score-warnings-heading">Interpolation warnings</h3>'
             '<div class="score-warning-list">'
             f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'

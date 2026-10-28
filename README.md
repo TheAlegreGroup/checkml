@@ -96,7 +96,7 @@ and descriptors exist and that X and y do not contain missing, infinite or
 invalid text values. Invalid input is reported directly in the interface and
 no ROBERT subprocess is started.
 
-The public web app accepts at most 10,000 entries and 100 descriptors. Larger
+The public web app accepts at most 10,000 entries and 300 descriptors. Larger
 databases, or users who prefer a private offline workflow, can use the
 [easyROB desktop executable](https://github.com/MiguelMartzFdez/easyROB/releases/latest).
 
