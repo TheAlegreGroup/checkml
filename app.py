@@ -4912,8 +4912,8 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 elem_classes="dataset-check-confirmation",
             )
 
-    with gr.Row(equal_height=True, elem_classes="setup-row"):
-        with gr.Column(scale=5, elem_classes=["workspace-card", "evaluation-step-card"]):
+    with gr.Column(elem_classes="setup-row"):
+        with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
             gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
             gr.Markdown(
                 "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
@@ -4946,7 +4946,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 value="Regression",
             )
 
-        with gr.Column(scale=4, elem_classes=["workspace-card", "model-config-card"]):
+        with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
             gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
             model_source = gr.Dropdown(
                 label="Model source",
