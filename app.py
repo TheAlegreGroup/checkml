@@ -1869,6 +1869,13 @@ def _loaded_dataset_status(
     return _input_check_panel(not issues, summary, issues), not issues
 
 
+# Points users to where the column roles are chosen (the summary is rendered as HTML).
+_COLUMN_SELECTION_HINT = (
+    "Choose the columns in <strong>2 · Evaluation setup</strong> (Target column, "
+    "Name / ID column and SMILES column)."
+)
+
+
 def validate_training_selection(
     csv_path: str | None,
     target: str | None,
@@ -1893,7 +1900,8 @@ def validate_training_selection(
         return (
             _input_check_panel(
                 False,
-                "The CSV is loaded, but its required columns are not configured.",
+                "The CSV is loaded, but its required columns are not configured. "
+                + _COLUMN_SELECTION_HINT,
                 [
                     "Your CSV must include two separate required columns: Name/ID (a name or identifier for each datapoint) and Target (the output value to predict), in addition to the model descriptors.",
                     "SMILES is optional and must be a separate column. It cannot be used as the Name/ID column.",
@@ -1906,7 +1914,8 @@ def validate_training_selection(
         return (
             _input_check_panel(
                 False,
-                "Name/ID and Target are required and must be different columns.",
+                "Name/ID and Target are required and must be different columns. "
+                + _COLUMN_SELECTION_HINT,
                 [
                     "Your CSV must include a Name/ID column (a name or identifier for each datapoint) and a separate Target column (the output value to predict), in addition to the model descriptors.",
                     "SMILES is optional. If included, it must be a third, separate column: it cannot also be selected as Name/ID or Target.",
