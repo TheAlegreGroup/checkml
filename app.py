@@ -774,6 +774,12 @@ CSS = """
     opacity: .62;
 }
 #problem-type-confirmation { display: none !important; }
+#descriptor-scope-confirmation,
+#datapoint-scope-confirmation { display: none !important; }
+.dataset-checks-card:has(.descriptor-scope-needed)
+#descriptor-scope-confirmation { display: block !important; }
+.dataset-checks-card:has(.datapoint-scope-needed)
+#datapoint-scope-confirmation { display: block !important; }
 .dataset-checks-card:has(#problem-type-warning .problem-type-needed)
 #problem-type-confirmation { display: block !important; }
 .run-actions {
@@ -1760,7 +1766,9 @@ def _dataset_scope_controls(
     problem_type: str,
 ) -> tuple[str, gr.Checkbox, str, gr.Checkbox]:
     """Ask the two dataset-scope confirmations without creating event loops."""
-    hidden = gr.Checkbox(value=False, visible=False)
+    # Keep both checkboxes mounted (see _problem_confirmation_checkbox). CSS
+    # shows each one only while its warning panel is present.
+    hidden = gr.Checkbox(value=False, visible=True)
     if not csv_path or not target or not names or target == names:
         return "", hidden, "", hidden
     if smiles_column in {target, names}:
@@ -1776,7 +1784,7 @@ def _dataset_scope_controls(
         return "", hidden, "", hidden
     return (
         (
-            '<div class="input-status-panel caution">'
+            '<div class="input-status-panel caution descriptor-scope-needed">'
             '<div class="input-status-title">&#9888; Input check — confirm final descriptors</div>'
             f'<p>This CSV currently contains <strong>{len(descriptors):,} final numerical '
             'descriptor(s)</strong>. It must include only the descriptors used by the '
@@ -1794,7 +1802,7 @@ def _dataset_scope_controls(
             elem_classes="dataset-check-confirmation",
         ),
         (
-            '<div class="input-status-panel caution">'
+            '<div class="input-status-panel caution datapoint-scope-needed">'
             '<div class="input-status-title">&#9888; Input check — confirm complete dataset</div>'
             f'<p>This CSV currently contains <strong>{len(dataframe):,} datapoints</strong>. '
             'Upload every datapoint used during model development, including the training, '
@@ -4951,14 +4959,16 @@ with gr.Blocks(title=APP_TITLE) as demo:
             descriptor_scope_warning = gr.HTML(value="", container=False)
             confirm_descriptor_count = gr.Checkbox(
                 value=False,
-                visible=False,
+                visible=True,
+                label="I confirm that these are the final descriptors used by the fitted model.",
                 elem_id="descriptor-scope-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
             datapoint_scope_warning = gr.HTML(value="", container=False)
             confirm_datapoint_count = gr.Checkbox(
                 value=False,
-                visible=False,
+                visible=True,
+                label="I confirm that this CSV contains every datapoint used.",
                 elem_id="datapoint-scope-confirmation",
                 elem_classes="dataset-check-confirmation",
             )
@@ -5213,9 +5223,9 @@ with gr.Blocks(title=APP_TITLE) as demo:
     training_file.clear(
         fn=lambda: (
             "",
-            gr.Checkbox(value=False, visible=False),
+            gr.Checkbox(value=False, visible=True),
             "",
-            gr.Checkbox(value=False, visible=False),
+            gr.Checkbox(value=False, visible=True),
         ),
         inputs=None,
         outputs=[
