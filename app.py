@@ -569,28 +569,28 @@ CSS = """
 .brand-logo {
     background: transparent !important;
     border: 0 !important;
-    border-radius: 14px !important;
+    border-radius: 16px !important;
     box-shadow: none !important;
-    height: auto !important;
-    margin: .55rem auto 0 !important;
+    height: 300px !important;
+    margin: 1.15rem auto 0 !important;
     flex: 0 0 auto !important;
-    max-width: min(520px, 90vw) !important;
+    max-width: calc(100% - 2rem) !important;
     overflow: hidden !important;
     padding: 0 !important;
-    width: 520px !important;
+    width: 1000px !important;
 }
 .brand-logo > div,
 .brand-logo .image-container,
 .brand-logo .image-frame {
-    height: auto !important;
+    height: 300px !important;
     max-width: none !important;
     width: 100% !important;
 }
 .brand-logo img {
     background: #ffffff !important;
-    border-radius: 14px !important;
-    height: auto !important;
-    object-fit: contain !important;
+    border-radius: 16px !important;
+    height: 300px !important;
+    object-fit: cover !important;
     object-position: center !important;
     width: 100% !important;
 }
@@ -1245,352 +1245,6 @@ CSS = """
     font-size: .86rem;
     padding: 1.8rem .4rem .6rem;
     text-align: center;
-}
-
-/* ROBERT-style workspace with the CheckML logo palette:
-   navy #1e2438, indigo #4338ca, violet #7c3aed, blue #3b82f6. */
-body { background: #f3f4fb !important; }
-.gradio-container {
-    --block-background-fill: #fff;
-    --block-label-text-color: #1e2438;
-    --body-background-fill: #f3f4fb;
-    --body-text-color: #1e2438;
-    --body-text-color-subdued: #5f6582;
-    --border-color-primary: #e2e4f0;
-    --code-background-fill: #eef0fb;
-    --input-background-fill: #fff;
-    --input-border-color: #d9dcee;
-    background: #f3f4fb !important;
-    color: #1e2438 !important;
-    max-width: none !important;
-    padding: 0 clamp(.75rem, 2vw, 2rem) !important;
-    width: 100% !important;
-    box-sizing: border-box;
-}
-.gradio-container::before { background: none; }
-.space-topbar {
-    align-items: center;
-    background: #1e2438;
-    border-radius: 0 0 16px 16px;
-    color: #e6e8f7;
-    display: flex;
-    font-size: .72rem;
-    font-weight: 750;
-    justify-content: space-between;
-    letter-spacing: .13em;
-    padding: .7rem 1.2rem;
-}
-.space-topbar b { color: #8b8fe8 !important; margin: 0 .4rem; }
-.space-topbar span:first-child { color: #e6e8f7 !important; }
-.space-topbar span:last-child { color: #b3b6ef; letter-spacing: .02em; }
-.hero { padding: .2rem .7rem .85rem; }
-.hero p {
-    color: #5f6582;
-    font-size: clamp(.92rem, 1.65vw, 1.05rem);
-    line-height: 1.45;
-    max-width: 860px;
-}
-.hero-flow { gap: .35rem; margin-top: .55rem; }
-.hero-flow span {
-    background: #eef0fd;
-    border: 1px solid #d6d9f6;
-    color: #4338ca;
-    font-size: .76rem;
-    padding: .25rem .65rem;
-}
-.hero-flow i { color: #7c3aed; font-size: .85rem; }
-.hero-score-documentation-link { margin: .7rem 0 .2rem; }
-#main-navigation,
-#main-navigation > .tab-wrapper,
-#main-navigation > .tab-wrapper > .tabitem,
-#result-navigation,
-#result-navigation > .tab-wrapper,
-#result-navigation > .tab-wrapper > .tabitem {
-    box-sizing: border-box;
-    max-width: none !important;
-    min-width: 0;
-    width: 100% !important;
-}
-#main-navigation > .tab-wrapper > .tab-container[role="tablist"] {
-    background: #1e2438;
-    border: 0;
-    border-radius: 15px;
-    display: flex;
-    gap: .45rem;
-    margin: 0 0 .55rem;
-    padding: .35rem;
-}
-#main-navigation > .tab-wrapper > .tab-container[role="tablist"] button {
-    border: 0 !important;
-    border-radius: 10px !important;
-    color: #b9bce0 !important;
-    font-size: .95rem !important;
-    font-weight: 700 !important;
-    min-height: 42px;
-    padding: .5rem 1.2rem !important;
-}
-#main-navigation > .tab-wrapper > .tab-container[role="tablist"] button:hover {
-    background: #2b3352 !important;
-    color: #fff !important;
-}
-#main-navigation > .tab-wrapper > .tab-container[role="tablist"] button.selected {
-    background: linear-gradient(90deg, #4338ca, #7c3aed) !important;
-    box-shadow: inset 3px 0 #c4b5fd;
-    color: #fff !important;
-}
-#main-navigation button[aria-label="Click to upload or drop files"] {
-    background: linear-gradient(145deg, #fafbff, #eef0fd) !important;
-    border: 1px dashed #a5a9ec !important;
-    border-radius: 12px;
-    color: #1e2438 !important;
-}
-#main-navigation button[aria-label="Click to upload or drop files"]:hover {
-    background: #e8eafc !important;
-    border-color: #4f46e5 !important;
-}
-#main-navigation button[aria-label="Click to upload or drop files"] .icon-wrap { color: #4f46e5 !important; }
-.page-heading { margin: .15rem 0 .85rem; padding: .2rem; }
-.page-heading .eyebrow {
-    color: #6d5bd0;
-    font-size: .69rem;
-    font-weight: 800;
-    letter-spacing: .18em;
-    margin: 0 0 .25rem;
-}
-.page-heading h1 {
-    color: #1e2438;
-    font-size: clamp(1.8rem, 3.4vw, 2.5rem);
-    font-weight: 760;
-    letter-spacing: -.05em;
-    line-height: 1.1;
-    margin: 0 0 .25rem;
-}
-.page-heading p:last-child { color: #7a7f9c; font-size: .95rem; margin: 0; }
-.heading-dot { color: #7c3aed; }
-.workspace-card, .results-overview, .plot-inspector {
-    background: #fff !important;
-    border: 1px solid #e2e4f0 !important;
-    border-radius: 17px !important;
-    box-shadow: 0 8px 24px rgba(30, 36, 56, .05) !important;
-    padding: 1.15rem !important;
-}
-.gradio-container [data-testid="block-label"],
-.gradio-container [data-testid="block-info"] {
-    background: #eef0fd !important;
-    color: #3730a3 !important;
-}
-.gradio-container .workspace-card input,
-.gradio-container .workspace-card textarea { color: #1e2438 !important; }
-.gradio-container label[data-testid$="-radio-label"] {
-    background: #f6f7fd !important;
-    border: 1px solid #e0e2f1 !important;
-    border-radius: 9px !important;
-    color: #2a3050 !important;
-}
-.gradio-container label[data-testid$="-radio-label"].selected {
-    background: #eae8fd !important;
-    border-color: #8b7cf0 !important;
-    color: #3730a3 !important;
-}
-.gradio-container label[data-testid$="-radio-label"] input { accent-color: #4f46e5; }
-.section-title h3, .dataset-title { color: #1e2438; }
-.dataset-accordion {
-    background: #f6f7fd !important;
-    border: 1px solid #e0e2f1 !important;
-    border-radius: 10px !important;
-    box-shadow: none !important;
-    margin-top: .6rem !important;
-    padding: .5rem .7rem !important;
-}
-.dataset-accordion .label-wrap {
-    background: transparent !important;
-    color: #3a4066 !important;
-    min-height: 24px !important;
-    padding: 0 !important;
-}
-.dataset-accordion .label-wrap:hover { color: #4338ca !important; }
-.workflow-layout {
-    align-items: flex-start !important;
-    gap: 1.15rem !important;
-}
-.workflow-setup, .workflow-monitor {
-    gap: 1rem !important;
-    min-width: 0 !important;
-}
-#run-status {
-    border-left: 3px solid #4f46e5;
-    margin-bottom: .35rem !important;
-}
-.log-accordion {
-    background: #eef0fd !important;
-    border: 1px solid #c9cdf3 !important;
-    border-radius: 12px !important;
-}
-.log-accordion .label-wrap,
-.log-accordion > button {
-    color: #3730a3 !important;
-    font-weight: 750 !important;
-}
-#checkml-console textarea {
-    background: #1e2438 !important;
-    border: 0 !important;
-    border-radius: 11px !important;
-    color: #e2e4f3 !important;
-    font-family: Consolas, monospace !important;
-    line-height: 1.55 !important;
-}
-.run-actions {
-    background: #fff;
-    border: 1px solid #e2e4f0;
-    border-radius: 16px;
-    box-shadow: 0 10px 26px rgba(30, 36, 56, .08);
-    gap: .9rem !important;
-    justify-content: flex-end !important;
-    margin: 1rem 0 1.4rem !important;
-    padding: .9rem 1rem !important;
-}
-#run-button, #stop-button {
-    align-items: center;
-    border-radius: 13px !important;
-    display: inline-flex;
-    flex-wrap: nowrap !important;
-    font-size: 1rem !important;
-    font-weight: 750 !important;
-    justify-content: center;
-    min-height: 60px;
-    white-space: nowrap !important;
-}
-#run-button::before, #stop-button::before {
-    border-radius: 9px;
-    display: inline-grid;
-    flex-shrink: 0;
-    font-size: .83rem;
-    height: 31px;
-    margin-right: .6rem;
-    place-items: center;
-    width: 31px;
-}
-#run-button::before { background: rgba(255, 255, 255, .2); content: "▶"; }
-#stop-button::before { background: rgba(255, 255, 255, .18); content: "■"; }
-#run-button {
-    background: linear-gradient(90deg, #4338ca, #7c3aed) !important;
-    box-shadow: 0 8px 18px rgba(79, 70, 229, .22) !important;
-    color: #fff !important;
-    flex: 0 0 230px !important;
-    max-width: 230px !important;
-}
-#run-button:hover { filter: brightness(1.08); }
-#run-button[disabled] { filter: grayscale(.4); opacity: .6; }
-#stop-button {
-    background: #b4415f !important;
-    border-color: #b4415f !important;
-    color: #fff !important;
-    flex: 0 0 190px !important;
-    max-width: 190px !important;
-}
-#stop-button:hover { background: #983550 !important; border-color: #983550 !important; }
-@media (max-width: 700px) {
-    .run-actions { justify-content: stretch !important; }
-    #run-button, #stop-button { flex: 1 1 100% !important; max-width: none !important; }
-}
-.workflow-progress-fill { background: linear-gradient(90deg, #4338ca, #7c3aed) !important; }
-.workflow-steps { grid-template-columns: 1fr; gap: .45rem; }
-.workflow-step {
-    background: #fff;
-    border: 1px solid #e2e4f0;
-    justify-content: flex-start;
-    min-height: 46px;
-    padding: .55rem .75rem;
-    transition: border-color .2s ease, box-shadow .2s ease, background .2s ease;
-}
-.workflow-step.active {
-    animation: checkml-active-step 1.8s ease-in-out infinite;
-    background: #eceafd;
-    border-color: #8b7cf0;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, .14);
-    color: #4338ca;
-}
-@keyframes checkml-active-step { 50% { box-shadow: 0 0 0 6px rgba(79, 70, 229, .07); } }
-.workflow-step.active .workflow-step-icon { background: #4f46e5; color: #fff; font-size: 0; }
-.workflow-step.active .workflow-step-icon::after {
-    animation: checkml-spinner .9s linear infinite;
-    border: 2px solid rgba(255, 255, 255, .4);
-    border-radius: 50%;
-    border-top-color: #fff;
-    content: "";
-    height: .75rem;
-    width: .75rem;
-}
-@keyframes checkml-spinner { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) {
-    .workflow-step.active, .workflow-step.active .workflow-step-icon::after { animation: none; }
-}
-.workflow-step.complete { background: #edf9f3; border-color: #8bd4ad; color: #16734b; }
-.workflow-step.failed { background: #fff0f0; border-color: #f1a6a6; color: #ae3030; }
-.workflow-step.pending { color: #6b7090; opacity: 1; }
-.results-overview { margin-bottom: 1.15rem; }
-#result-navigation > .tab-wrapper { height: auto !important; }
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] {
-    border: 0 !important;
-    display: grid !important;
-    gap: .8rem;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    height: auto !important;
-    margin-bottom: 1.2rem;
-    overflow: visible;
-}
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button {
-    align-items: flex-start;
-    background: #fff !important;
-    border: 1px solid #e2e4f0 !important;
-    border-radius: 15px !important;
-    box-shadow: 0 8px 24px rgba(30, 36, 56, .045);
-    color: #1e2438 !important;
-    display: flex;
-    flex-direction: column;
-    font-size: 1rem !important;
-    font-weight: 750 !important;
-    min-height: 100px;
-    padding: 1.1rem !important;
-    text-align: left;
-    white-space: normal;
-}
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button::before {
-    background: #eef0fd;
-    border-radius: 9px;
-    color: #4338ca;
-    content: "▤";
-    display: grid;
-    font-size: 1.3rem;
-    height: 32px;
-    margin: 0 0 .55rem;
-    place-items: center;
-    width: 32px;
-}
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button:nth-child(2)::before { content: "◉"; }
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button:nth-child(3)::before { content: "▧"; }
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button:nth-child(4)::before { content: "↓"; }
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button:hover,
-#result-navigation > .tab-wrapper > .tab-container[role="tablist"] button.selected {
-    border-color: #8b7cf0 !important;
-    box-shadow: 0 10px 25px rgba(30, 36, 56, .11) !important;
-    color: #3730a3 !important;
-}
-#report-viewer {
-    background: #f0f1fa;
-    border: 1px solid #e2e4f0;
-    border-radius: 15px;
-    padding: 1rem;
-}
-@media (max-width: 800px) {
-    #result-navigation > .tab-wrapper > .tab-container[role="tablist"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 530px) {
-    .space-topbar { align-items: flex-start; flex-direction: column; gap: .3rem; }
-    .hero-flow { gap: .25rem; }
-    .hero-flow span { font-size: .68rem; padding: .2rem .45rem; }
-    #result-navigation > .tab-wrapper > .tab-container[role="tablist"] { grid-template-columns: 1fr; }
-    #result-navigation > .tab-wrapper > .tab-container[role="tablist"] button { min-height: 65px; }
 }
 """
 
@@ -5223,27 +4877,12 @@ def run_evaluate(
                 _write_live_status(log_path, live_process_state)
 
 
-def _open_results_tab(status: str | None) -> gr.Tabs:
-    """Jump to the Results tab only after a successful evaluation."""
-    if isinstance(status, str) and status.startswith("✅"):
-        return gr.Tabs(selected="results")
-    return gr.Tabs()
-
-
 with gr.Blocks(title=APP_TITLE) as demo:
-    gr.HTML(
-        """
-        <div class="space-topbar">
-          <span>THE ALEGRE GROUP <b>/</b> CHECKML</span>
-          <span>Model reliability assessment · Cloud workspace</span>
-        </div>
-        """
-    )
     gr.Image(
         value=str(LOGO_PATH),
         show_label=False,
         interactive=False,
-        height=200,
+        height=300,
         buttons=[],
         elem_classes="brand-logo",
     )
@@ -5270,291 +4909,244 @@ with gr.Blocks(title=APP_TITLE) as demo:
         """
     )
 
-    with gr.Tabs(elem_id="main-navigation", selected="evaluate") as main_tabs:
-        with gr.Tab("Evaluate model", id="evaluate"):
+    with gr.Row(equal_height=False, elem_classes="setup-row"):
+        with gr.Column(scale=5, elem_classes="workspace-card"):
             gr.HTML(
-                """
-                <header class="page-heading">
-                  <p class="eyebrow">MODEL VALIDATION WORKSPACE</p>
-                  <h1>Evaluate your model<span class="heading-dot">.</span></h1>
-                  <p>Upload the dataset, review the checks, choose the model and run CheckML.</p>
-                </header>
-                """
+                '<div class="dataset-title">1 · Dataset</div>'
+                '<ul class="dataset-info-list">'
+                '<li>New to CheckML or need more information? <a '
+                'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
+                'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
+                'guide to prepare a database.</a></li>'
+                f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
+                f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
+                f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
+                'rel="noopener noreferrer">easyROB desktop executable</a> offline.</li>'
+                '</ul>'
             )
-            with gr.Row(equal_height=False, elem_classes=["workflow-layout", "setup-row"]):
-                with gr.Column(scale=6, elem_classes="workflow-setup"):
-                    with gr.Column(elem_classes="workspace-card"):
-                        gr.HTML(
-                            '<div class="dataset-title">1 · Dataset</div>'
-                            '<ul class="dataset-info-list">'
-                            '<li>New to CheckML or need more information? <a '
-                            'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
-                            'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
-                            'guide to prepare a database.</a></li>'
-                            f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
-                            f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
-                            f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
-                            'rel="noopener noreferrer">easyROB desktop executable</a> offline.</li>'
-                            '</ul>'
-                        )
-                        training_file = gr.File(
-                            label="Complete model dataset (.csv)",
-                            file_types=[".csv"],
-                            type="filepath",
-                        )
-                        with gr.Accordion(
-                            "Dataset preview and distribution",
-                            open=False,
-                            elem_classes="dataset-accordion",
-                        ):
-                            preview = gr.Dataframe(
-                                label="Dataset preview",
-                                interactive=False,
-                                wrap=True,
-                                max_height=330,
-                            )
-                            distribution_plot = gr.Plot(
-                                value=_empty_distribution_figure(),
-                                label="Target distribution",
-                                elem_classes="distribution-plot",
-                            )
+            training_file = gr.File(
+                label="Complete model dataset (.csv)",
+                file_types=[".csv"],
+                type="filepath",
+            )
+            preview = gr.Dataframe(
+                label="Dataset preview",
+                interactive=False,
+                wrap=True,
+                max_height=330,
+            )
+            distribution_plot = gr.Plot(
+                value=_empty_distribution_figure(),
+                label="Target distribution",
+                elem_classes="distribution-plot",
+            )
 
-                    with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
-                        gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
-                        gr.Markdown(
-                            "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
-                            "to evaluate the complete dataset. It does not curate or optimize "
-                            "the model.\n\n"
-                            "<div class=\"checkml-help-link\">New to CheckML? "
-                            "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
-                            "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
-                            "</div>"
-                        )
-                        target_column = gr.Dropdown(
-                            label="Target column", choices=[], interactive=False,
-                            elem_id="target-column",
-                        )
-                        names_column = gr.Dropdown(
-                            label="Name / ID column", choices=[], interactive=False,
-                        )
-                        smiles_column = gr.Dropdown(
-                            label="SMILES column (optional)",
-                            choices=[],
-                            interactive=False,
-                            info=(
-                                "Detected automatically when named SMILES. It is excluded from "
-                                "the descriptors and used only for interactive structures."
-                            ),
-                        )
-                        problem_type = gr.Radio(
-                            label="Problem type",
-                            choices=["Regression", "Classification"],
-                            value="Regression",
-                        )
+        with gr.Column(scale=4, elem_classes=["workspace-card", "dataset-checks-card"]):
+            gr.Markdown("### Dataset checks", elem_classes="section-title")
+            file_status = gr.HTML(_initial_upload_message())
+            problem_type_warning = gr.HTML(
+                value="", container=False, elem_id="problem-type-warning"
+            )
+            confirm_problem_type = _problem_confirmation_checkbox()
+            descriptor_scope_warning = gr.HTML(value="", container=False)
+            confirm_descriptor_count = gr.Checkbox(
+                value=False,
+                visible=False,
+                elem_id="descriptor-scope-confirmation",
+                elem_classes="dataset-check-confirmation",
+            )
+            datapoint_scope_warning = gr.HTML(value="", container=False)
+            confirm_datapoint_count = gr.Checkbox(
+                value=False,
+                visible=False,
+                elem_id="datapoint-scope-confirmation",
+                elem_classes="dataset-check-confirmation",
+            )
 
-                    with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
-                        gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
-                        model_source = gr.Dropdown(
-                            label="Model source",
-                            choices=MODEL_SOURCE_CHOICES,
-                            value=MODEL_SOURCE_DEFAULT,
-                            info="Choose how the model configuration is supplied to CheckML.",
-                            elem_id="model-source",
-                        )
-                        initial_estimators = _estimator_names("Regression")
-                        initial_estimator = initial_estimators[0] if initial_estimators else None
-                        sklearn_model = gr.Dropdown(
-                            label="scikit-learn estimator",
-                            choices=initial_estimators,
-                            value=initial_estimator,
-                            visible=False,
-                            info="Choose the estimator class used by your existing model.",
-                            elem_id="sklearn-estimator",
-                        )
-                        model_parameter_table = gr.Dataframe(
-                            headers=["Parameter", "Your value (optional)", "Default if blank"],
-                            value=_constructor_parameter_rows(initial_estimator, "Regression"),
-                            datatype=["str", "str", "str"],
-                            interactive=True,
-                            wrap=True,
-                            visible=False,
-                            label="Constructor hyperparameters",
-                            max_height=510,
-                            elem_id="model-parameters-table",
-                        )
-                        model_params_file = gr.File(
-                            label="Model hyperparameters CSV",
-                            file_types=[".csv"],
-                            type="filepath",
-                            visible=False,
-                        )
-                        model_file = gr.File(
-                            label="Saved scikit-learn model",
-                            file_types=[".joblib", ".pkl", ".pickle"],
-                            type="filepath",
-                            visible=False,
-                        )
-                        gr.Markdown(
-                            "Enter a value only in `Your value (optional)` when you want "
-                            "to override a setting. Leave it blank to use the value shown "
-                            "under `Default if blank`. For a "
-                            "hyperparameters CSV, use columns `param,value` and include "
-                            "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
-                            "uploads are disabled by default on public Spaces because loading "
-                            "them can execute code."
-                        )
+    with gr.Column(elem_classes="setup-row"):
+        with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
+            gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
+            gr.Markdown(
+                "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
+                "to evaluate the complete dataset. It does not curate or optimize "
+                "the model.\n\n"
+                "<div class=\"checkml-help-link\">New to CheckML? "
+                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
+                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
+                "</div>"
+            )
+            target_column = gr.Dropdown(
+                label="Target column", choices=[], interactive=False,
+                elem_id="target-column",
+            )
+            names_column = gr.Dropdown(
+                label="Name / ID column", choices=[], interactive=False,
+            )
+            smiles_column = gr.Dropdown(
+                label="SMILES column (optional)",
+                choices=[],
+                interactive=False,
+                info=(
+                    "Detected automatically when named SMILES. It is excluded from "
+                    "the descriptors and used only for interactive structures."
+                ),
+            )
+            problem_type = gr.Radio(
+                label="Problem type",
+                choices=["Regression", "Classification"],
+                value="Regression",
+            )
 
-                with gr.Column(scale=4, elem_classes="workflow-monitor"):
-                    with gr.Column(elem_classes=["workspace-card", "dataset-checks-card"]):
-                        gr.Markdown("### Dataset checks", elem_classes="section-title")
-                        file_status = gr.HTML(_initial_upload_message())
-                        problem_type_warning = gr.HTML(
-                            value="", container=False, elem_id="problem-type-warning"
-                        )
-                        confirm_problem_type = _problem_confirmation_checkbox()
-                        descriptor_scope_warning = gr.HTML(value="", container=False)
-                        confirm_descriptor_count = gr.Checkbox(
-                            value=False,
-                            visible=False,
-                            elem_id="descriptor-scope-confirmation",
-                            elem_classes="dataset-check-confirmation",
-                        )
-                        datapoint_scope_warning = gr.HTML(value="", container=False)
-                        confirm_datapoint_count = gr.Checkbox(
-                            value=False,
-                            visible=False,
-                            elem_id="datapoint-scope-confirmation",
-                            elem_classes="dataset-check-confirmation",
-                        )
+        with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
+            gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
+            model_source = gr.Dropdown(
+                label="Model source",
+                choices=MODEL_SOURCE_CHOICES,
+                value=MODEL_SOURCE_DEFAULT,
+                info="Choose how the model configuration is supplied to CheckML.",
+                elem_id="model-source",
+            )
+            initial_estimators = _estimator_names("Regression")
+            initial_estimator = initial_estimators[0] if initial_estimators else None
+            sklearn_model = gr.Dropdown(
+                label="scikit-learn estimator",
+                choices=initial_estimators,
+                value=initial_estimator,
+                visible=False,
+                info="Choose the estimator class used by your existing model.",
+                elem_id="sklearn-estimator",
+            )
+            model_parameter_table = gr.Dataframe(
+                headers=["Parameter", "Your value (optional)", "Default if blank"],
+                value=_constructor_parameter_rows(initial_estimator, "Regression"),
+                datatype=["str", "str", "str"],
+                interactive=True,
+                wrap=True,
+                visible=False,
+                label="Constructor hyperparameters",
+                max_height=510,
+                elem_id="model-parameters-table",
+            )
+            model_params_file = gr.File(
+                label="Model hyperparameters CSV",
+                file_types=[".csv"],
+                type="filepath",
+                visible=False,
+            )
+            model_file = gr.File(
+                label="Saved scikit-learn model",
+                file_types=[".joblib", ".pkl", ".pickle"],
+                type="filepath",
+                visible=False,
+            )
+            gr.Markdown(
+                "Enter a value only in `Your value (optional)` when you want "
+                "to override a setting. Leave it blank to use the value shown "
+                "under `Default if blank`. For a "
+                "hyperparameters CSV, use columns `param,value` and include "
+                "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
+                "uploads are disabled by default on public Spaces because loading "
+                "them can execute code."
+            )
 
-                    with gr.Column(elem_classes="workspace-card"):
-                        gr.Markdown("### Evaluation progress", elem_classes="section-title")
-                        run_status = gr.Markdown(
-                            "Ready to evaluate. The diagnosis opens in the Results tab "
-                            "when the evaluation finishes.",
-                            elem_id="run-status",
-                        )
-                        workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
+    with gr.Row(elem_classes="run-actions"):
+        run_button = gr.Button(
+            "Evaluate model",
+            variant="primary",
+            elem_id="run-button",
+            scale=0,
+            interactive=False,
+        )
+        stop_button = gr.Button(
+            "Stop", variant="stop", elem_id="stop-button", scale=0
+        )
 
-                    with gr.Column(elem_classes="workspace-card"):
-                        with gr.Accordion(
-                            "▶ Process log · click to expand or collapse",
-                            open=False,
-                            elem_classes="log-accordion",
-                        ):
-                            console = gr.Textbox(
-                                label="CheckML output",
-                                lines=17,
-                                max_lines=30,
-                                interactive=False,
-                                elem_id="checkml-console",
-                            )
-                            refresh_log_button = gr.Button("Refresh log now", size="sm")
-                            log_download = gr.File(
-                                label="Download complete CheckML log (.txt)",
-                                interactive=False,
-                            )
-
-            with gr.Row(elem_classes="run-actions"):
-                run_button = gr.Button(
-                    "Evaluate model",
-                    variant="primary",
-                    elem_id="run-button",
-                    scale=0,
+    gr.Markdown("### 4 · Model diagnosis", elem_classes="section-title")
+    run_status = gr.Markdown("The diagnosis will appear here.", elem_id="run-status")
+    workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
+    diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
+    plot_store = gr.State({})
+    live_log_state = gr.State(None)
+    live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
+    with gr.Tabs(elem_classes="results-card"):
+        with gr.Tab("Report & downloads"):
+            with gr.Row():
+                report_file = gr.File(
+                    label="CheckML report(s) (PDF)",
+                    file_count="multiple",
                     interactive=False,
                 )
-                stop_button = gr.Button(
-                    "Stop process", variant="stop", elem_id="stop-button", scale=0
+                results_summary_file = gr.File(
+                    label="CheckML summary (PDF)",
+                    interactive=False,
+                    visible=False,
                 )
-
-        with gr.Tab("Results", id="results"):
-            gr.HTML(
-                """
-                <header class="page-heading">
-                  <p class="eyebrow">MODEL DIAGNOSIS</p>
-                  <h1>Results<span class="heading-dot">.</span></h1>
-                  <p>Scores, warnings, reports, figures and interactive plots of the last evaluation.</p>
-                </header>
-                """
+                results_archive = gr.File(
+                    label="Raw CheckML results (ZIP)", interactive=False
+                )
+            gr.Markdown(
+                "The **CheckML summary** is a concise overview of this web evaluation. "
+                "Use the **CheckML report(s)** for the complete analyses and studies."
             )
-            with gr.Column(elem_classes="results-overview"):
-                gr.Markdown("### Model diagnosis", elem_classes="section-title")
-                diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
-            plot_store = gr.State({})
-            live_log_state = gr.State(None)
-            live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
-            with gr.Tabs(elem_id="result-navigation"):
-                with gr.Tab("Reports"):
-                    gr.Markdown("### PDF reports", elem_classes="section-title")
-                    report_preview = gr.HTML(
-                        _report_preview_html(None), elem_id="report-viewer"
-                    )
-                with gr.Tab("Interactive plots"):
-                    gr.Markdown(
-                        "Hover over a point to update the structure and prediction details "
-                        "automatically. For classification, hover over a confusion-matrix "
-                        "cell to see the datapoints it contains."
-                    )
-                    plot_source = gr.Dropdown(
-                        label="Prediction table / model",
-                        choices=[],
-                        value=None,
-                        interactive=True,
-                    )
-                    with gr.Row(equal_height=False):
-                        with gr.Column(scale=7):
-                            with gr.Tabs():
-                                with gr.Tab("Prediction performance"):
-                                    observed_plot = gr.Plot(
-                                        value=_empty_interactive_figure(),
-                                        label="Prediction performance",
-                                        elem_classes="interactive-plot",
-                                    )
-                                with gr.Tab("Outlier analysis"):
-                                    outlier_plot = gr.Plot(
-                                        value=_empty_interactive_figure(),
-                                        label="Standardized residuals",
-                                        elem_classes="interactive-plot",
-                                    )
-                                with gr.Tab("Williams plot"):
-                                    williams_plot = gr.Plot(
-                                        value=_empty_interactive_figure(),
-                                        label="Applicability domain",
-                                        elem_classes="interactive-plot",
-                                    )
-                        with gr.Column(scale=3, elem_classes="plot-inspector"):
-                            gr.Markdown("#### Datapoint under cursor")
-                            detail_panel = gr.HTML(
-                                _empty_datapoint_panel(),
-                                elem_id="hover-detail-panel",
+        with gr.Tab("PDF preview"):
+            report_preview = gr.HTML(_report_preview_html(None))
+        with gr.Tab("Figures"):
+            figures_gallery = gr.Gallery(
+                label="Generated figures",
+                columns=3,
+                object_fit="contain",
+            )
+        with gr.Tab("Interactive predictions"):
+            gr.Markdown(
+                "Hover over a point to update the structure and prediction details "
+                "automatically. For classification, hover over a confusion-matrix "
+                "cell to see the datapoints it contains."
+            )
+            plot_source = gr.Dropdown(
+                label="Prediction table / model",
+                choices=[],
+                value=None,
+                interactive=True,
+            )
+            with gr.Row(equal_height=False):
+                with gr.Column(scale=7):
+                    with gr.Tabs():
+                        with gr.Tab("Prediction performance"):
+                            observed_plot = gr.Plot(
+                                value=_empty_interactive_figure(),
+                                label="Prediction performance",
+                                elem_classes="interactive-plot",
                             )
-                with gr.Tab("Figures"):
-                    gr.Markdown("### Generated figures", elem_classes="section-title")
-                    figures_gallery = gr.Gallery(
-                        label="Generated figures",
-                        columns=3,
-                        object_fit="contain",
+                        with gr.Tab("Outlier analysis"):
+                            outlier_plot = gr.Plot(
+                                value=_empty_interactive_figure(),
+                                label="Standardized residuals",
+                                elem_classes="interactive-plot",
+                            )
+                        with gr.Tab("Williams plot"):
+                            williams_plot = gr.Plot(
+                                value=_empty_interactive_figure(),
+                                label="Applicability domain",
+                                elem_classes="interactive-plot",
+                            )
+                with gr.Column(scale=3):
+                    gr.Markdown("#### Datapoint under cursor")
+                    detail_panel = gr.HTML(
+                        _empty_datapoint_panel(),
+                        elem_id="hover-detail-panel",
                     )
-                with gr.Tab("Downloads"):
-                    gr.Markdown("### Download the evaluation", elem_classes="section-title")
-                    with gr.Row():
-                        report_file = gr.File(
-                            label="CheckML report(s) (PDF)",
-                            file_count="multiple",
-                            interactive=False,
-                        )
-                        results_summary_file = gr.File(
-                            label="CheckML summary (PDF)",
-                            interactive=False,
-                            visible=False,
-                        )
-                        results_archive = gr.File(
-                            label="Raw CheckML results (ZIP)", interactive=False
-                        )
-                    gr.Markdown(
-                        "The **CheckML summary** is a concise overview of this web evaluation. "
-                        "Use the **CheckML report(s)** for the complete analyses and studies."
-                    )
+        with gr.Tab("Live log"):
+            console = gr.Textbox(
+                label="CheckML output",
+                lines=20,
+                max_lines=30,
+                interactive=False,
+            )
+            refresh_log_button = gr.Button("Refresh log now", size="sm")
+            log_download = gr.File(
+                label="Download complete CheckML log (.txt)",
+                interactive=False,
+            )
 
     gr.HTML(
         """
@@ -5798,12 +5390,6 @@ with gr.Blocks(title=APP_TITLE) as demo:
         concurrency_limit=MAX_CONCURRENT_JOBS,
         concurrency_id="robert_calculation",
     )
-    run_event.then(
-        fn=_open_results_tab,
-        inputs=run_status,
-        outputs=main_tabs,
-        queue=False,
-    )
     stop_button.click(fn=None, cancels=[run_event])
     report_file.change(
         fn=_results_summary_pdf,
@@ -5856,7 +5442,7 @@ if __name__ == "__main__":
         default_concurrency_limit=MAX_CONCURRENT_JOBS,
         max_size=max(5, MAX_CONCURRENT_JOBS * 4),
     ).launch(
-        theme=gr.themes.Soft(primary_hue="violet", neutral_hue="slate"),
+        theme=gr.themes.Soft(primary_hue="indigo", neutral_hue="slate"),
         css=CSS,
         ssr_mode=False,
     )
