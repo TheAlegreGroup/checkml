@@ -3022,19 +3022,12 @@ def _results_summary_pdf(
 
     captured_summary: dict[str, list[str]] = {"severe": [], "moderate": []}
     for report in reports:
-        capture_path = report.parent / "CheckML_warning_summary.json"
-        try:
-            payload = json.loads(capture_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, json.JSONDecodeError):
-            continue
-        if not isinstance(payload, dict):
-            continue
+        # Same cleaning as the web dashboard (drops colour codes and headings).
+        payload = _captured_warning_summary(report.parent)
         for severity in captured_summary:
-            values = payload.get(severity, [])
-            if isinstance(values, list):
-                captured_summary[severity] = _merge_report_warnings(
-                    captured_summary[severity], [str(value) for value in values]
-                )
+            captured_summary[severity] = _merge_report_warnings(
+                captured_summary[severity], payload[severity]
+            )
 
     output_directory = REPORT_ROOT / "result_summaries"
     output_directory.mkdir(parents=True, exist_ok=True)
