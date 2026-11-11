@@ -29,17 +29,22 @@ The dashboard shows:
 
 - the interpolation and boundary robustness scores out of 10 (boundary
   robustness is explicitly disabled for classification);
-- the overall model assessment;
-- the complete severe- and moderate-warning summary in red and amber, including
-  entries replaced by an ellipsis when the PDF box has insufficient space;
-- one green confirmation when no severe or moderate warnings are present;
-- the report's full overall assessment prominently before the score cards;
+- a radar plot of the 0-2 components behind each score (the same image as
+  page 1 of the PDF report; classification only has the interpolation one);
+- the complete severe- and moderate-warning list in red and amber, each one
+  under the score it describes (the same warnings as the "Results summary"
+  on page 2 of the PDF report);
+- one green confirmation when no warnings are present for a score;
 - the original PDF reports, figures, predictions and complete ZIP archive.
 
-The scores and overall assessment are read directly from the PDF report. The
-warning summary is captured from ROBERT's own complete severe/moderate lists
-before the PDF layout truncates them. Individual Section B scoring components
-are not repeated as additional warning cards. CheckML does not define a
+There is no written "overall assessment": ROBERT removed it because small
+score changes (e.g. 6.9 vs 7.0) flipped the verdict. The scores and the
+warnings are the diagnosis.
+
+The scores are read directly from the PDF report and the radar plots are the
+PNG files ROBERT saves in `PREDICT`. The warnings are captured from ROBERT's
+own severe/moderate lists while the report is built. The warning cards of the
+PDF's results summary page are only a fallback. CheckML does not define a
 separate scoring or warning system.
 
 ## ROBERT main branch
@@ -125,7 +130,10 @@ job remains isolated internally so concurrent users cannot overwrite it.
 
 The Space is intended for CPU hardware; a GPU is not required. By default it
 uses one CPU thread per evaluation and permits as many concurrent evaluations
-as detected vCPUs (eight users on an 8-vCPU Space). These Space variables can
+as detected vCPUs (eight users on an 8-vCPU Space). The vCPU count is read from
+the container's cgroup quota, not the host's core count, and any `n_jobs` in a
+user's hyperparameters is capped to the per-job thread count. ROBERT's CheckML
+itself runs in a single process. These Space variables can
 lower the limits: `ROBERT_CPU_THREADS`, `ROBERT_MAX_CONCURRENT_JOBS` and
 `ROBERT_TIMEOUT_SECONDS`.
 

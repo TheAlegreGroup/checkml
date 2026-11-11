@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import hashlib
 import importlib.util
@@ -166,7 +167,43 @@ TIMEOUT_SECONDS = int(os.getenv("ROBERT_TIMEOUT_SECONDS", "3600"))
 # vCPU available to the Space (eight simultaneous users on an 8-vCPU Space),
 # rather than giving a few threads to one user and leaving the rest idle.
 # Explicit Space variables remain available but cannot exceed the hardware.
-AVAILABLE_CPU_COUNT = max(1, os.cpu_count() or 1)
+def _detect_available_cpus() -> int:
+    """Return the vCPUs this container may use, not the host's core count.
+
+    On Hugging Face (and Docker in general) ``os.cpu_count()`` reports every
+    core of the host machine, while the Space is throttled to its hardware tier
+    through a cgroup CPU quota. Reading that quota keeps the job concurrency
+    equal to the vCPUs actually purchased (e.g. 8 on an 8-vCPU Space).
+    """
+    counts: list[int] = []
+    try:
+        counts.append(len(os.sched_getaffinity(0)))
+    except (AttributeError, OSError):
+        pass
+    quota_files = (
+        ("/sys/fs/cgroup/cpu.max", None),  # cgroup v2: "<quota> <period>"
+        (
+            "/sys/fs/cgroup/cpu/cpu.cfs_quota_us",
+            "/sys/fs/cgroup/cpu/cpu.cfs_period_us",
+        ),  # cgroup v1
+    )
+    for quota_path, period_path in quota_files:
+        try:
+            if period_path is None:
+                quota, period = Path(quota_path).read_text().split()[:2]
+            else:
+                quota = Path(quota_path).read_text().strip()
+                period = Path(period_path).read_text().strip()
+            if quota != "max" and int(quota) > 0 and int(period) > 0:
+                counts.append(max(1, int(quota) // int(period)))
+                break
+        except (OSError, ValueError):
+            continue
+    counts.append(os.cpu_count() or 1)
+    return max(1, min(counts))
+
+
+AVAILABLE_CPU_COUNT = _detect_available_cpus()
 CPU_THREADS = min(
     AVAILABLE_CPU_COUNT, max(1, int(os.getenv("ROBERT_CPU_THREADS", "1")))
 )
@@ -717,8 +754,14 @@ CSS = """
 .dataset-check-confirmation span,
 .dataset-check-confirmation p {
     color: #1f2937 !important;
-    font-weight: 650 !important;
+    font-weight: 400 !important;
     opacity: 1 !important;
+}
+.form:has(> .dataset-check-confirmation) {
+    /* Gradio's form wrapper otherwise shows as a grey strip under the box. */
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 .dataset-check-confirmation input[type="checkbox"] {
     appearance: none !important;
@@ -1044,7 +1087,7 @@ CSS = """
     line-height: 1.25;
     margin-bottom: 0;
 }
-.score-card, .assessment-card, .test-card, .empty-check-card {
+.score-card, .test-card, .empty-check-card {
     background: color-mix(in srgb, var(--block-background-fill) 94%, #6366f1 6%);
     border: 1px solid var(--border-color-primary);
     border-radius: 15px;
@@ -1125,46 +1168,26 @@ CSS = """
     text-underline-offset: 2px;
 }
 .score-documentation-link a:hover { color: #1d4ed8; }
-.assessment-card { margin-top: .85rem; }
-.assessment-card.primary-assessment {
-    border-left: 6px solid var(--assessment-color, #6366f1);
-    margin: .4rem 0 .9rem;
-    padding: 1.05rem 1.2rem;
-}
-.assessment-card.primary-assessment h3 {
-    font-size: 1.15rem;
-    margin-bottom: .35rem;
-}
-.assessment-card.primary-assessment .assessment-text {
-    font-size: clamp(1.2rem, 2.2vw, 1.55rem);
-    line-height: 1.3;
-    margin: 0;
-}
-.assessment-card.score-assessment {
-    border-left: 6px solid var(--assessment-color, #6366f1);
+/* Radar plot of the score components (white PNG from the report), kept on a
+   white card so it reads the same in light and dark themes. */
+.radar-figure {
+    background: #ffffff;
+    border: 1px solid var(--border-color-primary);
+    border-radius: 15px;
     margin: .6rem 0 0;
-    padding: .8rem 1rem;
+    padding: .4rem;
+    text-align: center;
 }
-.assessment-card.score-assessment h3 {
-    font-size: .8rem;
-    letter-spacing: .04em;
-    text-transform: uppercase;
-    color: var(--assessment-color, #6366f1);
-    margin-bottom: .25rem;
+.radar-figure img {
+    display: block;
+    height: auto;
+    margin: 0 auto;
+    max-width: 100%;
+    width: 420px;
 }
-.assessment-card.score-assessment .assessment-text {
-    font-size: 1rem;
-    line-height: 1.35;
-    margin: 0;
-}
-.assessment-card h3, .test-card h4 { margin: 0 0 .4rem; }
-.assessment-card p, .test-card p { margin: .2rem 0; }
-.assessment-card .assessment-text { font-size: 1.12rem; font-weight: 800; }
-.assessment-card .assessment-secondary {
-    border-top: 1px solid color-mix(in srgb, var(--border-color-primary) 72%, transparent);
-    margin-top: .7rem !important;
-    padding-top: .7rem;
-}
+.extraction-note { margin: .6rem 0 0; }
+.test-card h4 { margin: 0 0 .4rem; }
+.test-card p { margin: .2rem 0; }
 .warning-detail {
     color: var(--body-text-color-subdued);
     font-size: .86rem;
@@ -1665,7 +1688,10 @@ def _input_check_panel(
         ) + "</ul>"
     rejected_markup = (
         "<p><strong>The CSV was rejected and removed.</strong> "
-        "Upload a file within the online limits to continue.</p>"
+        f"The online version accepts up to {MAX_ROWS:,} entries and "
+        f"{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the "
+        f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
+        'rel="noopener noreferrer">easyROB desktop executable</a> offline.</p>'
         if rejected
         else ""
     )
@@ -1897,7 +1923,10 @@ def validate_training_selection(
 ) -> tuple[str, gr.Button]:
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
-        return _initial_upload_message(), gr.Button(interactive=False)
+        # Leave the status panel alone: a rejected upload clears the file and its
+        # column dropdowns, and those change events must not replace the rejection
+        # message. The file widget's clear handler restores the initial message.
+        return gr.skip(), gr.Button(interactive=False)
     filename_issue = _csv_filename_issue(csv_path)
     if filename_issue:
         return (
@@ -2539,35 +2568,43 @@ def _next_report_statement(lines: list[str], start: int) -> str:
     return ""
 
 
+_WARNING_CARD_LABEL = re.compile(r"^(severe|moderate)\s+warning$", re.IGNORECASE)
+
+
 def _extract_warning_sections(lines: list[str]) -> tuple[list[str], list[str]]:
+    """Read the warning cards of the report's results summary page (page 2).
+
+    Each card is a "SEVERE WARNING"/"MODERATE WARNING" label followed by the
+    warning text, which the PDF layout may wrap over a few lines. Every
+    warning ends with its "(Section X)"/"(Boundary robustness)" pointer.
+    """
     severe: list[str] = []
     moderate: list[str] = []
-    active: list[str] | None = None
-    for raw_line in lines:
-        line = _clean_report_line(raw_line)
-        lower = line.lower()
-        if lower == "severe warnings":
-            active = severe
+    index = 0
+    while index < len(lines):
+        label = _WARNING_CARD_LABEL.match(_clean_report_line(lines[index]))
+        index += 1
+        if label is None:
             continue
-        if lower == "moderate warnings":
-            active = moderate
-            continue
-        if lower.startswith("overall assessment") or lower.startswith("section "):
-            active = None
-            continue
-        if active is None or not line:
-            continue
-        # PDF extraction can emit visual separators as isolated ellipses.
-        # They are layout artefacts, not scientific warnings.
-        if re.fullmatch(r"[.\u2026\u00b7\u2022\s_-]+", line):
-            continue
-        if any(
-            lower.startswith(prefix)
-            for prefix in ("robert report", "robert v", "model =", "score ")
-        ):
-            continue
-        if line not in active:
-            active.append(line)
+        parts: list[str] = []
+        while index < len(lines) and len(parts) < 4:
+            line = _clean_report_line(lines[index])
+            lower = line.lower()
+            if (
+                not line
+                or _WARNING_CARD_LABEL.match(line)
+                or lower.endswith("warnings")
+                or lower.startswith(("no interpolation warnings", "no boundary robustness warnings", "boundary robustness is not evaluated", "robert report", "robert v", "section "))
+            ):
+                break
+            parts.append(line)
+            index += 1
+            if line.endswith(")"):
+                break
+        warning = " ".join(parts).strip()
+        target = severe if label.group(1).lower() == "severe" else moderate
+        if warning and warning not in target:
+            target.append(warning)
     return severe, moderate
 
 
@@ -2604,7 +2641,7 @@ def _captured_warning_summary(run_directory: Path) -> dict[str, list[str]]:
 def _merge_report_warnings(
     visible: list[str], captured: list[str] | None
 ) -> list[str]:
-    """Keep PDF order and append summary warnings hidden by its ellipsis."""
+    """Combine warning lists in order, dropping repeated entries."""
     merged: list[str] = []
     seen: set[str] = set()
     for warning in [*visible, *(captured or [])]:
@@ -2617,21 +2654,53 @@ def _merge_report_warnings(
     return merged
 
 
-# Same 5-tier Boundary robustness phrases as ROBERT's report (EXTRAP_BANDS).
-_BOUNDARY_ASSESSMENT_BANDS = (
-    (9, "the model seems reliable for extrapolation (predicting points outside the current y range)"),
-    (7, "decent model, with some limitations to predict points outside the current y range"),
-    (5, "moderate model, with important limitations to predict points outside the current y range"),
-    (3, "weak model, unable to predict points outside the current y range"),
-    (0, "very weak model, completely unable to predict points outside the current y range"),
-)
+def _report_warnings(
+    diagnostic: dict[str, object],
+    captured: dict[str, list[str]] | None,
+) -> tuple[list[str], list[str]]:
+    """Severe and moderate warnings of one report, in the report's order.
+
+    ROBERT's own lists, captured while the report is built, are exact. The
+    warning cards read from the PDF text are only a fallback, because line
+    wrapping in the PDF can alter the text slightly and create duplicates.
+    """
+    captured = captured or {}
+    if captured.get("severe") or captured.get("moderate"):
+        return (
+            _merge_report_warnings([], captured.get("severe")),
+            _merge_report_warnings([], captured.get("moderate")),
+        )
+    return (
+        _merge_report_warnings([str(value) for value in diagnostic["severe"]], None),
+        _merge_report_warnings([str(value) for value in diagnostic["moderate"]], None),
+    )
 
 
-def _boundary_assessment_from_score(score: float) -> str:
-    for min_score, phrase in _BOUNDARY_ASSESSMENT_BANDS:
-        if score >= min_score:
-            return phrase
-    return _BOUNDARY_ASSESSMENT_BANDS[-1][1]
+def _radar_images(directory: Path) -> dict[str, Path]:
+    """Radar plots of the score components saved by ROBERT (PREDICT folder).
+
+    Returns {"interpolation": png, "boundary": png} with the plots found;
+    classification reports only have the interpolation one.
+    """
+    images: dict[str, Path] = {}
+    for folder in (directory / "PREDICT", directory):
+        for key in ("interpolation", "boundary"):
+            if key in images or not folder.is_dir():
+                continue
+            matches = sorted(folder.glob(f"CheckML_radar_{key}*.png"))
+            if matches:
+                images[key] = matches[0]
+    return images
+
+
+def _image_data_uri(path: Path | None) -> str:
+    if path is None:
+        return ""
+    try:
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    except OSError:
+        return ""
+    return f"data:image/png;base64,{encoded}"
 
 
 def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
@@ -2652,49 +2721,9 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
         # Current reports print interpolation first and boundary robustness second.
         boundary_score = float(score_matches[1])
 
-    assessment = ""
-    interpolation_assessment = ""
-    boundary_assessment = ""
-    for index, raw_line in enumerate(lines):
-        line = _clean_report_line(raw_line)
-        lower = line.lower()
-        if lower.startswith("overall assessment"):
-            # Depending on the PDF text layer, the heading and statement may
-            # be extracted either as two lines or as one combined line.
-            inline_assessment = line[len("overall assessment") :].lstrip(
-                " :\u2013\u2014-"
-            )
-            assessment_candidates = [inline_assessment] if inline_assessment else []
-            assessment_candidates.extend(lines[index + 1 : index + 7])
-            for candidate in assessment_candidates:
-                candidate = _clean_report_line(candidate)
-                candidate_lower = candidate.lower()
-                if not candidate or candidate_lower.startswith("section "):
-                    break
-                interpolation_match = re.match(
-                    r"interpolation\s*:\s*(.+)", candidate, re.IGNORECASE
-                )
-                boundary_match = re.match(
-                    r"boundary\s+robustness(?:\s*\([^)]*\))?\s*:\s*(.+)",
-                    candidate,
-                    re.IGNORECASE,
-                )
-                if interpolation_match:
-                    interpolation_assessment = interpolation_match.group(1).strip()
-                elif boundary_match:
-                    boundary_assessment = boundary_match.group(1).strip()
-                elif not assessment:
-                    assessment = candidate
-            assessment = interpolation_assessment or assessment or _next_report_statement(lines, index + 1)
-            if assessment or boundary_assessment:
-                break
-
-    # With severe warnings, the report prints a single "The model is unreliable"
-    # verdict and no Boundary robustness phrase. Derive that phrase from the
-    # boundary score so both verdicts are always shown separately.
-    if not boundary_assessment and boundary_score is not None:
-        boundary_assessment = _boundary_assessment_from_score(boundary_score)
-
+    # The report no longer prints a written "Overall assessment" verdict (it
+    # flipped on tiny score changes, e.g. 6.9 vs 7.0): the scores and the
+    # warnings of the results summary page are the diagnosis.
     components: list[dict[str, object]] = []
     for index, raw_line in enumerate(lines):
         line = _clean_report_line(raw_line)
@@ -2743,9 +2772,7 @@ def _parse_report_diagnostic(report_path: Path) -> dict[str, object]:
         "score": interpolation_score,
         "interpolation_score": interpolation_score,
         "boundary_score": boundary_score,
-        "assessment": assessment,
-        "interpolation_assessment": interpolation_assessment or assessment,
-        "boundary_assessment": boundary_assessment,
+        "radar_images": _radar_images(report_path.parent),
         "components": unique_components,
         "severe": severe,
         "moderate": moderate,
@@ -2768,8 +2795,9 @@ def _score_presentation(value: float | None) -> tuple[str, str]:
         return "#94a3b8", "Not available"
     # The report picks its coloured score bar by rounding half up (8.5 -> 9),
     # so decimal scores get the same colour and class as in the PDF.
+    # Same tiers as checkml_score_tier() in ROBERT: <=2, <=4, <=6, <=8, above.
     score = max(0.0, min(10.0, float(np.floor(float(value) + 0.5))))
-    if score <= 1:
+    if score <= 2:
         return "#ef4444", "Very weak"
     if score <= 4:
         return "#f97316", "Weak"
@@ -2780,10 +2808,17 @@ def _score_presentation(value: float | None) -> tuple[str, str]:
     return "#2563eb", "Very strong"
 
 
-def _warning_score_area(warning: str) -> str:
-    """Map report-summary warnings to the score that they describe."""
+def _warning_score_areas(warning: str) -> list[str]:
+    """Map report-summary warnings to the score(s) that they describe.
+
+    A warning about both scores (i.e. "...in Interpolation and Boundary
+    robustness") is listed under both.
+    """
     text = warning.casefold()
-    return "boundary" if "boundary" in text or "extrapolat" in text else "interpolation"
+    is_boundary = "boundary" in text or "extrapolat" in text
+    if is_boundary and "interpolation" in text:
+        return ["interpolation", "boundary"]
+    return ["boundary"] if is_boundary else ["interpolation"]
 
 
 def _warning_cards(items: list[tuple[str, str]], empty_text: str) -> str:
@@ -2833,23 +2868,8 @@ def _diagnostic_dashboard(
         boundary_colour, boundary_rating = _score_presentation(
             diagnostic["boundary_score"]
         )
-        visible_severe = [
-            str(warning)
-            for warning in diagnostic["severe"]
-            if "no severe warnings" not in str(warning).lower()
-        ]
-        visible_moderate = [
-            str(warning)
-            for warning in diagnostic["moderate"]
-            if "no moderate warnings" not in str(warning).lower()
-        ]
-        severe_warnings = _merge_report_warnings(
-            visible_severe,
-            (captured_warnings or {}).get("severe"),
-        )
-        moderate_warnings = _merge_report_warnings(
-            visible_moderate,
-            (captured_warnings or {}).get("moderate"),
+        severe_warnings, moderate_warnings = _report_warnings(
+            diagnostic, captured_warnings
         )
 
         # Keep the report-summary warnings only, while placing each warning
@@ -2861,35 +2881,36 @@ def _diagnostic_dashboard(
             "boundary": [],
         }
         for warning in severe_warnings:
-            score_warnings[_warning_score_area(warning)].append((warning, "severe"))
+            for area in _warning_score_areas(warning):
+                score_warnings[area].append((warning, "severe"))
         for warning in moderate_warnings:
-            score_warnings[_warning_score_area(warning)].append((warning, "moderate"))
+            for area in _warning_score_areas(warning):
+                score_warnings[area].append((warning, "moderate"))
         extraction_note = "" if diagnostic["text_available"] else (
-            '<p><strong>PDF text could not be extracted.</strong> Use the report below.</p>'
+            '<p class="extraction-note"><strong>PDF text could not be extracted.</strong> '
+            'Use the report below.</p>'
         )
 
-        def assessment_card(text: str, colour: str) -> str:
-            # Each verdict sits in its own score column, below the score it describes.
-            text = text[:1].upper() + text[1:]
+        # Radar plot of the 0-2 components behind each score (same image as
+        # page 1 of the report), right below the score it breaks down.
+        radar_images = diagnostic.get("radar_images") or {}
+
+        def radar_figure(key: str, title: str) -> str:
+            uri = _image_data_uri(radar_images.get(key))
+            if not uri:
+                return ""
             return (
-                '<div class="assessment-card score-assessment" '
-                f'style="--assessment-color:{colour}">'
-                '<h3>Assessment</h3>'
-                f'<p class="assessment-text">{html.escape(text)}</p>'
-                f'{extraction_note}</div>'
+                '<figure class="radar-figure">'
+                f'<img src="{uri}" alt="{html.escape(title)}" loading="lazy">'
+                '</figure>'
             )
 
-        # Severe warnings make the report's interpolation verdict "unreliable",
-        # so its card is red regardless of the score colour.
-        interpolation_assessment_html = assessment_card(
-            str(diagnostic["interpolation_assessment"] or "See the detailed report."),
-            "#ef4444" if severe_warnings else interpolation_colour,
+        interpolation_radar_html = radar_figure(
+            "interpolation", "Interpolation score components"
         )
-        boundary_assessment_html = ""
-        if diagnostic["boundary_assessment"]:
-            boundary_assessment_html = assessment_card(
-                str(diagnostic["boundary_assessment"]), boundary_colour
-            )
+        boundary_radar_html = radar_figure(
+            "boundary", "Boundary robustness score components"
+        )
         if classification:
             boundary_card = (
                 '<div class="score-card boundary-score score-disabled" '
@@ -2927,7 +2948,7 @@ def _diagnostic_dashboard(
             boundary_section = (
                 '<section class="score-warning-column">'
                 f'{boundary_card}'
-                f'{boundary_assessment_html}'
+                f'{boundary_radar_html}'
                 f'{boundary_warnings_html}'
                 '</section>'
             )
@@ -2942,12 +2963,18 @@ def _diagnostic_dashboard(
             f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
-            f'{interpolation_assessment_html}'
+            f'{interpolation_radar_html}{extraction_note}'
             '<h3 class="score-warnings-heading">Interpolation warnings</h3>'
             '<div class="score-warning-list">'
             f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'
             '</div></section>'
             f'{boundary_section}</div>'
+            '<p class="checkml-help-link">'
+            'The radar plots break each score into its 0-2 components (page 1 of '
+            'the PDF report). Every warning is also listed on page 2 (Results '
+            'summary), and the section in brackets (e.g. Section B.1) is where '
+            'the report explains it.'
+            '</p>'
             '<p class="score-documentation-link">'
             'Want to know how these scores are calculated? '
             '<a href="https://robert.readthedocs.io/en/latest/Report/score.html" '
@@ -3013,7 +3040,6 @@ def _results_summary_pdf(
     pale = colors.HexColor("#f8fafc")
     severe = colors.HexColor("#ef4444")
     moderate = colors.HexColor("#f59e0b")
-    passed = colors.HexColor("#10b981")
 
     def new_page() -> float:
         document.setFillColor(pale)
@@ -3200,49 +3226,18 @@ def _results_summary_pdf(
     for index, report_path in enumerate(reports):
         diagnostic = _parse_report_diagnostic(report_path)
         is_classification = problem_type.strip().lower() == "classification"
-        report_severe_warnings = [
-            str(value) for value in diagnostic["severe"]
-            if "no severe warnings" not in str(value).lower()
-        ]
-        report_moderate_warnings = [
-            str(value) for value in diagnostic["moderate"]
-            if "no moderate warnings" not in str(value).lower()
-        ]
-        severe_warnings = _merge_report_warnings(
-            report_severe_warnings, captured_summary["severe"]
+        severe_warnings, moderate_warnings = _report_warnings(
+            diagnostic, captured_summary
         )
-        moderate_warnings = _merge_report_warnings(
-            report_moderate_warnings, captured_summary["moderate"]
-        )
-        assessment_colour = severe if severe_warnings else moderate if moderate_warnings else passed
-        interpolation_text = diagnostic["interpolation_assessment"] or diagnostic["assessment"]
-        assessment_text = f"Interpolation: {interpolation_text or 'See the detailed CheckML report.'}"
-        if not is_classification and diagnostic["boundary_assessment"]:
-            assessment_text += (
-                " | Boundary robustness (extrapolation): "
-                f"{diagnostic['boundary_assessment']}"
-            )
-        assessment_lines = lines(
-            assessment_text,
-            "Helvetica-Bold", 14, content_width - 28,
-        )
-        assessment_height = 42 + (len(assessment_lines) * 18)
-        y = ensure_space(y, 70 + assessment_height + 175)
+        # No written verdict: ROBERT dropped the "Overall assessment" because it
+        # flipped on tiny score changes. Scores, radars and warnings remain.
+        radar_images = diagnostic.get("radar_images") or {}
+        radar_height = 165 if radar_images else 0
+        y = ensure_space(y, 30 + 134 + radar_height + 60)
         document.setFillColor(navy)
         document.setFont("Helvetica-Bold", 16)
         document.drawString(margin, y, str(diagnostic["label"]))
         y -= 16
-        document.setFillColor(assessment_colour)
-        document.roundRect(margin, y - assessment_height, content_width, assessment_height, 9, fill=1, stroke=0)
-        document.setFillColor(colors.white)
-        document.setFont("Helvetica-Bold", 10)
-        document.drawString(margin + 14, y - 18, "OVERALL ASSESSMENT")
-        document.setFont("Helvetica-Bold", 14)
-        current = y - 38
-        for line in assessment_lines:
-            document.drawString(margin + 14, current, line)
-            current -= 18
-        y -= assessment_height + 18
 
         card_gap = 12
         card_width = (content_width - card_gap) / 2
@@ -3273,28 +3268,53 @@ def _results_summary_pdf(
                 document.drawCentredString(x + card_width / 2, y - 78, "out of 10")
                 document.setFont("Helvetica-Bold", 10)
                 document.drawCentredString(x + card_width / 2, y - 96, rating)
-        y -= 134
+        y -= 124
+
+        # Radar plot of the 0-2 components below each score (as on page 1 of
+        # the report); classification only has the interpolation one.
+        if radar_images:
+            image_height = radar_height - 10
+            image_width = image_height * 270 / 215
+            for card_index, key in enumerate(("interpolation", "boundary")):
+                image_path = radar_images.get(key)
+                if image_path is None:
+                    continue
+                x = margin + card_index * (card_width + card_gap)
+                try:
+                    document.drawImage(
+                        str(image_path),
+                        x + (card_width - image_width) / 2,
+                        y - image_height,
+                        width=image_width,
+                        height=image_height,
+                        preserveAspectRatio=True,
+                        mask="auto",
+                    )
+                except Exception:
+                    continue
+            y -= radar_height
+        y -= 10
 
         warning_groups: list[tuple[str, list[tuple[str, str, colors.Color]]]] = []
         interpolation_warnings = [
             ("Severe warning", warning, severe)
             for warning in severe_warnings
-            if _warning_score_area(warning) == "interpolation"
+            if "interpolation" in _warning_score_areas(warning)
         ] + [
             ("Moderate warning", warning, moderate)
             for warning in moderate_warnings
-            if _warning_score_area(warning) == "interpolation"
+            if "interpolation" in _warning_score_areas(warning)
         ]
         warning_groups.append(("Interpolation warnings", interpolation_warnings))
         if not is_classification:
             boundary_warnings = [
                 ("Severe warning", warning, severe)
                 for warning in severe_warnings
-                if _warning_score_area(warning) == "boundary"
+                if "boundary" in _warning_score_areas(warning)
             ] + [
                 ("Moderate warning", warning, moderate)
                 for warning in moderate_warnings
-                if _warning_score_area(warning) == "boundary"
+                if "boundary" in _warning_score_areas(warning)
             ]
             warning_groups.append(("Boundary robustness warnings", boundary_warnings))
         warning_gap = 12
@@ -4209,6 +4229,20 @@ def _report_preview_html(report_paths: list[str] | None) -> str:
     return "\n".join(previews)
 
 
+def _cap_n_jobs(params: pd.DataFrame) -> pd.DataFrame:
+    """Keep a user-supplied ``n_jobs`` within this job's CPU share.
+
+    ROBERT only sets ``n_jobs=1`` when the parameter is absent; an explicit
+    value such as ``-1`` or ``8`` would let one user occupy every vCPU of the
+    shared Space.
+    """
+    params = params.copy()
+    is_n_jobs = params["param"].astype(str).str.strip() == "n_jobs"
+    if is_n_jobs.any():
+        params.loc[is_n_jobs, "value"] = str(CPU_THREADS)
+    return params
+
+
 def _read_model_params_csv(source_path: str) -> pd.DataFrame:
     source = Path(source_path)
     if not source.is_file():
@@ -4532,15 +4566,17 @@ def run_evaluate(
         model_params_name: str | None = None
         model_file_name: str | None = None
         if model_source == MODEL_SOURCE_PICKER:
-            params_dataframe = _picker_params_dataframe(
-                sklearn_model, model_parameter_table, problem_type
+            params_dataframe = _cap_n_jobs(
+                _picker_params_dataframe(
+                    sklearn_model, model_parameter_table, problem_type
+                )
             )
             params_path = run_directory / "model_params.csv"
             params_dataframe.to_csv(params_path, index=False)
             model_params_name = params_path.name
         elif model_source == MODEL_SOURCE_CSV:
             assert model_params_csv is not None
-            params_dataframe = _read_model_params_csv(model_params_csv)
+            params_dataframe = _cap_n_jobs(_read_model_params_csv(model_params_csv))
             params_path = run_directory / "model_params.csv"
             params_dataframe.to_csv(params_path, index=False)
             model_params_name = params_path.name
@@ -4745,6 +4781,13 @@ def run_evaluate(
                 public_report.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source_report, public_report)
                 report_paths.append(str(public_report))
+                # The concise summary PDF is built later from the public copy,
+                # so its radar plots (saved by ROBERT in PREDICT) go with it.
+                for radar_image in _radar_images(source_report.parent).values():
+                    try:
+                        shutil.copy2(radar_image, public_report.parent / radar_image.name)
+                    except OSError:
+                        pass
         figures = _collect_figures(run_directory)
         plot_store = _prediction_store(
             run_directory,
@@ -4923,7 +4966,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 '<div class="dataset-title">1 · Dataset</div>'
                 '<ul class="dataset-info-list">'
                 '<li>New to CheckML or need more information? <a '
-                'href="https://robert.readthedocs.io/en/latest/Tutorials/checkml_database.html" '
+                'href="https://robert.readthedocs.io/en/latest/Report/checkml_database.html" '
                 'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
                 'guide to prepare a database.</a></li>'
                 f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
@@ -4981,7 +5024,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 "to evaluate the complete dataset. It does not curate or optimize "
                 "the model.\n\n"
                 "<div class=\"checkml-help-link\">New to CheckML? "
-                "<a href=\"https://robert.readthedocs.io/en/latest/Tutorials/checkml_evaluation.html\" "
+                "<a href=\"https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html\" "
                 "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
                 "</div>"
             )
