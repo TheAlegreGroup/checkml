@@ -321,6 +321,9 @@ def _warning_strings(value):
         text = value.strip()
         if text.lower() in {"severe", "moderate", "warning", "warnings"}:
             return []
+        # Colour codes (e.g. "#c56666") are styling, never warning text.
+        if text.startswith("#"):
+            return []
         return [text] if len(text) > 4 else []
     if isinstance(value, (list, tuple, set)):
         strings = []
@@ -362,6 +365,10 @@ def _capture_warning_locals(frame, event, return_value):
         for variable_name, value in candidates:
             name = str(variable_name).lower()
             if "warn" not in name:
+                continue
+            # The report's SUMMARY_WARNING_STYLES maps "severe"/"moderate" to
+            # colour codes; style/colour tables are not warning lists.
+            if any(word in name for word in ("style", "color", "colour")):
                 continue
             if "severe" in name:
                 _remember_warnings("severe", value)
@@ -2626,6 +2633,9 @@ def _captured_warning_summary(run_directory: Path) -> dict[str, list[str]]:
             lower = warning.lower()
             if not warning or re.fullmatch(r"[.\u2026\u00b7\u2022\s_-]+", warning):
                 continue
+            # Colour codes from the report's warning styles are not warnings.
+            if re.fullmatch(r"#[0-9a-f]{3,8}", lower):
+                continue
             if lower in {
                 "no severe warnings",
                 "no moderate warnings",
@@ -2892,7 +2902,7 @@ def _diagnostic_dashboard(
         )
 
         # Radar plot of the 0-2 components behind each score (same image as
-        # page 1 of the report), right below the score it breaks down.
+        # page 1 of the report), at the end of its score column.
         radar_images = diagnostic.get("radar_images") or {}
 
         def radar_figure(key: str, title: str) -> str:
@@ -2948,8 +2958,8 @@ def _diagnostic_dashboard(
             boundary_section = (
                 '<section class="score-warning-column">'
                 f'{boundary_card}'
-                f'{boundary_radar_html}'
                 f'{boundary_warnings_html}'
+                f'{boundary_radar_html}'
                 '</section>'
             )
 
@@ -2963,11 +2973,11 @@ def _diagnostic_dashboard(
             f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
-            f'{interpolation_radar_html}{extraction_note}'
+            f'{extraction_note}'
             '<h3 class="score-warnings-heading">Interpolation warnings</h3>'
             '<div class="score-warning-list">'
             f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'
-            '</div></section>'
+            f'</div>{interpolation_radar_html}</section>'
             f'{boundary_section}</div>'
             '<p class="checkml-help-link">'
             'The radar plots break each score into its 0-2 components (page 1 of '
@@ -3233,7 +3243,7 @@ def _results_summary_pdf(
         # flipped on tiny score changes. Scores, radars and warnings remain.
         radar_images = diagnostic.get("radar_images") or {}
         radar_height = 165 if radar_images else 0
-        y = ensure_space(y, 30 + 134 + radar_height + 60)
+        y = ensure_space(y, 30 + 134 + 60)
         document.setFillColor(navy)
         document.setFont("Helvetica-Bold", 16)
         document.drawString(margin, y, str(diagnostic["label"]))
@@ -3268,32 +3278,7 @@ def _results_summary_pdf(
                 document.drawCentredString(x + card_width / 2, y - 78, "out of 10")
                 document.setFont("Helvetica-Bold", 10)
                 document.drawCentredString(x + card_width / 2, y - 96, rating)
-        y -= 124
-
-        # Radar plot of the 0-2 components below each score (as on page 1 of
-        # the report); classification only has the interpolation one.
-        if radar_images:
-            image_height = radar_height - 10
-            image_width = image_height * 270 / 215
-            for card_index, key in enumerate(("interpolation", "boundary")):
-                image_path = radar_images.get(key)
-                if image_path is None:
-                    continue
-                x = margin + card_index * (card_width + card_gap)
-                try:
-                    document.drawImage(
-                        str(image_path),
-                        x + (card_width - image_width) / 2,
-                        y - image_height,
-                        width=image_width,
-                        height=image_height,
-                        preserveAspectRatio=True,
-                        mask="auto",
-                    )
-                except Exception:
-                    continue
-            y -= radar_height
-        y -= 10
+        y -= 134
 
         warning_groups: list[tuple[str, list[tuple[str, str, colors.Color]]]] = []
         interpolation_warnings = [
@@ -3365,6 +3350,32 @@ def _results_summary_pdf(
                     line_y -= 10
                 card_y -= box_height + 6
         y -= warnings_height + 34
+
+        # Radar plot of the 0-2 components of each score (as on page 1 of the
+        # report), after the warnings, in the column of its score;
+        # classification only has the interpolation one.
+        if radar_images:
+            y = ensure_space(y, radar_height)
+            image_height = radar_height - 10
+            image_width = image_height * 270 / 215
+            for card_index, key in enumerate(("interpolation", "boundary")):
+                image_path = radar_images.get(key)
+                if image_path is None:
+                    continue
+                x = margin + card_index * (card_width + card_gap)
+                try:
+                    document.drawImage(
+                        str(image_path),
+                        x + (card_width - image_width) / 2,
+                        y - image_height,
+                        width=image_width,
+                        height=image_height,
+                        preserveAspectRatio=True,
+                        mask="auto",
+                    )
+                except Exception:
+                    continue
+            y -= radar_height + 10
         if index < len(reports) - 1:
             document.showPage()
             y = new_page()
