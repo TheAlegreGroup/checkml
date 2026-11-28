@@ -520,6 +520,23 @@ def _summarize_report(owner, pred_type, data_score, suffix):
         "boundary_score": _json_number(get("extrap_score")) if str(pred_type) == "reg" else None,
         "model": str(getattr(owner, "report_model_name", "") or ""),
     }
+    # items 1-6 of Section B (Interpolation); item 1 is a penalty (-8/-6 to 0)
+    diff_key = "diff_scaled_rmse_score" if str(pred_type) == "reg" else "diff_mcc_score"
+    summary["interpolation_subscores"] = [
+        {"key": "flawed", "label": "1. Model vs flawed models", "maximum": 0,
+         "minimum": -8 if str(pred_type) == "reg" else -6, "penalty": True,
+         "value": _json_number(get("flawed_mod_score"))},
+        {"key": "cv", "label": "2. CV predictions", "maximum": 2,
+         "value": _json_number(get("cv_score_combined"))},
+        {"key": "test", "label": "3. Test set predictions", "maximum": 2,
+         "value": _json_number(get("test_score_combined"))},
+        {"key": "gap", "label": "4. Train vs validation gap", "maximum": 2,
+         "value": _json_number(get("train_val_gap_score"))},
+        {"key": "consistency", "label": "5. CV vs test consistency", "maximum": 2,
+         "value": _json_number(get(diff_key))},
+        {"key": "stability", "label": "6. Prediction stability", "maximum": 2,
+         "value": _json_number(get("cv_sd_score"))},
+    ]
     if str(pred_type) == "reg":
         def total(keys):
             values = [_json_number(get(key)) for key in keys]
@@ -3027,23 +3044,35 @@ def _subscore_colour(value: float | None, maximum: float) -> str:
     return "#2563eb"
 
 
-def _boundary_subscores_html(data: dict) -> str:
-    """The three boundary robustness sub-scores of Section A (high y, low y, descriptors)."""
-    rows = data.get("boundary_subscores") if data else None
+def _subscores_html(data: dict, key: str, title: str, help_html: str) -> str:
+    """Sub-scores of one score (0-N bars; penalties shown as text, without a bar)."""
+    rows = data.get(key) if data else None
     if not rows:
         return ""
     available = data.get("score_available", True)
     items: list[str] = []
     for row in rows:
         value = _json_float(row.get("value"))
-        maximum = float(row.get("maximum") or 0) or 1.0
         shown = value is not None and available
+        label = html.escape(str(row.get("label", "")))
+        if row.get("penalty"):
+            # flawed-model tests: penalty from minimum (all failed) to 0 (no penalty)
+            minimum = float(row.get("minimum") or -1)
+            colour = _subscore_colour(value - minimum, -minimum) if shown else "#94a3b8"
+            value_text = (f"{value:.1f} penalty" if value < 0 else "no penalty") if shown else "N/A"
+            items.append(
+                '<div class="subscore-row">'
+                f'<div class="subscore-head"><span>{label}</span>'
+                f'<strong style="color:{colour}">{value_text}</strong></div></div>'
+            )
+            continue
+        maximum = float(row.get("maximum") or 0) or 1.0
         colour = _subscore_colour(value, maximum) if shown else "#94a3b8"
         width = 0.0 if value is None else max(0.0, min(100.0, 100 * value / maximum))
         value_text = f"{value:.1f} / {maximum:g}" if shown else "N/A"
         items.append(
             '<div class="subscore-row">'
-            f'<div class="subscore-head"><span>{html.escape(str(row.get("label", "")))}</span>'
+            f'<div class="subscore-head"><span>{label}</span>'
             f'<strong style="color:{colour}">{value_text}</strong></div>'
             '<div class="subscore-bar">'
             f'<span style="width:{width:.0f}%; background:{colour};'
@@ -3051,11 +3080,28 @@ def _boundary_subscores_html(data: dict) -> str:
         )
     return (
         '<div class="subscore-card">'
-        '<div class="note-title">Boundary robustness sub-scores</div>'
+        f'<div class="note-title">{html.escape(title)}</div>'
         f'{"".join(items)}'
-        f'<p class="subscore-help">Sum of items 1a-1c, 2a-2c and 3 of Section B of the '
-        f'report. {_docs_link("boundary-robustness-0-to-10-for-regression-only", "How are they calculated?")}</p>'
+        f'<p class="subscore-help">{help_html}</p>'
         '</div>'
+    )
+
+
+def _boundary_subscores_html(data: dict) -> str:
+    """The three boundary robustness sub-scores of Section A (high y, low y, descriptors)."""
+    return _subscores_html(
+        data, "boundary_subscores", "Boundary robustness sub-scores",
+        "Sum of items 1a-1c, 2a-2c and 3 of Section B of the report. "
+        + _docs_link("boundary-robustness-0-to-10-for-regression-only", "How are they calculated?"),
+    )
+
+
+def _interpolation_subscores_html(data: dict) -> str:
+    """Items 1-6 of Section B behind the Interpolation score."""
+    return _subscores_html(
+        data, "interpolation_subscores", "Interpolation sub-scores",
+        "Items 1-6 of Section B of the report (item 1 only subtracts points). "
+        + _docs_link("interpolation-0-to-10", "How are they calculated?"),
     )
 
 
@@ -3249,7 +3295,8 @@ def _diagnostic_dashboard(
             '<span class="score-title">Interpolation</span>'
             f'<span class="score-value">{score_text["interpolation_score"]}</span>'
             '<span class="score-denominator">out of 10</span>'
-            f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
+            f'<span class="score-rating">{html.escape(interpolation_rating)}</span>'
+            f'{_interpolation_subscores_html(data)}</div>'
             f'{boundary_card}</div>'
             f'{extraction_note}'
             '<h3 class="warnings-title">Warnings</h3>'
