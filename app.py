@@ -4964,12 +4964,15 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                 file_types=[".csv"],
                 type="filepath",
             )
-            preview = gr.Dataframe(
-                label="Dataset preview",
-                interactive=False,
-                wrap=True,
-                max_height=330,
-            )
+            # collapsed by default: the input check, the column dropdowns and the target
+            # distribution already summarize the CSV; the table is only for a manual look
+            with gr.Accordion("Dataset preview (first 100 rows)", open=False):
+                preview = gr.Dataframe(
+                    show_label=False,
+                    interactive=False,
+                    wrap=True,
+                    max_height=330,
+                )
             distribution_plot = gr.Plot(
                 value=_empty_distribution_figure(),
                 label="Target distribution",
