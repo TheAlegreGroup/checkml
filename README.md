@@ -25,34 +25,32 @@ dedicated `CHECKML` workflow on an existing scikit-learn model and turns the
 result into a concise diagnostic dashboard. It does not run CURATE, GENERATE or
 hyperparameter optimization.
 
-The dashboard shows:
+The dashboard follows the layout of the report's results summary page:
 
-- the interpolation and boundary robustness scores out of 10 (boundary
-  robustness is explicitly disabled for classification);
-- a radar plot of the 0-2 components behind each score (the same image as
-  page 1 of the PDF report; classification only has the interpolation one);
-- the complete severe- and moderate-warning list in red and amber, each one
-  under the score it describes (the same warnings as the "Results summary"
-  on page 2 of the PDF report);
-- one green confirmation when no warnings are present for a score;
-- the three boundary robustness sub-scores of the report (higher y values,
-  lower y values and descriptor space);
+- the interpolation and boundary robustness scores out of 10 side by side
+  (boundary robustness is explicitly disabled for classification), with the
+  three boundary robustness sub-scores of the report (higher y values, lower
+  y values and descriptor space) inside its card;
+- the complete severe- and moderate-warning lists, in two columns
+  (interpolation and boundary robustness), with the same cards as the report;
 - the CV-Test Split Diagnostic (Pass / Unclear / Warning) and the
   "Considerations when using CheckML" notes of the report, with links to the
   corresponding documentation tabs;
 - a "Score not available" explanation (and N/A scores) when the score isn't
   calibrated for the run, e.g. with a user-defined `Set` column;
-- the original PDF reports, figures, predictions and complete ZIP archive.
+- the original PDF report (the only PDF to download), figures, predictions
+  and the complete ZIP archive. The radar plots of the score components are
+  in the PDF report.
 
 There is no written "overall assessment": ROBERT removed it because small
 score changes (e.g. 6.9 vs 7.0) flipped the verdict. The scores and the
 warnings are the diagnosis.
 
-The scores are read directly from the PDF report and the radar plots are the
-PNG files ROBERT saves in `PREDICT`. The warnings are captured from ROBERT's
-own severe/moderate lists while the report is built. The warning cards of the
-PDF's results summary page are only a fallback. CheckML does not define a
-separate scoring or warning system.
+The scores, sub-scores and CV-Test Split Diagnostic are captured from ROBERT's
+own values while the report is built (the PDF text is only a fallback), and
+the warnings from ROBERT's own severe/moderate lists. CheckML does not define
+a separate scoring or warning system, and it does not modify ROBERT: the PDF
+report is identical to the one ROBERT generates.
 
 ## CheckML versions
 
