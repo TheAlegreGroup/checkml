@@ -3057,8 +3057,11 @@ def _subscores_html(data: dict, key: str, title: str, help_html: str) -> str:
         label = html.escape(str(row.get("label", "")))
         if row.get("penalty"):
             # flawed-model tests: penalty from minimum (all failed) to 0 (no penalty)
-            minimum = float(row.get("minimum") or -1)
-            colour = _subscore_colour(value - minimum, -minimum) if shown else "#94a3b8"
+            # any penalty in red (as the penalty of the report's radar); no penalty in blue
+            if not shown:
+                colour = "#94a3b8"
+            else:
+                colour = "#ef4444" if value < 0 else "#2563eb"
             value_text = (f"{value:.1f} penalty" if value < 0 else "no penalty") if shown else "N/A"
             items.append(
                 '<div class="subscore-row">'
