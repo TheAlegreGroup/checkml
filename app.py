@@ -596,7 +596,7 @@ finally:
 
 CSS = """
 .gradio-container {
-    max-width: 1240px !important;
+    max-width: 1600px !important;
     margin: 0 auto !important;
     padding: 0 1rem !important;
 }
@@ -668,7 +668,7 @@ CSS = """
     color: #64748b;
     font-size: 1.05rem;
     margin: 0 auto;
-    max-width: 1100px;
+    max-width: 1400px;
 }
 .hero-flow {
     align-items: center;
@@ -4166,7 +4166,7 @@ def _report_preview_html(report_paths: list[str] | None) -> str:
                   Download PDF
                 </a>
               </div>
-              <div style="max-width:980px; margin:0 auto">{body}</div>
+              <div style="max-width:1200px; margin:0 auto">{body}</div>
             </section>
             """
         )
