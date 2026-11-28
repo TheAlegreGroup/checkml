@@ -35,6 +35,13 @@ The dashboard shows:
   under the score it describes (the same warnings as the "Results summary"
   on page 2 of the PDF report);
 - one green confirmation when no warnings are present for a score;
+- the three boundary robustness sub-scores of the report (higher y values,
+  lower y values and descriptor space);
+- the CV-Test Split Diagnostic (Pass / Unclear / Warning) and the
+  "Considerations when using CheckML" notes of the report, with links to the
+  corresponding documentation tabs;
+- a "Score not available" explanation (and N/A scores) when the score isn't
+  calibrated for the run, e.g. with a user-defined `Set` column;
 - the original PDF reports, figures, predictions and complete ZIP archive.
 
 There is no written "overall assessment": ROBERT removed it because small
@@ -47,21 +54,41 @@ own severe/moderate lists while the report is built. The warning cards of the
 PDF's results summary page are only a fallback. CheckML does not define a
 separate scoring or warning system.
 
-## ROBERT main branch
+## CheckML versions
 
-On every Hugging Face Space startup, CheckML downloads a fresh copy of
-ROBERT's `master` branch into temporary storage and gives it priority over the
-version installed during the image build. Consequently, a normal **Restart**
-uses the current branch rather than a potentially cached dependency layer.
+The version number is `ROBERT_VERSION` in ROBERT's `robert/_version.py`. The
+first CheckML version is 2.2.0; earlier ROBERT versions are never offered.
+
+- **Latest**: follows ROBERT's `master` branch (the current `ROBERT_VERSION`)
+  and is reinstalled on every Space startup, so a normal **Restart** always
+  uses the current branch.
+- **Past versions**: when `ROBERT_VERSION` changes on `master` (e.g. 2.2.0 →
+  2.2.1), the previous number is frozen automatically at the last `master`
+  commit that still had it, and appears in the *CheckML version* selector
+  after the next restart. This lets users reproduce a published report with
+  the version printed on it.
+
+Each version has its own backend folder (`backend_versions.py`): the web app
+never imports ROBERT, and each evaluation runs ROBERT in a subprocess whose
+`PYTHONPATH` points to the selected version. Past versions are installed on
+first use and reused afterwards (with persistent storage at `/data` they also
+survive restarts). By default all versions share the scientific packages of
+the Space image; to reproduce old results exactly, a version can pin its own
+dependencies in `checkml_versions.json`. Every result ZIP includes
+`CheckML_version.txt` with the exact version and revision used.
 
 If GitHub cannot be reached during startup, CheckML falls back to the version
 installed from `requirements.txt`, so a temporary network problem does not
 prevent the Space from opening. The behaviour can be configured with these
 Space variables:
 
-- `CHECKML_AUTO_UPDATE_ROBERT=0` disables the startup refresh;
-- `CHECKML_ROBERT_GIT_REF=master` selects the branch, tag or commit;
-- `CHECKML_ROBERT_UPDATE_TIMEOUT=300` controls the download timeout in seconds.
+- `CHECKML_AUTO_UPDATE_ROBERT=0` disables the startup refresh (only the
+  installed version is offered);
+- `CHECKML_ROBERT_GIT_REF=master` selects the branch followed by *Latest*;
+- `CHECKML_ROBERT_UPDATE_TIMEOUT=300` controls the download timeout in seconds;
+- `CHECKML_PREBUILD_VERSIONS=1` installs every past version at startup (in the
+  background) instead of on first use;
+- `CHECKML_ENV_ROOT` changes where the version folders are stored.
 
 This refresh updates the scientific backend. New command-line options or GUI
 controls added upstream still need to be deliberately exposed in CheckML's
@@ -137,5 +164,8 @@ itself runs in a single process. These Space variables can
 lower the limits: `ROBERT_CPU_THREADS`, `ROBERT_MAX_CONCURRENT_JOBS` and
 `ROBERT_TIMEOUT_SECONDS`.
 
-Uploaded datasets and generated results are kept only on temporary Space disk.
-Do not upload confidential data to a public Space.
+Uploaded datasets and generated results are kept only on temporary Space disk
+and are deleted automatically after `ROBERT_JOB_TTL_SECONDS` (6 hours by
+default, checked every hour, including Gradio's own upload cache). Do not
+upload confidential data to a public Space; the interface shows the same
+privacy note and points to the offline easyROB executable.

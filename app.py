@@ -23,8 +23,18 @@ from typing import Generator
 from urllib.parse import quote
 
 
+def _is_inside_git_checkout(path: Path) -> bool:
+    return any((parent / ".git").exists() for parent in (path, *path.parents))
+
+
 def _patch_backend_report_wording(package_root: Path) -> int:
-    """Align the generated report heading with CheckML's terminology."""
+    """Align the generated report heading with CheckML's terminology.
+
+    Only rewrites backend copies installed for the Space, never a source
+    checkout (i.e. a developer's ROBERT repository found through PYTHONPATH).
+    """
+    if _is_inside_git_checkout(Path(package_root).resolve()):
+        return 0
     changed_files = 0
     pattern = re.compile(r"Boundary robustness(?!\s*\()", re.IGNORECASE)
     for source_path in package_root.rglob("*.py"):
@@ -41,7 +51,12 @@ def _patch_backend_report_wording(package_root: Path) -> int:
 
 
 def _patch_build_backend_wording() -> int:
-    """Apply the same wording adjustment to the build-time fallback package."""
+    """Apply the same wording adjustment to the build-time fallback package.
+
+    Only on the Space: a local run must not modify the developer's installation.
+    """
+    if not os.getenv("SPACE_ID"):
+        return 0
     try:
         spec = importlib.util.find_spec("robert")
         locations = list(spec.submodule_search_locations or []) if spec else []
@@ -52,83 +67,30 @@ def _patch_build_backend_wording() -> int:
         return 0
 
 
-def _load_latest_robert_branch() -> str:
-    """Refresh ROBERT from its main branch on every Space startup.
-
-    A normal Hugging Face restart reuses the already-built container image, so
-    a VCS dependency in requirements.txt is not necessarily downloaded again.
-    Installing into /tmp gives this process (and its child processes) a fresh,
-    writable copy without modifying the base image.  If GitHub is temporarily
-    unavailable, CheckML continues with the version installed at build time.
-    """
-    if not os.getenv("SPACE_ID"):
-        _patch_build_backend_wording()
-        return "local/build version"
-    if os.getenv("CHECKML_AUTO_UPDATE_ROBERT", "1") != "1":
-        _patch_build_backend_wording()
-        return "automatic update disabled"
-
-    git_ref = os.getenv("CHECKML_ROBERT_GIT_REF", "master").strip()
-    if not git_ref:
-        git_ref = "master"
-    live_dir = Path(tempfile.gettempdir()) / "checkml_robert_live"
-    shutil.rmtree(live_dir, ignore_errors=True)
-    live_dir.mkdir(parents=True, exist_ok=True)
-    source = f"git+https://github.com/jvalegre/robert.git@{git_ref}"
-    command = [
-        sys.executable,
-        "-m",
-        "pip",
-        "install",
-        "--disable-pip-version-check",
-        "--no-cache-dir",
-        "--no-deps",
-        "--target",
-        str(live_dir),
-        source,
-    ]
-    try:
-        completed = subprocess.run(
-            command,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=int(os.getenv("CHECKML_ROBERT_UPDATE_TIMEOUT", "300")),
-        )
-    except (OSError, subprocess.SubprocessError) as exc:
-        shutil.rmtree(live_dir, ignore_errors=True)
-        _patch_build_backend_wording()
-        print(
-            "CheckML startup: could not refresh the scientific backend; "
-            f"using the build version instead ({exc}).",
-            flush=True,
-        )
-        return "build fallback"
-
-    wording_patches = _patch_backend_report_wording(live_dir)
-    if wording_patches:
-        print(
-            "CheckML startup: updated the boundary-robustness report heading "
-            f"in {wording_patches} backend source file(s).",
-            flush=True,
-        )
-
-    live_path = str(live_dir)
-    sys.path.insert(0, live_path)
-    previous_pythonpath = os.environ.get("PYTHONPATH", "")
-    os.environ["PYTHONPATH"] = (
-        live_path
-        if not previous_pythonpath
-        else f"{live_path}{os.pathsep}{previous_pythonpath}"
-    )
-    installer_output = f"{completed.stdout}\n{completed.stderr}"
-    commit_match = re.search(r"\bcommit\s+([0-9a-f]{7,40})\b", installer_output, re.I)
-    revision = commit_match.group(1) if commit_match else git_ref
-    print(f"CheckML startup: loaded backend revision {revision}.", flush=True)
-    return revision
+from backend_versions import BackendManager  # noqa: E402  (needs the helpers above)
 
 
-ROBERT_RUNTIME_REVISION = _load_latest_robert_branch()
+def _startup_log(message: str) -> None:
+    print(message, flush=True)
+
+
+# One isolated scientific backend per CheckML version (see backend_versions.py
+# and checkml_versions.json). The interface never imports ROBERT: every job runs
+# it in a subprocess whose PYTHONPATH points to the version chosen by the user.
+# "latest" follows ROBERT's master branch and is reinstalled on every restart
+# (a normal Hugging Face restart reuses the container image, so the VCS
+# dependency of requirements.txt alone would keep an old copy); releases are
+# installed once, on first use. If GitHub can't be reached at startup, the
+# version installed in the image is used instead, as before.
+BACKENDS = BackendManager(
+    Path(__file__).resolve().parent / "checkml_versions.json",
+    patch_backend=_patch_backend_report_wording,
+)
+BACKENDS.prepare_startup(_startup_log)
+if BACKENDS.get(BACKENDS.default_id).builtin:
+    _patch_build_backend_wording()
+ROBERT_RUNTIME_REVISION = BACKENDS.get(BACKENDS.default_id).describe()
+_startup_log(f"CheckML startup: default version {ROBERT_RUNTIME_REVISION}.")
 
 import gradio as gr
 import pymupdf
@@ -580,6 +542,80 @@ def _respect_requested_problem_type(owner, dataframe, *args, **kwargs):
 
 robert_utils.check_clas_problem = _respect_requested_problem_type
 
+
+# Values of the report's results summary (page 2), read from ROBERT's own
+# data_score right before it builds that page: score availability (and why it
+# is not available), both scores, the three boundary robustness sub-scores of
+# Section A and the CV-Test Split Diagnostic. Older backends without these
+# features simply produce fewer keys (the dashboard then reads the PDF text).
+_report_data = {}
+
+
+def _json_number(value):
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if np.isfinite(number) else None
+
+
+def _summarize_report(owner, pred_type, data_score, suffix):
+    get = lambda key, default=None: data_score.get(f"{key}_{suffix}", default)
+    summary = {
+        "pred_type": str(pred_type),
+        "score_available": bool(get("score_available", True)),
+        "unavailable_reason": get("score_unavailable_reason"),
+        "cv_type": get("cv_type"),
+        "n_test": get("n_test"),
+        "interpolation_score": _json_number(get("interp_score")),
+        "boundary_score": _json_number(get("extrap_score")) if str(pred_type) == "reg" else None,
+        "model": str(getattr(owner, "report_model_name", "") or ""),
+    }
+    if str(pred_type) == "reg":
+        def total(keys):
+            values = [_json_number(get(key)) for key in keys]
+            return None if all(v is None for v in values) else sum(v or 0 for v in values)
+        summary["boundary_subscores"] = [
+            {"key": "high", "label": "Extrapolation to higher y values", "maximum": 4,
+             "value": total(("sorted_cv_high_score", "spearman_score_high", "degradation_score_high"))},
+            {"key": "low", "label": "Extrapolation to lower y values", "maximum": 4,
+             "value": total(("sorted_cv_low_score", "spearman_score_low", "degradation_score_low"))},
+            {"key": "descriptor", "label": "Descriptor-space extrapolation", "maximum": 2,
+             "value": _json_number(get("applicability_domain_score"))},
+        ]
+    diagnostic = getattr(type(owner), "cv_test_diagnostic", None)
+    if callable(diagnostic):
+        metric_name, missing, rows = diagnostic(data_score, suffix, pred_type)
+        summary["cv_test_diagnostic"] = {
+            "metric": metric_name,
+            "missing": bool(missing),
+            "rows": [{"status": status, "label": label, "value": value}
+                     for status, _icon, _colour, label, value in rows],
+        }
+    return summary
+
+
+try:
+    _robert_report = importlib.import_module(f"{_backend_module}.report")
+    _original_summary_page = _robert_report.report.print_summary_page
+
+    def _capture_summary_page(self, *args, **kwargs):
+        try:
+            bound = inspect.signature(_original_summary_page).bind(self, *args, **kwargs)
+            values = bound.arguments
+            suffix = str(values["suffix"])
+            _report_data[suffix] = _summarize_report(
+                self, values["pred_type"], values["data_score"], suffix
+            )
+        except Exception as exc:
+            print(f"CheckML capture warning (report summary): {exc}")
+        return _original_summary_page(self, *args, **kwargs)
+
+    _robert_report.report.print_summary_page = _capture_summary_page
+except Exception as exc:
+    print(f"CheckML capture warning (report module): {exc}")
+
+
 sys.setprofile(_capture_warning_locals)
 try:
     runpy.run_module(_backend_module, run_name="__main__")
@@ -587,6 +623,8 @@ finally:
     sys.setprofile(None)
     with open("CheckML_warning_summary.json", "w", encoding="utf-8") as capture_file:
         json.dump(_warning_summary, capture_file, ensure_ascii=False, indent=2)
+    with open("CheckML_report_data.json", "w", encoding="utf-8") as capture_file:
+        json.dump(_report_data, capture_file, ensure_ascii=False, indent=2, default=str)
 '''
 
 
@@ -1282,6 +1320,68 @@ CSS = """
     padding: 1.8rem .4rem .6rem;
     text-align: center;
 }
+.footer.footer-version { font-size: .78rem; padding-top: 0; }
+/* grey boxes of the PDF (CV-Test Split Diagnostic, considerations, score not
+   available) and the boundary robustness sub-scores */
+.checkml-note-card, .subscore-card {
+    background: color-mix(in srgb, var(--block-background-fill) 92%, #64748b 8%);
+    border: 1px solid var(--border-color-primary);
+    border-radius: 12px;
+    font-size: .9rem;
+    line-height: 1.4;
+    padding: .7rem .9rem;
+}
+.checkml-note-card p, .subscore-card p { margin: .3rem 0; }
+.checkml-note-card a, .subscore-card a, .privacy-note a, .dataset-info-list a {
+    color: #2563eb;
+    font-weight: 700;
+    text-decoration: underline;
+}
+.note-title { font-size: .92rem; font-weight: 850; letter-spacing: .02em; margin-bottom: .2rem; }
+.score-unavailable-card { border-left: 5px solid #94a3b8; margin: .2rem 0 .8rem; }
+.checkml-notes-row {
+    display: grid;
+    gap: .8rem;
+    grid-template-columns: repeat(2, minmax(220px, 1fr));
+    margin-top: .9rem;
+}
+@media (max-width: 720px) { .checkml-notes-row { grid-template-columns: 1fr; } }
+.diag-caption { font-weight: 700; }
+.diag-row { align-items: center; display: flex; font-size: .88rem; gap: .4rem; margin: .15rem 0; }
+.diag-icon {
+    border-radius: 50%;
+    color: #fff;
+    display: inline-flex;
+    font-size: .7rem;
+    font-weight: 900;
+    height: 1.05rem;
+    justify-content: center;
+    line-height: 1;
+    width: 1.05rem;
+}
+.diag-legend { color: var(--body-text-color-subdued); font-size: .82rem; }
+.subscore-card { margin-top: .6rem; }
+.subscore-row { margin: .45rem 0; }
+.subscore-head { display: flex; font-size: .88rem; gap: .5rem; justify-content: space-between; }
+.subscore-bar {
+    background: color-mix(in srgb, var(--block-background-fill) 80%, #64748b 20%);
+    border-radius: 99px;
+    height: .45rem;
+    margin-top: .2rem;
+    overflow: hidden;
+}
+.subscore-bar span { border-radius: 99px; display: block; height: 100%; }
+.subscore-help { color: var(--body-text-color-subdued); font-size: .8rem; }
+.checkml-version-line { color: var(--body-text-color-subdued); font-size: .85rem; margin: -.3rem 0 .6rem; }
+.privacy-note {
+    background: color-mix(in srgb, var(--block-background-fill) 92%, #2563eb 8%);
+    border-left: 4px solid #2563eb;
+    border-radius: 8px;
+    font-size: .88rem;
+    line-height: 1.4;
+    margin: .3rem 0 .8rem;
+    padding: .5rem .75rem;
+}
 """
 
 
@@ -1907,6 +2007,22 @@ def _loaded_dataset_status(
         f"{min(len(dataframe), 100):,} rows. To load a different CSV, first "
         "remove this one using the × above."
     )
+    set_columns = [column for column in dataframe.columns if str(column).strip().lower() == "set"]
+    if set_columns:
+        n_test = int(
+            dataframe[set_columns[0]].astype(str).str.strip().str.lower().eq("test").sum()
+        )
+        if n_test:
+            summary += (
+                f"<br><strong>Set column detected:</strong> its {n_test:,} <code>Test</code> "
+                "row(s) will be the test set, so the report will include every analysis "
+                "but <strong>no CheckML score</strong>. Remove the Set column to obtain a score."
+            )
+        else:
+            summary += (
+                "<br><strong>Set column detected</strong> without <code>Test</code> rows: it is "
+                "ignored and CheckML's standardized split is used."
+            )
     return _input_check_panel(not issues, summary, issues), not issues
 
 
@@ -2851,11 +2967,213 @@ def _warning_cards(items: list[tuple[str, str]], empty_text: str) -> str:
     return "".join(cards)
 
 
+SCORE_DOCS_URL = "https://robert.readthedocs.io/en/latest/Report/score.html"
+DATABASE_DOCS_URL = "https://robert.readthedocs.io/en/latest/Report/checkml_database.html"
+
+
+def _docs_link(anchor: str, text: str) -> str:
+    """Link to one tab of the CheckML score documentation (same anchors as the PDF)."""
+    url = f"{SCORE_DOCS_URL}#{anchor}" if anchor else SCORE_DOCS_URL
+    return (
+        f'<a href="{html.escape(url)}" target="_blank" '
+        f'rel="noopener noreferrer">{html.escape(text)}</a>'
+    )
+
+
+def _captured_report_data(run_directory: Path) -> dict[str, dict]:
+    """Report-summary values captured from ROBERT (see ROBERT_CAPTURE_RUNNER)."""
+    try:
+        payload = json.loads(
+            (run_directory / "CheckML_report_data.json").read_text(encoding="utf-8")
+        )
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _report_data_for(report_path: Path, report_data: dict | None) -> dict:
+    """Captured values of the report's own variant (No PFI / PFI)."""
+    if not report_data:
+        return {}
+    name = report_path.name.lower()
+    suffix = "No PFI" if "no_pfi" in name else "PFI" if "pfi" in name else None
+    if suffix in report_data and isinstance(report_data[suffix], dict):
+        return report_data[suffix]
+    values = [value for value in report_data.values() if isinstance(value, dict)]
+    return values[0] if len(values) == 1 else {}
+
+
+def _score_unavailable_reason(data: dict) -> tuple[str, str, str] | None:
+    """(plain-text reason, docs anchor, link text) when the score isn't available."""
+    if not data or data.get("score_available", True):
+        return None
+    reason = data.get("unavailable_reason")
+    protocols = ("protocols-followed-by-checkml", "Protocols followed by CheckML")
+    if reason == "user_set":
+        return (
+            "the test set was chosen by the user (Set column) instead of CheckML's "
+            "standardized ~20% split, which the score is calibrated for. Remove the Set "
+            "column from the CSV and run CheckML again to obtain a score.",
+            "model-evaluation-with-user-defined-data-partitions",
+            "Model evaluation with user-defined data partitions",
+        )
+    if reason == "cv":
+        return (
+            f"this evaluation used {data.get('cv_type') or 'a custom CV'} instead of the "
+            "standard 10x repeated 5-fold CV the score is calibrated for.",
+            *protocols,
+        )
+    if reason == "split":
+        return (
+            "the test set was selected with a non-standard split method instead of the "
+            "standardized split the score is calibrated for.",
+            *protocols,
+        )
+    return (
+        f"the test set has {data.get('n_test', '?')} point(s), not the standard ~20% "
+        "split the score is calibrated for.",
+        *protocols,
+    )
+
+
+_SCORE_UNAVAILABLE_NOTE = (
+    "All the analyses, plots and warnings are still valid; only the 0-10 scores and "
+    "their sub-scores are not shown."
+)
+
+
+def _score_unavailable_html(data: dict) -> str:
+    """Same "Score not available" explanation as Section A of the PDF."""
+    reason = _score_unavailable_reason(data)
+    if reason is None:
+        return ""
+    text, anchor, link_text = reason
+    return (
+        '<div class="checkml-note-card score-unavailable-card">'
+        '<div class="note-title">Score not available</div>'
+        f'<p>{html.escape(text)} {_SCORE_UNAVAILABLE_NOTE} More details: '
+        f'{_docs_link(anchor, link_text)}.</p></div>'
+    )
+
+
+def _subscore_colour(value: float | None, maximum: float) -> str:
+    """Same four-colour scale as the 0-2 bars of the PDF, applied to the fraction."""
+    if value is None or maximum <= 0:
+        return "#94a3b8"
+    fraction = max(0.0, min(1.0, float(value) / float(maximum)))
+    if fraction < 0.25:
+        return "#ef4444"
+    if fraction < 0.5:
+        return "#f97316"
+    if fraction < 0.75:
+        return "#67b7dc"
+    return "#2563eb"
+
+
+def _boundary_subscores_html(data: dict) -> str:
+    """The three boundary robustness sub-scores of Section A (high y, low y, descriptors)."""
+    rows = data.get("boundary_subscores") if data else None
+    if not rows:
+        return ""
+    available = data.get("score_available", True)
+    items: list[str] = []
+    for row in rows:
+        value = _json_float(row.get("value"))
+        maximum = float(row.get("maximum") or 0) or 1.0
+        shown = value is not None and available
+        colour = _subscore_colour(value, maximum) if shown else "#94a3b8"
+        width = 0.0 if value is None else max(0.0, min(100.0, 100 * value / maximum))
+        value_text = f"{value:.1f} / {maximum:g}" if shown else "N/A"
+        items.append(
+            '<div class="subscore-row">'
+            f'<div class="subscore-head"><span>{html.escape(str(row.get("label", "")))}</span>'
+            f'<strong style="color:{colour}">{value_text}</strong></div>'
+            '<div class="subscore-bar">'
+            f'<span style="width:{width:.0f}%; background:{colour};'
+            f'{"" if shown else " opacity:.35;"}"></span></div></div>'
+        )
+    return (
+        '<div class="subscore-card">'
+        '<div class="note-title">Boundary robustness sub-scores</div>'
+        f'{"".join(items)}'
+        f'<p class="subscore-help">Sum of items 1a-1c, 2a-2c and 3 of Section B of the '
+        f'report. {_docs_link("boundary-robustness-0-to-10-for-regression-only", "How are they calculated?")}</p>'
+        '</div>'
+    )
+
+
+def _json_float(value: object) -> float | None:
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return None
+    return number if np.isfinite(number) else None
+
+
+_DIAGNOSTIC_STYLE = {
+    "Pass": ("#15803d", "&#10003;"),
+    "Unclear": ("#a16207", "!"),
+    "Warning": ("#b91c1c", "&#10005;"),
+    "N/A": ("#64748b", "&minus;"),
+}
+
+
+def _cv_test_diagnostic_html(data: dict) -> str:
+    """CV-Test Split Diagnostic box (pages 1 and 2 of the report)."""
+    diagnostic = data.get("cv_test_diagnostic") if data else None
+    if not diagnostic:
+        return ""
+    metric = html.escape(str(diagnostic.get("metric") or "CV metric"))
+    if diagnostic.get("missing"):
+        results = '<p>The full-data or partition CV metrics are missing in this run.</p>'
+    else:
+        lines = []
+        for row in diagnostic.get("rows", []):
+            status = str(row.get("status", "N/A"))
+            colour, icon = _DIAGNOSTIC_STYLE.get(status, _DIAGNOSTIC_STYLE["N/A"])
+            lines.append(
+                f'<div class="diag-row" style="color:{colour}">'
+                f'<span class="diag-icon" style="background:{colour}">{icon}</span>'
+                f'<strong>{html.escape(status)}</strong> · {html.escape(str(row.get("label", "")))}: '
+                f'{html.escape(str(row.get("value", "")))}</div>'
+            )
+        results = f'<p class="diag-caption">{metric} difference vs. full-data CV:</p>{"".join(lines)}'
+    return (
+        '<div class="checkml-note-card">'
+        '<div class="note-title">CV-Test Split Diagnostic</div>'
+        f'<p>Effect of holding out 20% of the data as a test set ({metric} with 80% vs. '
+        f'100% of the data).</p>{results}'
+        '<p class="diag-legend"><strong style="color:#15803d">Pass:</strong> this sub-score is reliable. '
+        '<strong style="color:#a16207">Unclear:</strong> potentially unreliable sub-score, use it with '
+        'caution and further assess that aspect of your model with your own analyses. '
+        '<strong style="color:#b91c1c">Warning:</strong> unreliable sub-score, do not use it and assess '
+        f'that aspect of your model with your own analyses. '
+        f'{_docs_link("cv-test-split-diagnostic", "More details")}.</p></div>'
+    )
+
+
+def _considerations_html() -> str:
+    """'Considerations when using CheckML' box of page 1 of the report."""
+    return (
+        '<div class="checkml-note-card">'
+        '<div class="note-title">Considerations when using CheckML</div>'
+        '<p><u>Scores reflect your model, not an exact copy.</u> CheckML retrains your '
+        'model with standardized (not user-defined) splits and CV, so scores closely '
+        'reflect, but do not exactly match, its performance. '
+        f'{_docs_link("protocols-followed-by-checkml", "More details")}.</p>'
+        '<p><u>Scores are indicative.</u> A low score does not make a model unusable: '
+        'assess whether the limitation matters for its intended use. '
+        f'{_docs_link("overview-and-considerations", "More details")}.</p></div>'
+    )
+
+
 def _diagnostic_dashboard(
     report_paths: list[Path] | None,
     state: str = "empty",
     problem_type: str | None = None,
     captured_warnings: dict[str, list[str]] | None = None,
+    report_data: dict | None = None,
+    version_text: str = "",
 ) -> str:
     if not report_paths:
         messages = {
@@ -2871,6 +3189,15 @@ def _diagnostic_dashboard(
     model_blocks: list[str] = []
     for report_path in report_paths:
         diagnostic = _parse_report_diagnostic(report_path)
+        data = _report_data_for(report_path, report_data)
+        # values captured from ROBERT take priority over the PDF text
+        for key in ("interpolation_score", "boundary_score"):
+            if data.get(key) is not None:
+                diagnostic[key] = data[key]
+        score_available = data.get("score_available", True)
+        if not score_available:
+            # same as the PDF: no number or tier when the score isn't calibrated
+            diagnostic["interpolation_score"] = diagnostic["boundary_score"] = None
         interpolation_colour, interpolation_rating = _score_presentation(
             diagnostic["interpolation_score"]
         )
@@ -2878,6 +3205,10 @@ def _diagnostic_dashboard(
         boundary_colour, boundary_rating = _score_presentation(
             diagnostic["boundary_score"]
         )
+        score_text = {
+            key: (_format_score(diagnostic[key]) if score_available else "N/A")
+            for key in ("interpolation_score", "boundary_score")
+        }
         severe_warnings, moderate_warnings = _report_warnings(
             diagnostic, captured_warnings
         )
@@ -2934,7 +3265,7 @@ def _diagnostic_dashboard(
             boundary_card = (
                 f'<div class="score-card boundary-score" style="--score-color:{boundary_colour}">'
                 '<span class="score-title">Boundary robustness<br>(related to extrapolation)</span>'
-                f'<span class="score-value">{_format_score(diagnostic["boundary_score"])}</span>'
+                f'<span class="score-value">{score_text["boundary_score"]}</span>'
                 '<span class="score-denominator">out of 10</span>'
                 f'<span class="score-rating">{html.escape(boundary_rating)}</span></div>'
             )
@@ -2958,19 +3289,26 @@ def _diagnostic_dashboard(
             boundary_section = (
                 '<section class="score-warning-column">'
                 f'{boundary_card}'
+                f'{_boundary_subscores_html(data)}'
                 f'{boundary_warnings_html}'
                 f'{boundary_radar_html}'
                 '</section>'
             )
 
+        version_html = (
+            f'<p class="checkml-version-line">Evaluated with {html.escape(version_text)}</p>'
+            if version_text else ""
+        )
         model_blocks.append(
             '<section class="model-diagnostic">'
             f'<h2>{html.escape(str(diagnostic["label"]))}</h2>'
+            f'{version_html}'
+            f'{_score_unavailable_html(data)}'
             '<div class="checkml-summary score-warning-summary">'
             '<section class="score-warning-column">'
             f'<div class="score-card interpolation-score" style="--score-color:{interpolation_colour}">'
             '<span class="score-title">Interpolation</span>'
-            f'<span class="score-value">{_format_score(diagnostic["interpolation_score"])}</span>'
+            f'<span class="score-value">{score_text["interpolation_score"]}</span>'
             '<span class="score-denominator">out of 10</span>'
             f'<span class="score-rating">{html.escape(interpolation_rating)}</span></div>'
             f'{extraction_note}'
@@ -2979,11 +3317,16 @@ def _diagnostic_dashboard(
             f'{_warning_cards(score_warnings["interpolation"], "No interpolation warnings were detected.")}'
             f'</div>{interpolation_radar_html}</section>'
             f'{boundary_section}</div>'
+            '<div class="checkml-notes-row">'
+            f'{_cv_test_diagnostic_html(data)}'
+            f'{_considerations_html()}'
+            '</div>'
             '<p class="checkml-help-link">'
             'The radar plots break each score into its 0-2 components (page 1 of '
             'the PDF report). Every warning is also listed on page 2 (Results '
             'summary), and the section in brackets (e.g. Section B.1) is where '
-            'the report explains it.'
+            'the report explains it. What each warning means and how to address it: '
+            f'{_docs_link("list-of-warnings", "List of warnings")}.'
             '</p>'
             '<p class="score-documentation-link">'
             'Want to know how these scores are calculated? '
@@ -3028,6 +3371,9 @@ def _results_summary_pdf(
             captured_summary[severity] = _merge_report_warnings(
                 captured_summary[severity], payload[severity]
             )
+    # report values captured from ROBERT and the CheckML version (see run_evaluate)
+    report_data = _captured_report_data(reports[0].parent)
+    version_text = str(report_data.get("_version") or "")
 
     output_directory = REPORT_ROOT / "result_summaries"
     output_directory.mkdir(parents=True, exist_ok=True)
@@ -3054,6 +3400,8 @@ def _results_summary_pdf(
         document.drawString(margin, page_height - 43, "CheckML results summary")
         document.setFont("Helvetica", 9)
         document.drawString(margin, page_height - 61, "Concise complement to the complete CheckML report")
+        if version_text:
+            document.drawString(margin, page_height - 74, f"Evaluated with {version_text}")
         return page_height - 112
 
     def ensure_space(y: float, needed: float) -> float:
@@ -3064,6 +3412,29 @@ def _results_summary_pdf(
 
     def lines(text: object, font: str, size: float, width: float) -> list[str]:
         return simpleSplit(str(text), font, size, width)
+
+    def note_box(y: float, title: str, paragraphs: list[tuple[str, str]]) -> float:
+        """Grey box like the ones of the report: (text, hex colour) paragraphs."""
+        wrapped = [
+            (line, colour)
+            for text, colour in paragraphs
+            for line in lines(text, "Helvetica", 8.5, content_width - 24)
+        ]
+        height = 30 + 11 * len(wrapped)
+        y = ensure_space(y, height + 10)
+        document.setFillColor(colors.HexColor("#f1f5f9"))
+        document.setStrokeColor(colors.HexColor("#cbd5e1"))
+        document.roundRect(margin, y - height, content_width, height, 6, fill=1, stroke=1)
+        document.setFillColor(navy)
+        document.setFont("Helvetica-Bold", 10)
+        document.drawString(margin + 12, y - 17, title)
+        document.setFont("Helvetica", 8.5)
+        line_y = y - 31
+        for line, colour in wrapped:
+            document.setFillColor(colors.HexColor(colour))
+            document.drawString(margin + 12, line_y, line)
+            line_y -= 11
+        return y - height - 12
 
     y = new_page()
     try:
@@ -3229,6 +3600,12 @@ def _results_summary_pdf(
     for index, report_path in enumerate(reports):
         diagnostic = _parse_report_diagnostic(report_path)
         is_classification = problem_type.strip().lower() == "classification"
+        data = _report_data_for(report_path, report_data)
+        # values captured from ROBERT take priority over the PDF text
+        for key in ("interpolation_score", "boundary_score"):
+            if data.get(key) is not None:
+                diagnostic[key] = data[key]
+        score_available = data.get("score_available", True)
         severe_warnings, moderate_warnings = _report_warnings(
             diagnostic, captured_summary
         )
@@ -3241,6 +3618,14 @@ def _results_summary_pdf(
         document.setFont("Helvetica-Bold", 16)
         document.drawString(margin, y, str(diagnostic["label"]))
         y -= 16
+        unavailable = _score_unavailable_reason(data)
+        if unavailable is not None:
+            text, anchor, link_text = unavailable
+            y = note_box(y, "Score not available", [
+                (f"{text[0].upper()}{text[1:]} {_SCORE_UNAVAILABLE_NOTE}", "#334155"),
+                (f"More details: {link_text} ({SCORE_DOCS_URL}#{anchor})", "#2563eb"),
+            ])
+            y = ensure_space(y, 134 + 60)
 
         card_gap = 12
         card_width = (content_width - card_gap) / 2
@@ -3253,16 +3638,25 @@ def _results_summary_pdf(
             x = margin + (card_index * (card_width + card_gap))
             colour, rating = _score_presentation(score)
             document.setFillColor(colors.white)
-            document.setStrokeColor(colors.HexColor(colour) if score is not None else muted)
+            document.setStrokeColor(
+                colors.HexColor(colour) if score is not None and score_available else muted
+            )
             document.setLineWidth(2)
             document.roundRect(x, y - 112, card_width, 112, 9, fill=1, stroke=1)
             document.setFillColor(navy)
             document.setFont("Helvetica-Bold", 12)
             document.drawCentredString(x + card_width / 2, y - 24, title)
-            if score is None:
+            if card_index == 1 and is_classification:
                 document.setFillColor(muted)
                 document.setFont("Helvetica-Bold", 11)
                 document.drawCentredString(x + card_width / 2, y - 63, "Disabled for classification")
+            elif score is None or not score_available:
+                # same as the report: no number or tier when the score isn't available
+                document.setFillColor(muted)
+                document.setFont("Helvetica-Bold", 30)
+                document.drawCentredString(x + card_width / 2, y - 62, "N/A")
+                document.setFont("Helvetica-Bold", 10)
+                document.drawCentredString(x + card_width / 2, y - 96, "Not available")
             else:
                 document.setFillColor(colors.HexColor(colour))
                 document.setFont("Helvetica-Bold", 30)
@@ -3272,6 +3666,17 @@ def _results_summary_pdf(
                 document.setFont("Helvetica-Bold", 10)
                 document.drawCentredString(x + card_width / 2, y - 96, rating)
         y -= 134
+
+        # the three boundary robustness sub-scores of Section A (regression only)
+        subscores = data.get("boundary_subscores") or []
+        if subscores and not is_classification:
+            parts = []
+            for row in subscores:
+                value = _json_float(row.get("value"))
+                shown = f"{value:.1f} / {float(row.get('maximum') or 0):g}" if (
+                    value is not None and score_available) else "N/A"
+                parts.append(f"{row.get('label', '')}: {shown}")
+            y = note_box(y, "Boundary robustness sub-scores", [(" | ".join(parts), "#334155")])
 
         warning_groups: list[tuple[str, list[tuple[str, str, colors.Color]]]] = []
         interpolation_warnings = [
@@ -3369,9 +3774,45 @@ def _results_summary_pdf(
                 except Exception:
                     continue
             y -= radar_height + 10
+
+        # CV-Test Split Diagnostic (same box as pages 1 and 2 of the report)
+        cv_diagnostic = data.get("cv_test_diagnostic")
+        if cv_diagnostic:
+            metric = str(cv_diagnostic.get("metric") or "CV metric")
+            paragraphs = [(
+                f"Effect of holding out 20% of the data as a test set ({metric} with 80% "
+                f"vs. 100% of the data). {metric} difference vs. full-data CV:", "#334155")]
+            if cv_diagnostic.get("missing"):
+                paragraphs.append(("The full-data or partition CV metrics are missing in this run.", "#64748b"))
+            status_colours = {"Pass": "#15803d", "Unclear": "#a16207", "Warning": "#b91c1c"}
+            for row in cv_diagnostic.get("rows", []):
+                status = str(row.get("status", "N/A"))
+                paragraphs.append((
+                    f"{status} · {row.get('label', '')}: {row.get('value', '')}",
+                    status_colours.get(status, "#64748b"),
+                ))
+            paragraphs += [
+                ("Pass: this sub-score is reliable. Unclear: potentially unreliable sub-score, "
+                 "use it with caution and further assess that aspect of your model with your "
+                 "own analyses. Warning: unreliable sub-score, do not use it and assess that "
+                 "aspect of your model with your own analyses.", "#475569"),
+                (f"More details: {SCORE_DOCS_URL}#cv-test-split-diagnostic", "#2563eb"),
+            ]
+            y = note_box(y, "CV-Test Split Diagnostic", paragraphs)
         if index < len(reports) - 1:
             document.showPage()
             y = new_page()
+
+    # "Considerations when using CheckML" (page 1 of the report)
+    y = note_box(y, "Considerations when using CheckML", [
+        ("Scores reflect your model, not an exact copy: CheckML retrains your model with "
+         "standardized (not user-defined) splits and CV, so scores closely reflect, but do "
+         "not exactly match, its performance.", "#334155"),
+        (f"More details: {SCORE_DOCS_URL}#protocols-followed-by-checkml", "#2563eb"),
+        ("Scores are indicative: a low score does not make a model unusable; assess whether "
+         "the limitation matters for its intended use.", "#334155"),
+        (f"More details: {SCORE_DOCS_URL}#overview-and-considerations", "#2563eb"),
+    ])
 
     y = ensure_space(y, 62)
     document.setFillColor(colors.HexColor("#e0f2fe"))
@@ -4458,6 +4899,7 @@ def run_evaluate(
     model_parameter_table: pd.DataFrame | list[list[object]] | None,
     model_params_csv: str | None,
     model_file: str | None,
+    checkml_version: str | None = None,
 ) -> Generator[tuple[object, ...], None, None]:
     """Evaluate one existing model with ROBERT's dedicated CHECKML module."""
     process: subprocess.Popen[str] | None = None
@@ -4565,7 +5007,33 @@ def run_evaluate(
         evaluate_training = training_data.copy()
         if smiles_column:
             evaluate_training = evaluate_training.drop(columns=[smiles_column])
+        # ROBERT reads the user-defined test set from a column named exactly "Set"
+        # (the input checks above already accept any capitalization)
+        evaluate_training = evaluate_training.rename(
+            columns={
+                column: "Set"
+                for column in evaluate_training.columns
+                if str(column).strip().lower() == "set" and column != "Set"
+            }
+        )
         evaluate_training.to_csv(training_path, index=False)
+
+        # CheckML version chosen by the user: each one has its own backend folder
+        # (see backend_versions.py), installed on first use
+        backend = BACKENDS.get(checkml_version)
+        if not backend.ready:
+            yield (
+                f"⏳ Preparing {backend.label} (first use of this version, it can take a minute)…",
+                gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
+                gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
+                gr.skip(), gr.skip(), gr.skip(),
+            )
+        backend = BACKENDS.ensure(backend.id, log_lines.append)
+        version_text = backend.describe()
+        (run_directory / "CheckML_version.txt").write_text(
+            f"{version_text}\nROBERT reference: {backend.ref or 'installed package'}\n",
+            encoding="utf-8",
+        )
 
         model_params_name: str | None = None
         model_file_name: str | None = None
@@ -4627,6 +5095,8 @@ def run_evaluate(
                 "MKL_DYNAMIC": "FALSE",
                 "JOBLIB_TEMP_FOLDER": str(run_directory / ".joblib"),
                 "QT_QPA_PLATFORM": "offscreen",
+                # backend of the selected CheckML version first
+                "PYTHONPATH": BACKENDS.subprocess_pythonpath(backend),
             }
         )
 
@@ -4643,6 +5113,7 @@ def run_evaluate(
             start_new_session=True,
         )
 
+        log_lines.append(f"CheckML version: {version_text}")
         log_lines.append(f"Selected problem type: {problem_type}")
         log_lines.append("CheckML evaluation started.")
         save_log()
@@ -4805,6 +5276,7 @@ def run_evaluate(
             None,
         )
         captured_warnings = _captured_warning_summary(run_directory)
+        captured_report_data = _captured_report_data(run_directory)
         # The complete warning list is captured before the backend PDF layout.
         # Keep a small sidecar beside the public reports so the concise PDF
         # summary can contain the same warnings shown in the web dashboard.
@@ -4816,6 +5288,12 @@ def run_evaluate(
                 summary_capture_path.write_text(
                     json.dumps(captured_warnings, ensure_ascii=False), encoding="utf-8"
                 )
+                # same for the report values and the version used (summary PDF)
+                (Path(report_paths[0]).parent / "CheckML_report_data.json").write_text(
+                    json.dumps({**captured_report_data, "_version": version_text},
+                               ensure_ascii=False, default=str),
+                    encoding="utf-8",
+                )
             except OSError:
                 pass
         # Capture tables are an internal bridge between ROBERT and Plotly, not
@@ -4826,10 +5304,11 @@ def run_evaluate(
                 capture_path.unlink()
             except OSError:
                 pass
-        try:
-            (run_directory / "CheckML_warning_summary.json").unlink()
-        except OSError:
-            pass
+        for capture_name in ("CheckML_warning_summary.json", "CheckML_report_data.json"):
+            try:
+                (run_directory / capture_name).unlink()
+            except OSError:
+                pass
 
         # Keep concurrent jobs isolated internally while exposing a clean,
         # stable download name to the user.
@@ -4874,6 +5353,8 @@ def run_evaluate(
                     problem_type
                 ),
                 captured_warnings=captured_warnings,
+                report_data=captured_report_data,
+                version_text=version_text,
             ),
             visible_log,
             report_paths or None,
@@ -4932,7 +5413,22 @@ def run_evaluate(
                 _write_live_status(log_path, live_process_state)
 
 
-with gr.Blocks(title=APP_TITLE) as demo:
+def _periodic_cleanup() -> None:
+    """Delete expired jobs every hour, even when nobody starts a new evaluation."""
+    while True:
+        time.sleep(3600)
+        try:
+            _cleanup_old_jobs()
+        except Exception:
+            continue
+
+
+threading.Thread(target=_periodic_cleanup, name="checkml-cleanup", daemon=True).start()
+
+
+# delete_cache: Gradio's own copies of the uploaded files are removed with the
+# same lifetime as the jobs (checked every hour), as stated in the privacy note
+with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
     gr.Image(
         value=str(LOGO_PATH),
         show_label=False,
@@ -4977,7 +5473,18 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
                 f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" '
                 'rel="noopener noreferrer">easyROB desktop executable</a> offline.</li>'
+                '<li>To obtain the CheckML score, upload the CSV <strong>without</strong> '
+                'partition information. A <code>Set</code> column with <code>Test</code> rows '
+                'evaluates your own test set instead, but the report then has no score '
+                f'({_docs_link("model-evaluation-with-user-defined-data-partitions", "details")}).</li>'
                 '</ul>'
+                '<div class="privacy-note"><strong>Data privacy.</strong> Uploaded files and '
+                'results are processed on a temporary disk of this server, are not shared '
+                f'and are deleted automatically after {max(1, round(JOB_TTL_SECONDS / 3600)):d} '
+                'hours. This is a public service: do not upload confidential or unpublished '
+                'data you are not allowed to share. For those, use the '
+                f'<a href="{EASYROB_DOWNLOAD_URL}" target="_blank" rel="noopener noreferrer">'
+                'easyROB desktop executable</a>, which runs entirely on your computer.</div>'
             )
             training_file = gr.File(
                 label="Complete model dataset (.csv)",
@@ -5052,6 +5559,17 @@ with gr.Blocks(title=APP_TITLE) as demo:
                 label="Problem type",
                 choices=["Regression", "Classification"],
                 value="Regression",
+            )
+            checkml_version = gr.Dropdown(
+                label="CheckML version",
+                choices=BACKENDS.choices(),
+                value=BACKENDS.default_id,
+                interactive=len(BACKENDS.choices()) > 1,
+                info=(
+                    "Use the latest version for new evaluations. To reproduce a "
+                    "published report, select the version printed on it."
+                ),
+                elem_id="checkml-version",
             )
 
         with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
@@ -5212,6 +5730,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
           and <a href="mailto:jv.alegre@csic.es">jv.alegre@csic.es</a>
         </div>
         """
+        + f'<div class="footer footer-version">Default version: {html.escape(ROBERT_RUNTIME_REVISION)}</div>'
     )
 
     # File components in Gradio 6 expose upload/clear events rather than the
@@ -5425,6 +5944,7 @@ with gr.Blocks(title=APP_TITLE) as demo:
             model_parameter_table,
             model_params_file,
             model_file,
+            checkml_version,
         ],
         outputs=[
             run_status,

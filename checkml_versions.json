@@ -1,0 +1,21 @@
+{
+  "_help": [
+    "CheckML versions offered in the web interface (see backend_versions.py).",
+    "The version number is ROBERT_VERSION in robert/_version.py of ROBERT master.",
+    "'latest' always exists, follows master (the current ROBERT_VERSION) and is rebuilt on every restart.",
+    "Every past ROBERT_VERSION >= auto_discover.min_version is added automatically, frozen at the last",
+    "master commit that still had that number. Bump ROBERT_VERSION and restart the Space to freeze a version.",
+    "Add an entry to 'versions' only to customise a version: its label, a different git ref,",
+    "or pinned dependencies to reproduce old results exactly, e.g.",
+    "{\"id\": \"2.2.0\", \"ref\": \"<commit>\", \"requirements\": [\"scikit-learn==1.7.2\", \"numpy==2.3.4\"]}",
+    "auto_discover.source can be 'version_file' (default) or 'tags' (git release tags)."
+  ],
+  "default": "latest",
+  "auto_discover": {
+    "enabled": true,
+    "source": "version_file",
+    "min_version": "2.2.0",
+    "exclude": []
+  },
+  "versions": []
+}
