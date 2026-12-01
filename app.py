@@ -810,6 +810,19 @@ CSS = """
     font-size: .95rem;
     margin: .35rem 0 .1rem;
 }
+.results-notice {
+    background: #edf8f1;
+    border: 1px solid #a4d5b3;
+    border-radius: 12px;
+    color: #14532d;
+    padding: .8rem 1rem;
+}
+.results-notice.warning {
+    background: #fff7e6;
+    border-color: #e6c27a;
+    color: #713f12;
+}
+.results-notice p { margin: .2rem 0 0; }
 
 #result-navigation > .tab-wrapper > .tab-container[role="tablist"] {
     align-items: stretch;
@@ -1672,6 +1685,33 @@ CHECK_CONFIRMATIONS_JS = r"""
 }
 """
 
+# Keep opening the accordion separate from updating its children. Gradio 6.14
+# can stall the browser when the same response updates both.
+TOGGLE_DATASET_PREVIEW_JS = r"""
+(preview) => {
+    const toggle = document.querySelector("#dataset-preview button.label-wrap");
+    const shouldOpen = Boolean(preview?.data?.length);
+    if (toggle && toggle.classList.contains("open") !== shouldOpen) toggle.click();
+    return [];
+}
+"""
+
+
+OPEN_RESULTS_JS = r"""
+(destination) => {
+    if (!destination) return [];
+    const results = document.getElementById("results-tab-button");
+    if (results?.getAttribute("aria-selected") === "false") results.click();
+    window.requestAnimationFrame(() => {
+        const tab = document.getElementById(`${destination}-tab-button`);
+        if (tab?.getAttribute("aria-selected") === "false") tab.click();
+        document.getElementById("main-navigation")?.scrollIntoView({block: "start"});
+    });
+    return [];
+}
+"""
+
+
 def _problem_confirmation_checkbox(
     label: str = "I confirm: continue with the selected problem type",
 ) -> gr.Checkbox:
@@ -2007,12 +2047,15 @@ def _problem_type_controls(
     csv_path: str | None,
     target: str | None,
     problem_type: str,
+    *,
+    dataframe: pd.DataFrame | None = None,
 ) -> tuple[str, gr.Checkbox]:
     """Reset confirmation whenever the dataset, target or selected type changes."""
     message = ""
     if csv_path and target:
         try:
-            dataframe = _read_csv(csv_path)
+            if dataframe is None:
+                dataframe = _read_csv(csv_path)
             if target in dataframe.columns:
                 message = _problem_type_warning(dataframe[target], problem_type)
         except ValueError:
@@ -2039,30 +2082,34 @@ def _problem_type_controls(
     )
 
 
+def _empty_scope_controls() -> tuple[str, gr.Checkbox, str, gr.Checkbox]:
+    # Keep both checkboxes mounted. CSS reveals them with their warning panels.
+    unchecked = gr.Checkbox(value=False, visible=True)
+    return "", unchecked, "", unchecked
+
+
 def _dataset_scope_controls(
     csv_path: str | None,
     target: str | None,
     names: str | None,
     smiles_column: str | None,
     problem_type: str,
+    *,
+    dataframe: pd.DataFrame | None = None,
 ) -> tuple[str, gr.Checkbox, str, gr.Checkbox]:
     """Ask the two dataset-scope confirmations without creating event loops."""
-    # Keep both checkboxes mounted (see _problem_confirmation_checkbox). CSS
-    # shows each one only while its warning panel is present.
-    hidden = gr.Checkbox(value=False, visible=True)
-    if not csv_path or not target or not names or target == names:
-        return "", hidden, "", hidden
-    if smiles_column in {target, names}:
-        return "", hidden, "", hidden
+    if not csv_path or not target or not names or target == names or smiles_column in {target, names}:
+        return _empty_scope_controls()
     try:
-        dataframe = _read_csv(csv_path)
+        if dataframe is None:
+            dataframe = _read_csv(csv_path)
         descriptors, issues = _dataset_validation_issues(
             dataframe, target, names, smiles_column, problem_type
         )
     except ValueError:
-        return "", hidden, "", hidden
+        return _empty_scope_controls()
     if issues:
-        return "", hidden, "", hidden
+        return _empty_scope_controls()
     return (
         (
             '<div class="input-status-panel caution descriptor-scope-needed">'
@@ -2191,6 +2238,8 @@ def validate_training_selection(
     confirm_problem_type: bool = False,
     confirm_descriptor_count: bool = False,
     confirm_datapoint_count: bool = False,
+    *,
+    dataframe: pd.DataFrame | None = None,
 ) -> tuple[str, gr.Button]:
     """Re-check data whenever the user changes its column interpretation."""
     if not csv_path:
@@ -2232,14 +2281,9 @@ def validate_training_selection(
             ),
             gr.Button(interactive=False),
         )
-    filename_issue = _csv_filename_issue(csv_path)
-    if filename_issue:
-        return (
-            _input_check_panel(False, "The CSV file name is not supported.", [filename_issue]),
-            gr.Button(interactive=False),
-        )
     try:
-        dataframe = _read_csv(csv_path)
+        if dataframe is None:
+            dataframe = _read_csv(csv_path)
         status, valid = _loaded_dataset_status(
             dataframe, target, names, smiles_column, problem_type, model_source
         )
@@ -2254,6 +2298,25 @@ def validate_training_selection(
     )
 
 
+def _unloaded_dataset_controls(
+    status: str,
+    distribution: go.Figure,
+    *,
+    remove_file: bool = False,
+) -> tuple[object, ...]:
+    return (
+        pd.DataFrame(),
+        *_empty_column_controls(),
+        status,
+        distribution,
+        gr.Button(interactive=False),
+        None if remove_file else gr.skip(),
+        "",
+        _problem_confirmation_checkbox(),
+        *_empty_scope_controls(),
+    )
+
+
 def inspect_training_csv(
     csv_path: str | None,
     problem_type: str = "Regression",
@@ -2261,51 +2324,23 @@ def inspect_training_csv(
 ) -> tuple[object, ...]:
     """Populate the dataset preview and open it when the CSV can be loaded."""
     if not csv_path:
-        target, names, smiles = _empty_column_controls()
-        return (
-            pd.DataFrame(),
-            target,
-            names,
-            smiles,
-            _initial_upload_message(),
-            _empty_distribution_figure(),
-            gr.Button(interactive=False),
-            None,
-            "",
-            _problem_confirmation_checkbox(),
-            gr.update(open=False),
-        )
+        return reset_training_csv()
 
     filename_issue = _csv_filename_issue(csv_path)
     if filename_issue:
-        target, names, smiles = _empty_column_controls()
-        return (
-            pd.DataFrame(),
-            target,
-            names,
-            smiles,
+        return _unloaded_dataset_controls(
             _input_check_panel(
                 False,
                 "The uploaded CSV was rejected because its file name is not supported.",
                 [filename_issue],
             ),
             _empty_distribution_figure("The rejected CSV was not loaded."),
-            gr.Button(interactive=False),
-            gr.skip(),
-            "",
-            _problem_confirmation_checkbox(),
-            gr.update(open=False),
         )
 
     try:
         dataframe = _read_csv(csv_path)
     except ValueError as exc:
-        target, names, smiles = _empty_column_controls()
-        return (
-            pd.DataFrame(),
-            target,
-            names,
-            smiles,
+        return _unloaded_dataset_controls(
             _input_check_panel(
                 False,
                 "The uploaded file was rejected.",
@@ -2313,11 +2348,7 @@ def inspect_training_csv(
                 rejected=True,
             ),
             _empty_distribution_figure("The data distribution is unavailable."),
-            gr.Button(interactive=False),
-            None,
-            "",
-            _problem_confirmation_checkbox(),
-            gr.update(open=False),
+            remove_file=True,
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -2355,12 +2386,7 @@ def inspect_training_csv(
             f"is {MAX_DESCRIPTORS:,}."
         )
     if limit_issues:
-        target, names, smiles = _empty_column_controls()
-        return (
-            pd.DataFrame(),
-            target,
-            names,
-            smiles,
+        return _unloaded_dataset_controls(
             _input_check_panel(
                 False,
                 "The uploaded dataset exceeds the capacity of the online version.",
@@ -2368,20 +2394,17 @@ def inspect_training_csv(
                 rejected=True,
             ),
             _empty_distribution_figure("The rejected CSV was not loaded."),
-            gr.Button(interactive=False),
-            None,
-            "",
-            _problem_confirmation_checkbox(),
-            gr.update(open=False),
+            remove_file=True,
         )
 
-    status, valid = _loaded_dataset_status(
-        dataframe,
+    status, evaluation_button = validate_training_selection(
+        csv_path,
         target_value,
         names_value,
         smiles_value,
         problem_type,
         model_source,
+        dataframe=dataframe,
     )
 
     return (
@@ -2391,26 +2414,18 @@ def inspect_training_csv(
         gr.Dropdown(choices=columns, value=smiles_value, interactive=True),
         status,
         _distribution_figure(dataframe, target_value),
-        gr.Button(interactive=False),
+        evaluation_button,
         gr.skip(),
-        *_problem_type_controls(csv_path, target_value, problem_type),
-        gr.update(open=True),
+        *_problem_type_controls(csv_path, target_value, problem_type, dataframe=dataframe),
+        *_dataset_scope_controls(
+            csv_path, target_value, names_value, smiles_value, problem_type, dataframe=dataframe,
+        ),
     )
 
 
 def reset_training_csv() -> tuple[object, ...]:
     """Reset dataset-dependent controls when the user clears the file widget."""
-    target, names, smiles = _empty_column_controls()
-    return (
-        pd.DataFrame(),
-        target,
-        names,
-        smiles,
-        _initial_upload_message(),
-        _empty_distribution_figure(),
-        gr.Button(interactive=False),
-        gr.update(open=False),
-    )
+    return _unloaded_dataset_controls(_initial_upload_message(), _empty_distribution_figure())
 
 
 def _empty_distribution_figure(
@@ -3358,6 +3373,7 @@ def _diagnostic_dashboard(
         messages = {
             "running": "CheckML is evaluating the model. Scores and warnings will appear here.",
             "error": "No diagnostic could be generated. Open the live log to see the error.",
+            "no_report": "No PDF report was generated. The ZIP is available in Downloads.",
             "empty": "Run CheckML to see both scores and the resulting warnings.",
         }
         return (
@@ -4638,6 +4654,8 @@ def run_evaluate(
                 gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
                 gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
                 gr.skip(), gr.skip(), gr.skip(),
+                "",
+                gr.skip(),
             )
             return
 
@@ -4685,6 +4703,8 @@ def run_evaluate(
                 gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
                 gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(), gr.skip(),
                 gr.skip(), gr.skip(), gr.skip(),
+                "",
+                "",
             )
         backend = BACKENDS.ensure(backend.id, log_lines.append)
         version_text = backend.describe()
@@ -4816,6 +4836,8 @@ def run_evaluate(
             str(log_path),
             _workflow_progress_html(log_lines, "running"),
             {"path": str(log_path)},
+            "",
+            "",
         )
 
         timed_out = False
@@ -4871,6 +4893,8 @@ def run_evaluate(
                 save_log(),
                 _workflow_progress_html(log_lines, "error"),
                 {"path": str(log_path)},
+                "",
+                "",
             )
             return
         if process.returncode != 0:
@@ -4894,6 +4918,8 @@ def run_evaluate(
                 save_log(),
                 _workflow_progress_html(log_lines, "error"),
                 {"path": str(log_path)},
+                "",
+                "",
             )
             return
 
@@ -4971,21 +4997,35 @@ def run_evaluate(
         initial_row = "0" if _point_choices(selected_plot, plot_store) else ""
         initial_panel = _datapoint_panel(selected_plot, plot_store, initial_row or None)
 
-        status = "✅ Evaluation finished successfully."
         if report_paths:
             report_word = "PDF report" if len(report_paths) == 1 else "PDF reports"
-            status += f" {len(report_paths)} {report_word} detected."
+            status = (
+                "✅ **Results are ready.** Review the diagnosis and downloads in Results. "
+                f"{len(report_paths)} {report_word} detected."
+            )
+            destination = "diagnosis"
+            notice_style = ""
+            notice_text = "Review the diagnosis below, or open PDF report or Downloads."
         else:
-            status += " No PDF file was found; check the log and ZIP archive."
+            status = (
+                "⚠️ **The results ZIP is ready in Results → Downloads.** "
+                "No PDF report was generated. Open the live log for details."
+            )
+            destination = "downloads"
+            notice_style = " warning"
+            notice_text = "The ZIP is ready in Downloads. No PDF report was generated."
+        notice = (
+            f'<div class="results-notice{notice_style}" role="status">'
+            f'<strong>Results ready</strong><p>{notice_text}</p></div>'
+        )
         live_process_state = "success"
         _write_live_status(log_path, live_process_state)
         yield (
             status,
             _diagnostic_dashboard(
                 reports,
-                problem_type=(
-                    problem_type
-                ),
+                state="no_report",
+                problem_type=problem_type,
                 captured_warnings=captured_warnings,
                 report_data=captured_report_data,
                 version_text=version_text,
@@ -4994,7 +5034,7 @@ def run_evaluate(
             report_paths or None,
             archive_path,
             figures,
-            _report_preview_html(report_paths),
+            _report_preview_html(report_paths) if report_paths else "<p>No PDF report was generated.</p>",
             gr.Dropdown(choices=plot_choices, value=selected_plot),
             *interactive_figures,
             plot_store,
@@ -5002,6 +5042,8 @@ def run_evaluate(
             log_download_path,
             _workflow_progress_html(log_lines, "success"),
             {"path": str(log_path)},
+            destination,
+            notice,
         )
 
     except Exception as exc:
@@ -5038,6 +5080,8 @@ def run_evaluate(
                 "input_error" if process is None else "error",
             ),
             {"path": str(log_path)},
+            "",
+            "",
         )
     finally:
         if process is not None and process.poll() is None:
@@ -5139,6 +5183,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
     live_log_state = gr.State(None)
     live_log_timer = gr.Timer(value=LIVE_LOG_POLL_SECONDS, active=True)
 
+    results_destination = gr.Textbox(value="", visible=False)
     with gr.Tabs(elem_id="main-navigation"):
         with gr.Tab("Evaluation"):
             gr.HTML(
@@ -5199,8 +5244,10 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                             elem_classes="dataset-check-confirmation",
                         )
                     with gr.Accordion(
-                        "Dataset preview and target distribution", open=False
-                    ) as dataset_preview:
+                        "Dataset preview and target distribution",
+                        open=False,
+                        elem_id="dataset-preview",
+                    ):
                         preview = gr.Dataframe(
                             show_label=False,
                             interactive=False,
@@ -5329,15 +5376,16 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         interactive=False,
                     )
 
-        with gr.Tab("Results"):
+        with gr.Tab("Results", elem_id="results-tab"):
             gr.HTML(
                 '<header class="page-heading"><h1>Results</h1>'
                 '<p>Review the CheckML diagnosis, explore predictions, or download the report.</p>'
                 '</header>',
                 container=False,
             )
+            results_notice = gr.HTML("", container=False)
             with gr.Tabs(elem_id="result-navigation"):
-                with gr.Tab("Diagnosis"):
+                with gr.Tab("Diagnosis", elem_id="diagnosis-tab"):
                     diagnostic_panel = gr.HTML(_diagnostic_dashboard(None))
                 with gr.Tab("PDF report"):
                     report_preview = gr.HTML(_report_preview_html(None))
@@ -5386,7 +5434,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         columns=3,
                         object_fit="contain",
                     )
-                with gr.Tab("Downloads"):
+                with gr.Tab("Downloads", elem_id="downloads-tab"):
                     with gr.Row():
                         report_file = gr.File(
                             label="CheckML report(s) (PDF)",
@@ -5410,76 +5458,43 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
     # File components in Gradio 6 expose upload/clear events rather than the
     # generic input event. Keeping them separate also prevents a rejected file
     # from recursively replacing its own validation message.
-    training_upload_event = training_file.upload(
+    dataset_outputs = [
+        preview,
+        target_column,
+        names_column,
+        smiles_column,
+        file_status,
+        distribution_plot,
+        run_button,
+        training_file,
+        problem_type_warning,
+        confirm_problem_type,
+        descriptor_scope_warning,
+        confirm_descriptor_count,
+        datapoint_scope_warning,
+        confirm_datapoint_count,
+    ]
+    upload_event = training_file.upload(
         fn=inspect_training_csv,
         inputs=[training_file, problem_type, model_source],
-        outputs=[
-            preview,
-            target_column,
-            names_column,
-            smiles_column,
-            file_status,
-            distribution_plot,
-            run_button,
-            training_file,
-            problem_type_warning,
-            confirm_problem_type,
-            dataset_preview,
-        ],
+        outputs=dataset_outputs,
+        show_progress_on=[file_status],
     )
-    upload_scope_event = training_upload_event.then(
-        fn=_dataset_scope_controls,
-        inputs=[training_file, target_column, names_column, smiles_column, problem_type],
-        outputs=[
-            descriptor_scope_warning,
-            confirm_descriptor_count,
-            datapoint_scope_warning,
-            confirm_datapoint_count,
-        ],
-        queue=False,
-    )
-    training_file.clear(
+    clear_event = training_file.clear(
         fn=reset_training_csv,
         inputs=None,
-        outputs=[
-            preview,
-            target_column,
-            names_column,
-            smiles_column,
-            file_status,
-            distribution_plot,
-            run_button,
-            dataset_preview,
-        ],
+        outputs=dataset_outputs,
         queue=False,
+        show_progress="hidden",
     )
-    training_file.clear(
-        fn=lambda: (
-            "",
-            _problem_confirmation_checkbox(),
-        ),
-        inputs=None,
-        outputs=[problem_type_warning, confirm_problem_type],
-        queue=False,
-    )
-    training_file.clear(
-        fn=lambda: (
-            "",
-            gr.Checkbox(value=False, visible=True),
-            "",
-            gr.Checkbox(value=False, visible=True),
-        ),
-        inputs=None,
-        outputs=[
-            descriptor_scope_warning,
-            confirm_descriptor_count,
-            datapoint_scope_warning,
-            confirm_datapoint_count,
-        ],
-        queue=False,
-    )
+    for dataset_event in (upload_event, clear_event):
+        dataset_event.success(
+            fn=None, inputs=[preview], js=TOGGLE_DATASET_PREVIEW_JS, queue=False,
+        )
 
-    target_column.change(
+    # Upload sets these values and their warnings together. Only user edits
+    # should trigger another read and validation of the CSV.
+    target_column.input(
         fn=update_distribution,
         inputs=[training_file, target_column],
         outputs=distribution_plot,
@@ -5503,12 +5518,6 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         confirm_descriptor_count,
         confirm_datapoint_count,
     ]
-    upload_scope_event.then(
-        fn=validate_training_selection,
-        inputs=validation_inputs,
-        outputs=[file_status, run_button],
-        queue=False,
-    )
     target_scope_event = target_problem_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
@@ -5530,7 +5539,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         names_column,
         smiles_column,
     ):
-        scope_event = validation_control.change(
+        scope_event = validation_control.input(
             fn=_dataset_scope_controls,
             inputs=[training_file, target_column, names_column, smiles_column, problem_type],
             outputs=[
@@ -5639,9 +5648,15 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
             log_download,
             workflow_progress,
             live_log_state,
+            results_destination,
+            results_notice,
         ],
         concurrency_limit=MAX_CONCURRENT_JOBS,
         concurrency_id="robert_calculation",
+        show_progress_on=[run_status],
+    )
+    run_event.success(
+        fn=None, inputs=[results_destination], js=OPEN_RESULTS_JS, queue=False,
     )
     stop_button.click(fn=None, cancels=[run_event])
 

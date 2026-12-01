@@ -22,9 +22,11 @@ result into a concise diagnostic dashboard. It does not run CURATE, GENERATE or
 hyperparameter optimization.
 
 Use **Evaluation** to select a dataset and model, follow the evaluation progress,
-and open the live log. **Results** contains the diagnosis, PDF preview,
-interactive plots, figures, and result downloads. The desktop banner offers
-CheckML installers for Windows, macOS, and Debian/Ubuntu to run evaluations locally.
+and open the live log. When the outputs are ready, CheckML shows a **Results
+ready** notice and opens **Results → Diagnosis**. If the run only produces a
+ZIP, CheckML opens **Results → Downloads**. The Results tab also contains the
+PDF preview, interactive plots, and figures. The desktop banner offers CheckML
+installers for Windows, macOS, and Debian/Ubuntu to run evaluations locally.
 The **Version for web and desktop** selector controls the ROBERT release used for
 web evaluations and the version downloaded by each desktop button.
 
@@ -118,14 +120,14 @@ no ROBERT subprocess is started.
 
 The public web app accepts at most 10,000 entries and 300 descriptors. Larger
 databases, or users who prefer a private offline workflow, can use the
-[easyROB desktop executable](https://github.com/MiguelMartzFdez/easyROB/releases/latest).
+CheckML desktop installers at the top of the app.
 
 ## Outputs
 
 CheckML keeps ROBERT's reports and calculations intact, while adding:
 
 - an immediate target-distribution plot after CSV upload;
-- a live `INPUT CHECK → CHECKML → PREDICT → REPORT` progress bar that marks
+- a live `INPUT CHECK → CHECKML → REPORT` progress bar that marks
   completed, active, pending and failed stages;
 - an independent Live log poller that reads only the last 180 lines from disk,
   without sharing the calculation's response stream or retransmitting plots;
@@ -155,5 +157,5 @@ lower the limits: `ROBERT_CPU_THREADS`, `ROBERT_MAX_CONCURRENT_JOBS` and
 Uploaded datasets and generated results are kept only on temporary Space disk
 and are deleted automatically after `ROBERT_JOB_TTL_SECONDS` (6 hours by
 default, checked every hour, including Gradio's own upload cache). Do not
-upload confidential data to a public Space; the interface shows the same
-privacy note and points to the offline easyROB executable.
+upload confidential data to a public Space. The interface shows the same
+privacy note and points to the CheckML desktop installers.
