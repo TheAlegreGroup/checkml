@@ -6,6 +6,5 @@ pypdf>=5.0,<7
 pymupdf>=1.24,<2
 reportlab>=4.0,<5
 
-# Build-time fallback. app.py refreshes this branch into /tmp on every Space
-# startup so a normal restart does not keep an older cached checkout.
-robert @ git+https://github.com/jvalegre/robert.git@master
+# Base environment for the first published CheckML release.
+robert==2.2.0

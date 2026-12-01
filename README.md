@@ -25,11 +25,8 @@ Use **Evaluation** to select a dataset and model, follow the evaluation progress
 and open the live log. **Results** contains the diagnosis, PDF preview,
 interactive plots, figures, and result downloads. The desktop banner offers
 CheckML installers for Windows, macOS, and Debian/Ubuntu to run evaluations locally.
-The **Desktop version** selector defaults to the newest installer release. To
-offer another release, add its `checkml-<major>.<minor>.<patch>` installers
-(`.exe`, `.dmg`, and `.deb`) to `downloads/`. Each version is detected when the
-Space starts. The desktop selection is independent of the **CheckML version**
-selector used for web evaluations.
+The **Version for web and desktop** selector controls the ROBERT release used for
+web evaluations and the version downloaded by each desktop button.
 
 The dashboard follows the layout of the report's results summary page:
 
@@ -60,43 +57,30 @@ report is identical to the one ROBERT generates.
 
 ## CheckML versions
 
-The version number is `ROBERT_VERSION` in ROBERT's `robert/_version.py`. The
-first CheckML version is 2.2.0; earlier ROBERT versions are never offered.
+The web evaluation and desktop downloads share one selector. The newest
+configured release is selected by default. Choose an earlier release to run an
+evaluation with its ROBERT version or download its corresponding installer.
+The output ZIP records the selected release and pinned ROBERT package in
+`CheckML_version.txt`.
 
-- **Latest**: follows ROBERT's `master` branch (the current `ROBERT_VERSION`)
-  and is reinstalled on every Space startup, so a normal **Restart** always
-  uses the current branch.
-- **Past versions**: when `ROBERT_VERSION` changes on `master` (e.g. 2.2.0 →
-  2.2.1), the previous number is frozen automatically at the last `master`
-  commit that still had it, and appears in the *CheckML version* selector
-  after the next restart. This lets users reproduce a published report with
-  the version printed on it.
+The Space image installs `robert==2.2.0` from `requirements.txt`. CheckML uses
+that environment for the matching release. Other releases are installed from
+PyPI in a separate Python environment on first use and cached for later runs.
+An installation failure is reported for the selected release.
 
-Each version has its own backend folder (`backend_versions.py`): the web app
-never imports ROBERT, and each evaluation runs ROBERT in a subprocess whose
-`PYTHONPATH` points to the selected version. Past versions are installed on
-first use and reused afterwards (with persistent storage at `/data` they also
-survive restarts). By default all versions share the scientific packages of
-the Space image; to reproduce old results exactly, a version can pin its own
-dependencies in `checkml_versions.json`. Every result ZIP includes
-`CheckML_version.txt` with the exact version and revision used.
+To add a release:
 
-If GitHub cannot be reached during startup, CheckML falls back to the version
-installed from `requirements.txt`, so a temporary network problem does not
-prevent the Space from opening. The behaviour can be configured with these
-Space variables:
+1. Publish the exact `robert` package version on PyPI.
+2. Add its version to `checkml_versions.json`, for example `{"id": "2.2.1"}`.
+   An entry can include a `requirements` list to pin additional dependencies.
+3. Add the corresponding `checkml-2.2.1.exe`, `checkml-2.2.1.dmg` and
+   `checkml-2.2.1.deb` in `downloads/`. A platform button is disabled for any
+   version without its installer.
 
-- `CHECKML_AUTO_UPDATE_ROBERT=0` disables the startup refresh (only the
-  installed version is offered);
-- `CHECKML_ROBERT_GIT_REF=master` selects the branch followed by *Latest*;
-- `CHECKML_ROBERT_UPDATE_TIMEOUT=300` controls the download timeout in seconds;
-- `CHECKML_PREBUILD_VERSIONS=1` installs every past version at startup (in the
-  background) instead of on first use;
-- `CHECKML_ENV_ROOT` changes where the version folders are stored.
-
-This refresh updates the scientific backend. New command-line options or GUI
-controls added upstream still need to be deliberately exposed in CheckML's
-`app.py`.
+Use `CHECKML_PREBUILD_VERSIONS=1` to prepare environments in the background on
+startup. `CHECKML_ENV_ROOT` configures the environment directory, which defaults
+to persistent storage when `/data` is available. `CHECKML_DEPS_INSTALL_TIMEOUT`
+sets the installation timeout in seconds.
 
 ## Input
 

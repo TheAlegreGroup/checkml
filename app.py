@@ -32,18 +32,12 @@ def _startup_log(message: str) -> None:
     print(message, flush=True)
 
 
-# One isolated scientific backend per CheckML version (see backend_versions.py
-# and checkml_versions.json). The interface never imports ROBERT: every job runs
-# it in a subprocess whose PYTHONPATH points to the version chosen by the user.
-# "latest" follows ROBERT's master branch and is reinstalled on every restart
-# (a normal Hugging Face restart reuses the container image, so the VCS
-# dependency of requirements.txt alone would keep an old copy); releases are
-# installed once, on first use. If GitHub can't be reached at startup, the
-# version installed in the image is used instead, as before.
+# Published CheckML releases share a selector for web evaluation and downloads.
 BACKENDS = BackendManager(Path(__file__).resolve().parent / "checkml_versions.json")
 BACKENDS.prepare_startup(_startup_log)
 ROBERT_RUNTIME_REVISION = BACKENDS.get(BACKENDS.default_id).describe()
 _startup_log(f"CheckML startup: default version {ROBERT_RUNTIME_REVISION}.")
+
 
 import gradio as gr
 import pymupdf
@@ -83,12 +77,11 @@ def _desktop_releases(directory: Path) -> dict[str, dict[str, Path]]:
 
 
 DESKTOP_RELEASES = _desktop_releases(APP_ROOT / "downloads")
-DEFAULT_DESKTOP_VERSION = next(iter(DESKTOP_RELEASES), None)
 
 
 def _update_desktop_downloads(version: str | None) -> tuple[dict, ...]:
-    """Update all platform buttons for the selected desktop release."""
-    installers = DESKTOP_RELEASES.get(version or "", {})
+    """Update the platform buttons to match the selected evaluation release."""
+    installers = DESKTOP_RELEASES.get(BACKENDS.get(version).id, {})
     return tuple(
         gr.update(value=installers.get(suffix), interactive=suffix in installers)
         for _, suffix, _ in DESKTOP_PLATFORMS
@@ -103,7 +96,7 @@ gr.set_static_paths(paths=[
     REPORT_ROOT,
     LOGO_PATH,
     *(icon for _, _, icon in DESKTOP_PLATFORMS),
-    *(path for installers in DESKTOP_RELEASES.values() for path in installers.values()),
+    *(path for version in BACKENDS.version_ids for path in DESKTOP_RELEASES.get(version, {}).values()),
 ])
 
 # Conservative defaults for a public, shared Space. They can be changed in the
@@ -659,17 +652,12 @@ CSS = """
     font-weight: 720;
     padding: .65rem 1.1rem;
 }
-.brand-header {
-    align-items: center !important;
-}
 .hero {
     padding: .25rem .7rem;
-}
-@media (max-width: 650px) {
-    .hero { text-align: center; }
+    text-align: center;
 }
 .brand-logo {
-    --logo-height: 125px;
+    --logo-height: clamp(110px, 26vw, 205px);
     background: transparent !important;
     border: 0 !important;
     border-radius: 16px !important;
@@ -679,7 +667,7 @@ CSS = """
     max-width: calc(100% - 2rem) !important;
     overflow: hidden !important;
     padding: 0 !important;
-    width: 100% !important;
+    width: min(660px, 100%) !important;
 }
 .brand-logo > div,
 .brand-logo .image-container,
@@ -1030,9 +1018,6 @@ CSS = """
     align-items: center !important;
     justify-content: center !important;
     margin: 0 !important;
-}
-.evaluation-progress-row {
-    align-items: center !important;
 }
 #evaluation-progress .workflow-progress {
     margin: 0;
@@ -4719,8 +4704,7 @@ def run_evaluate(
         )
         evaluate_training.to_csv(training_path, index=False)
 
-        # CheckML version chosen by the user: each one has its own backend folder
-        # (see backend_versions.py), installed on first use
+        # Prepare the pinned ROBERT environment selected for this evaluation.
         backend = BACKENDS.get(checkml_version)
         if not backend.ready:
             yield (
@@ -4732,7 +4716,7 @@ def run_evaluate(
         backend = BACKENDS.ensure(backend.id, log_lines.append)
         version_text = backend.describe()
         (run_directory / "CheckML_version.txt").write_text(
-            f"{version_text}\nROBERT reference: {backend.ref or 'installed package'}\n",
+            f"{version_text}\nROBERT package: {backend.requirement}\n",
             encoding="utf-8",
         )
 
@@ -4775,9 +4759,13 @@ def run_evaluate(
         runner_path.write_text(ROBERT_CAPTURE_RUNNER, encoding="utf-8")
         # Replace ``-m robert`` with the wrapper; all ROBERT CLI arguments and
         # execution behavior remain identical.
+        command[0] = str(backend.python_executable)
         command[2:4] = [str(runner_path)]
 
         environment = os.environ.copy()
+        if not backend.builtin:
+            environment.pop("PYTHONHOME", None)
+            environment.pop("PYTHONPATH", None)
         environment.update(
             {
                 "CHECKML_REQUESTED_TYPE": "clas" if problem_type == "Classification" else "reg",
@@ -4796,8 +4784,6 @@ def run_evaluate(
                 "MKL_DYNAMIC": "FALSE",
                 "JOBLIB_TEMP_FOLDER": str(run_directory / ".joblib"),
                 "QT_QPA_PLATFORM": "offscreen",
-                # backend of the selected CheckML version first
-                "PYTHONPATH": BACKENDS.subprocess_pythonpath(backend),
             }
         )
 
@@ -5108,57 +5094,52 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         '<div class="space-topbar">The Alegre Group · CheckML</div>',
         container=False,
     )
-    with gr.Row(elem_classes="brand-header"):
-        gr.Image(
-            value=str(LOGO_PATH),
-            show_label=False,
-            interactive=False,
-            height=125,
-            scale=2,
-            min_width=250,
-            buttons=[],
-            elem_classes="brand-logo",
-        )
-        gr.HTML(
-            """
-            <div class="hero">
-              <p>
-                Evaluate an existing scikit-learn model on numerical chemical
-                descriptors. Review interpolation and boundary robustness scores,
-                warnings, and predictions.
-              </p>
-              <div class="score-documentation-link hero-score-documentation-link">
-                Want to know how these scores are calculated?
-                <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
-                   target="_blank" rel="noopener noreferrer">CheckML score</a>.
-              </div>
-            </div>
-            """,
-            scale=3,
-            min_width=290,
-            container=False,
-        )
+    gr.Image(
+        value=str(LOGO_PATH),
+        show_label=False,
+        interactive=False,
+        height=205,
+        buttons=[],
+        elem_classes="brand-logo",
+    )
+    gr.HTML(
+        """
+        <div class="hero">
+          <p>
+            Evaluate an existing scikit-learn model on numerical chemical
+            descriptors. Review interpolation and boundary robustness scores,
+            warnings, and predictions.
+          </p>
+          <div class="score-documentation-link hero-score-documentation-link">
+            Want to know how these scores are calculated?
+            <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
+               target="_blank" rel="noopener noreferrer">CheckML score</a>.
+          </div>
+        </div>
+        """,
+        container=False,
+    )
 
     with gr.Row(elem_id="desktop-downloads"):
         with gr.Column(scale=2, min_width=230):
             gr.HTML(
                 '<div class="desktop-download-copy">'
-                '<h2>Run CheckML on your computer</h2>'
-                '<p>Download CheckML for offline evaluation.</p>'
+                '<h2>CheckML version</h2>'
+                '<p>Your choice sets the version used for web evaluations and desktop downloads.</p>'
                 '</div>',
                 container=False,
             )
         with gr.Column(scale=3, min_width=0):
-            desktop_version = gr.Dropdown(
-                label="Desktop version",
-                choices=list(DESKTOP_RELEASES),
-                value=DEFAULT_DESKTOP_VERSION,
-                interactive=bool(DESKTOP_RELEASES),
-                elem_id="desktop-version",
+            checkml_version = gr.Dropdown(
+                label="Version for web and desktop",
+                choices=BACKENDS.version_ids,
+                value=BACKENDS.default_id,
+                interactive=True,
+                elem_id="checkml-version",
             )
             with gr.Row(elem_classes="desktop-download-actions"):
                 desktop_downloads = []
-                default_installers = DESKTOP_RELEASES.get(DEFAULT_DESKTOP_VERSION or "", {})
+                default_installers = DESKTOP_RELEASES.get(BACKENDS.default_id, {})
                 for label, suffix, icon in DESKTOP_PLATFORMS:
                     desktop_downloads.append(gr.DownloadButton(
                         label=label,
@@ -5169,9 +5150,9 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         min_width=0,
                     ))
 
-    desktop_version.change(
+    checkml_version.change(
         fn=_update_desktop_downloads,
-        inputs=desktop_version,
+        inputs=checkml_version,
         outputs=desktop_downloads,
         queue=False,
         show_progress="hidden",
@@ -5285,21 +5266,11 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                                 "the descriptors and used only for interactive structures."
                             ),
                         )
-                        with gr.Row():
-                            problem_type = gr.Radio(
-                                label="Problem type",
-                                choices=["Regression", "Classification"],
-                                value="Regression",
-                            )
-                            checkml_version = gr.Dropdown(
-                                label="CheckML version",
-                                choices=BACKENDS.choices(),
-                                value=BACKENDS.default_id,
-                                interactive=True,
-                                allow_custom_value=False,
-                                info="Choose the version printed on a report to reproduce it.",
-                                elem_id="checkml-version",
-                            )
+                        problem_type = gr.Radio(
+                            label="Problem type",
+                            choices=["Regression", "Classification"],
+                            value="Regression",
+                        )
 
                     with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
                         gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
@@ -5356,22 +5327,20 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
 
             with gr.Column(elem_classes="workspace-card", elem_id="evaluation-progress"):
                 gr.Markdown("### Evaluation progress", elem_classes="section-title")
-                with gr.Row(equal_height=False, elem_classes="evaluation-progress-row"):
-                    with gr.Column(scale=3, min_width=250):
-                        run_status = gr.Markdown("Evaluation status will appear here.", elem_id="run-status")
-                        workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
-                    with gr.Column(scale=2, min_width=250):
-                        with gr.Row(elem_classes="run-actions"):
-                            run_button = gr.Button(
-                                "Evaluate model",
-                                variant="primary",
-                                elem_id="run-button",
-                                scale=0,
-                                interactive=False,
-                            )
-                            stop_button = gr.Button(
-                                "Stop", variant="stop", elem_id="stop-button", scale=0
-                            )
+                run_status = gr.Markdown("Evaluation status will appear here.", elem_id="run-status")
+                workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
+                with gr.Row(elem_classes="run-actions"):
+
+                    run_button = gr.Button(
+                        "Evaluate model",
+                        variant="primary",
+                        elem_id="run-button",
+                        scale=0,
+                        interactive=False,
+                    )
+                    stop_button = gr.Button(
+                        "Stop", variant="stop", elem_id="stop-button", scale=0
+                    )
                 with gr.Accordion("Live log", open=False):
                     console = gr.Textbox(
                         label="CheckML output",
