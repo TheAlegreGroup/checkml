@@ -15,15 +15,16 @@ short_description: Check the reliability and weaknesses of chemical ML models
 
 # CheckML
 
-The CheckML logo uses a forced responsive 1000 × 245 px header, matching the
-visual proportions of ROBERT and nearly spanning the setup cards below. Its
-internal white margins are cropped visually and the corners use a 16 px radius.
-
 CheckML is a simplified web interface powered by
 [ROBERT](https://github.com/jvalegre/robert/tree/master). It runs ROBERT's
 dedicated `CHECKML` workflow on an existing scikit-learn model and turns the
 result into a concise diagnostic dashboard. It does not run CURATE, GENERATE or
 hyperparameter optimization.
+
+Use **Evaluation** to select a dataset and model, follow the evaluation progress,
+and open the live log. **Results** contains the diagnosis, PDF preview,
+interactive plots, figures, and result downloads. The desktop banner offers
+CheckML installers for Windows, macOS, and Debian/Ubuntu to run evaluations locally.
 
 The dashboard follows the layout of the report's results summary page:
 
