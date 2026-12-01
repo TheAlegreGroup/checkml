@@ -911,17 +911,6 @@ CSS = """
     box-shadow: 0 3px 12px rgba(15, 38, 84, .05);
     padding: 1rem 1.05rem .9rem;
 }
-#evaluation-workspace {
-    align-items: flex-start !important;
-}
-.evaluation-column {
-    min-width: 0 !important;
-}
-@media (max-width: 760px) {
-    #evaluation-workspace > .evaluation-column {
-        flex-basis: 100% !important;
-    }
-}
 .dataset-checks-card {
     width: 100%;
 }
@@ -2270,7 +2259,7 @@ def inspect_training_csv(
     problem_type: str = "Regression",
     model_source: str = MODEL_SOURCE_DEFAULT,
 ) -> tuple[object, ...]:
-    """Preview a dataset, populate selectors and plot the target distribution."""
+    """Populate the dataset preview and open it when the CSV can be loaded."""
     if not csv_path:
         target, names, smiles = _empty_column_controls()
         return (
@@ -2284,6 +2273,7 @@ def inspect_training_csv(
             None,
             "",
             _problem_confirmation_checkbox(),
+            gr.update(open=False),
         )
 
     filename_issue = _csv_filename_issue(csv_path)
@@ -2304,6 +2294,7 @@ def inspect_training_csv(
             gr.skip(),
             "",
             _problem_confirmation_checkbox(),
+            gr.update(open=False),
         )
 
     try:
@@ -2326,6 +2317,7 @@ def inspect_training_csv(
             None,
             "",
             _problem_confirmation_checkbox(),
+            gr.update(open=False),
         )
 
     columns = [str(column) for column in dataframe.columns]
@@ -2380,6 +2372,7 @@ def inspect_training_csv(
             None,
             "",
             _problem_confirmation_checkbox(),
+            gr.update(open=False),
         )
 
     status, valid = _loaded_dataset_status(
@@ -2401,6 +2394,7 @@ def inspect_training_csv(
         gr.Button(interactive=False),
         gr.skip(),
         *_problem_type_controls(csv_path, target_value, problem_type),
+        gr.update(open=True),
     )
 
 
@@ -2415,6 +2409,7 @@ def reset_training_csv() -> tuple[object, ...]:
         _initial_upload_message(),
         _empty_distribution_figure(),
         gr.Button(interactive=False),
+        gr.update(open=False),
     )
 
 
@@ -5084,9 +5079,11 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         """
         <div class="hero">
           <p>
-            Evaluate an existing scikit-learn model on numerical chemical
-            descriptors. Review interpolation and boundary robustness scores,
-            warnings, and predictions.
+            Evaluate an existing chemical machine-learning model without
+            reoptimizing it. CheckML supports compatible scikit-learn algorithms
+            and linear models with numerical descriptors. Review interpolation
+            and boundary robustness scores, severe and moderate warnings, and
+            predictions.
           </p>
           <div class="score-documentation-link hero-score-documentation-link">
             Want to know how these scores are calculated?
@@ -5113,6 +5110,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                 choices=BACKENDS.version_ids,
                 value=BACKENDS.default_id,
                 interactive=True,
+                info="To reproduce a published report, select the version printed on it.",
                 elem_id="checkml-version",
             )
             with gr.Row(elem_classes="desktop-download-actions"):
@@ -5147,50 +5145,37 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                 '<header class="page-heading"><h1>Evaluate a model</h1></header>',
                 container=False,
             )
-            with gr.Row(equal_height=False, elem_classes="setup-row", elem_id="evaluation-workspace"):
-                with gr.Column(scale=5, min_width=360, elem_classes="evaluation-column"):
-                    with gr.Column(elem_classes="workspace-card"):
-                        gr.Markdown("### 1 · Dataset", elem_classes="section-title")
-                        training_file = gr.File(
-                            label="Complete model dataset (.csv)",
-                            file_types=[".csv"],
-                            type="filepath",
+            with gr.Column(elem_classes="setup-row", elem_id="evaluation-workspace"):
+                with gr.Column(elem_classes="workspace-card"):
+                    gr.Markdown("### 1 · Dataset", elem_classes="section-title")
+                    with gr.Accordion("Dataset requirements and privacy", open=True):
+                        gr.HTML(
+                            '<ul class="dataset-info-list">'
+                            '<li>New to CheckML or need more information? <a '
+                            'href="https://robert.readthedocs.io/en/latest/Report/checkml_database.html" '
+                            'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
+                            'guide to prepare a database.</a></li>'
+                            f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
+                            f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
+                            f'{DESKTOP_DOWNLOAD_LINK} to run CheckML offline.</li>'
+                            '<li>To obtain the CheckML score, upload the CSV <strong>without</strong> '
+                            'partition information. A <code>Set</code> column with <code>Test</code> rows '
+                            'evaluates your own test set instead, but the report then has no score '
+                            f'({_docs_link("model-evaluation-with-user-defined-data-partitions", "details")}).</li>'
+                            '</ul>'
+                            '<div class="privacy-note"><strong>Data privacy.</strong> Uploaded files and '
+                            'results are processed on a temporary disk of this server, are not shared '
+                            f'and are deleted automatically after {max(1, round(JOB_TTL_SECONDS / 3600)):d} '
+                            'hours. This is a public service: do not upload confidential or unpublished '
+                            'data you are not allowed to share. For those, use the '
+                            f'{DESKTOP_DOWNLOAD_LINK} to run CheckML entirely on your computer.</div>'
                         )
-                        with gr.Accordion("Dataset preview and target distribution", open=False):
-                            preview = gr.Dataframe(
-                                show_label=False,
-                                interactive=False,
-                                wrap=False,
-                                max_height=330,
-                            )
-                            distribution_plot = gr.Plot(
-                                value=_empty_distribution_figure(),
-                                label="Target distribution",
-                                elem_classes="distribution-plot",
-                            )
-                        with gr.Accordion("Dataset requirements and privacy", open=False):
-                            gr.HTML(
-                                '<ul class="dataset-info-list">'
-                                '<li>New to CheckML or need more information? <a '
-                                'href="https://robert.readthedocs.io/en/latest/Report/checkml_database.html" '
-                                'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
-                                'guide to prepare a database.</a></li>'
-                                f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
-                                f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
-                                f'{DESKTOP_DOWNLOAD_LINK} to run CheckML offline.</li>'
-                                '<li>To obtain the CheckML score, upload the CSV <strong>without</strong> '
-                                'partition information. A <code>Set</code> column with <code>Test</code> rows '
-                                'evaluates your own test set instead, but the report then has no score '
-                                f'({_docs_link("model-evaluation-with-user-defined-data-partitions", "details")}).</li>'
-                                '</ul>'
-                                '<div class="privacy-note"><strong>Data privacy.</strong> Uploaded files and '
-                                'results are processed on a temporary disk of this server, are not shared '
-                                f'and are deleted automatically after {max(1, round(JOB_TTL_SECONDS / 3600)):d} '
-                                'hours. This is a public service: do not upload confidential or unpublished '
-                                'data you are not allowed to share. For those, use the '
-                                f'{DESKTOP_DOWNLOAD_LINK} to run CheckML entirely on your computer.</div>'
-                            )
-                    with gr.Column(elem_classes=["workspace-card", "dataset-checks-card"]):
+                    training_file = gr.File(
+                        label="Complete model dataset (.csv)",
+                        file_types=[".csv"],
+                        type="filepath",
+                    )
+                    with gr.Column(elem_classes="dataset-checks-card"):
                         gr.Markdown("### Dataset checks", elem_classes="section-title")
                         file_status = gr.HTML(_initial_upload_message())
                         problem_type_warning = gr.HTML(
@@ -5213,98 +5198,110 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                             elem_id="datapoint-scope-confirmation",
                             elem_classes="dataset-check-confirmation",
                         )
-
-                with gr.Column(scale=6, min_width=420, elem_classes="evaluation-column"):
-                    with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
-                        gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
-                        with gr.Accordion("Evaluation protocol", open=False):
-                            gr.Markdown(
-                                "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
-                                "to evaluate the complete dataset. It does not curate or optimize "
-                                "the model.\n\n"
-                                "<div class=\"checkml-help-link\">New to CheckML? "
-                                "<a href=\"https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html\" "
-                                "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
-                                "</div>"
-                            )
-                        with gr.Row():
-                            target_column = gr.Dropdown(
-                                label="Target column", choices=[], interactive=False,
-                                elem_id="target-column",
-                            )
-                            names_column = gr.Dropdown(
-                                label="Name / ID column", choices=[], interactive=False,
-                            )
-                        smiles_column = gr.Dropdown(
-                            label="SMILES column (optional)",
-                            choices=[],
+                    with gr.Accordion(
+                        "Dataset preview and target distribution", open=False
+                    ) as dataset_preview:
+                        preview = gr.Dataframe(
+                            show_label=False,
                             interactive=False,
-                            info=(
-                                "Detected automatically when named SMILES. It is excluded from "
-                                "the descriptors and used only for interactive structures."
-                            ),
+                            wrap=False,
+                            max_height=330,
                         )
-                        problem_type = gr.Radio(
-                            label="Problem type",
-                            choices=["Regression", "Classification"],
-                            value="Regression",
+                        distribution_plot = gr.Plot(
+                            value=_empty_distribution_figure(),
+                            label="Target distribution",
+                            elem_classes="distribution-plot",
                         )
 
-                    with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
-                        gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
-                        model_source = gr.Dropdown(
-                            label="Model source",
-                            choices=MODEL_SOURCE_CHOICES,
-                            value=MODEL_SOURCE_DEFAULT,
-                            info="Choose how the model configuration is supplied to CheckML.",
-                            elem_id="model-source",
+                with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
+                    gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
+                    with gr.Accordion("Evaluation protocol", open=True):
+                        gr.Markdown(
+                            "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
+                            "to evaluate the complete dataset. It does not curate or optimize "
+                            "the model.\n\n"
+                            "<div class=\"checkml-help-link\">New to CheckML? "
+                            "<a href=\"https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html\" "
+                            "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
+                            "</div>"
                         )
-                        initial_estimators = _estimator_names("Regression")
-                        initial_estimator = initial_estimators[0] if initial_estimators else None
-                        sklearn_model = gr.Dropdown(
-                            label="scikit-learn estimator",
-                            choices=initial_estimators,
-                            value=initial_estimator,
-                            visible=False,
-                            info="Choose the estimator class used by your existing model.",
-                            elem_id="sklearn-estimator",
+                    target_column = gr.Dropdown(
+                        label="Target column", choices=[], interactive=False,
+                        elem_id="target-column",
+                    )
+                    names_column = gr.Dropdown(
+                        label="Name / ID column", choices=[], interactive=False,
+                    )
+                    smiles_column = gr.Dropdown(
+                        label="SMILES column (optional)",
+                        choices=[],
+                        interactive=False,
+                        info=(
+                            "Detected automatically when named SMILES. It is excluded from "
+                            "the descriptors and used only for interactive structures."
+                        ),
+                    )
+                    problem_type = gr.Radio(
+                        label="Problem type",
+                        choices=["Regression", "Classification"],
+                        value="Regression",
+                    )
+
+                with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
+                    gr.Markdown("### 3 · Model configuration", elem_classes="section-title")
+                    model_source = gr.Dropdown(
+                        label="Model source",
+                        choices=MODEL_SOURCE_CHOICES,
+                        value=MODEL_SOURCE_DEFAULT,
+                        info="Choose how the model configuration is supplied to CheckML.",
+                        elem_id="model-source",
+                    )
+                    initial_estimators = _estimator_names("Regression")
+                    initial_estimator = initial_estimators[0] if initial_estimators else None
+                    sklearn_model = gr.Dropdown(
+                        label="scikit-learn estimator",
+                        choices=initial_estimators,
+                        value=initial_estimator,
+                        visible=False,
+                        info="Choose the estimator class used by your existing model.",
+                        elem_id="sklearn-estimator",
+                    )
+                    model_parameter_table = gr.Dataframe(
+                        headers=["Parameter", "Your value (optional)", "Default if blank"],
+                        value=_constructor_parameter_rows(initial_estimator, "Regression"),
+                        datatype=["str", "str", "str"],
+                        interactive=True,
+                        wrap=True,
+                        visible=False,
+                        label="Constructor hyperparameters",
+                        max_height=510,
+                        elem_id="model-parameters-table",
+                    )
+                    model_params_file = gr.File(
+                        label="Model hyperparameters CSV",
+                        file_types=[".csv"],
+                        type="filepath",
+                        visible=False,
+                    )
+                    model_file = gr.File(
+                        label="Saved scikit-learn model",
+                        file_types=[".joblib", ".pkl", ".pickle"],
+                        type="filepath",
+                        visible=False,
+                    )
+                    with gr.Accordion("Model input help", open=True):
+                        gr.Markdown(
+                            "Enter a value only in `Your value (optional)` when you want "
+                            "to override a setting. Leave it blank to use the value shown "
+                            "under `Default if blank`. For a "
+                            "hyperparameters CSV, use columns `param,value` and include "
+                            "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
+                            "uploads are disabled by default on public Spaces because loading "
+                            "them can execute code."
                         )
-                        model_parameter_table = gr.Dataframe(
-                            headers=["Parameter", "Your value (optional)", "Default if blank"],
-                            value=_constructor_parameter_rows(initial_estimator, "Regression"),
-                            datatype=["str", "str", "str"],
-                            interactive=True,
-                            wrap=True,
-                            visible=False,
-                            label="Constructor hyperparameters",
-                            max_height=510,
-                            elem_id="model-parameters-table",
-                        )
-                        model_params_file = gr.File(
-                            label="Model hyperparameters CSV",
-                            file_types=[".csv"],
-                            type="filepath",
-                            visible=False,
-                        )
-                        model_file = gr.File(
-                            label="Saved scikit-learn model",
-                            file_types=[".joblib", ".pkl", ".pickle"],
-                            type="filepath",
-                            visible=False,
-                        )
-                        with gr.Accordion("Model input help", open=False):
-                            gr.Markdown(
-                                "Enter a value only in `Your value (optional)` when you want "
-                                "to override a setting. Leave it blank to use the value shown "
-                                "under `Default if blank`. For a "
-                                "hyperparameters CSV, use columns `param,value` and include "
-                                "a row such as `model,RandomForestRegressor`. Saved pickle/joblib "
-                                "uploads are disabled by default on public Spaces because loading "
-                                "them can execute code."
-                            )
 
             with gr.Column(elem_classes="workspace-card", elem_id="evaluation-progress"):
-                gr.Markdown("### Evaluation progress", elem_classes="section-title")
+                gr.Markdown("### 4 · Evaluation progress", elem_classes="section-title")
                 run_status = gr.Markdown("Evaluation status will appear here.", elem_id="run-status")
                 workflow_progress = gr.HTML(_workflow_progress_html([], "idle"))
                 with gr.Row(elem_classes="run-actions"):
@@ -5427,6 +5424,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
             training_file,
             problem_type_warning,
             confirm_problem_type,
+            dataset_preview,
         ],
     )
     upload_scope_event = training_upload_event.then(
@@ -5451,6 +5449,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
             file_status,
             distribution_plot,
             run_button,
+            dataset_preview,
         ],
         queue=False,
     )
