@@ -2429,32 +2429,17 @@ def _empty_distribution_figure(
         xref="paper",
         yref="paper",
         showarrow=False,
-        font={"color": "#94a3b8", "size": 14},
+        font={"color": "#111827", "size": 14},
     )
     figure.update_layout(
         height=300,
         margin={"l": 45, "r": 20, "t": 38, "b": 42},
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
         xaxis={"visible": False},
         yaxis={"visible": False},
     )
     return figure
-
-
-def _visible_axis(title: str) -> dict[str, object]:
-    """Shared high-contrast Plotly axis styling for the dark/light Space themes."""
-    return {
-        "title": {"text": title, "font": {"color": "#60a5fa", "size": 14}},
-        "tickfont": {"color": "#cbd5e1", "size": 12},
-        "gridcolor": "rgba(148,163,184,.28)",
-        "linecolor": "rgba(96,165,250,.72)",
-        "linewidth": 1.3,
-        "mirror": True,
-        "ticks": "outside",
-        "tickcolor": "#60a5fa",
-        "zerolinecolor": "rgba(96,165,250,.45)",
-    }
 
 
 def _report_axis(title: str) -> dict[str, object]:
@@ -2485,6 +2470,9 @@ def _distribution_figure(dataframe: pd.DataFrame, target: str | None) -> go.Figu
     numeric = pd.to_numeric(non_missing, errors="coerce")
     is_numeric = numeric.notna().mean() >= 0.95 and numeric.nunique() > 8
     figure = go.Figure()
+    marker = {"color": "#2454c6", "line": {"color": "#19419e", "width": 1}}
+    xaxis = {**_report_axis(str(target)), "automargin": True}
+    yaxis = {**_report_axis("Datapoints"), "automargin": True}
 
     if is_numeric:
         clean = numeric.dropna()
@@ -2493,31 +2481,20 @@ def _distribution_figure(dataframe: pd.DataFrame, target: str | None) -> go.Figu
             go.Histogram(
                 x=clean,
                 nbinsx=bin_count,
-                marker={
-                    "color": "#6366f1",
-                    "line": {"color": "#a5b4fc", "width": 1},
-                },
-                opacity=0.9,
+                marker=marker,
                 hovertemplate="Range: %{x}<br>Count: %{y}<extra></extra>",
             )
         )
-        xaxis = _visible_axis(str(target))
-        yaxis = _visible_axis("Datapoints")
     else:
         counts = non_missing.astype(str).value_counts().head(30)
         figure.add_trace(
             go.Bar(
                 x=counts.index.tolist(),
                 y=counts.values.tolist(),
-                marker={
-                    "color": "#06b6d4",
-                    "line": {"color": "#67e8f9", "width": 1},
-                },
+                marker=marker,
                 hovertemplate="Class: %{x}<br>Count: %{y}<extra></extra>",
             )
         )
-        xaxis = _visible_axis(str(target))
-        yaxis = _visible_axis("Datapoints")
         xaxis["type"] = "category"
 
     missing = int(values.isna().sum())
@@ -2526,18 +2503,19 @@ def _distribution_figure(dataframe: pd.DataFrame, target: str | None) -> go.Figu
         title={
             "text": f"Target distribution · {subtitle}",
             "x": 0.02,
-            "font": {"color": "#e2e8f0", "size": 15},
+            "font": {"color": "#111827", "size": 15},
         },
         height=300,
         bargap=0.08,
         margin={"l": 62, "r": 22, "t": 52, "b": 58},
-        paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(30,41,59,.52)",
+        template="plotly_white",
+        paper_bgcolor="#ffffff",
+        plot_bgcolor="#ffffff",
         showlegend=False,
         hoverlabel={
-            "bgcolor": "#0f172a",
-            "bordercolor": "#818cf8",
-            "font": {"color": "#f8fafc", "size": 13},
+            "bgcolor": "#ffffff",
+            "bordercolor": "#2454c6",
+            "font": {"color": "#111827", "size": 13},
         },
         xaxis=xaxis,
         yaxis=yaxis,
@@ -5182,7 +5160,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                             preview = gr.Dataframe(
                                 show_label=False,
                                 interactive=False,
-                                wrap=True,
+                                wrap=False,
                                 max_height=330,
                             )
                             distribution_plot = gr.Plot(
