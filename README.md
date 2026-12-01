@@ -25,6 +25,11 @@ Use **Evaluation** to select a dataset and model, follow the evaluation progress
 and open the live log. **Results** contains the diagnosis, PDF preview,
 interactive plots, figures, and result downloads. The desktop banner offers
 CheckML installers for Windows, macOS, and Debian/Ubuntu to run evaluations locally.
+The **Desktop version** selector defaults to the newest installer release. To
+offer another release, add its `checkml-<major>.<minor>.<patch>` installers
+(`.exe`, `.dmg`, and `.deb`) to `downloads/`. Each version is detected when the
+Space starts. The desktop selection is independent of the **CheckML version**
+selector used for web evaluations.
 
 The dashboard follows the layout of the report's results summary page:
 
