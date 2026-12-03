@@ -40,6 +40,11 @@ _startup_log(f"CheckML startup: default version {ROBERT_RUNTIME_REVISION}.")
 
 
 import gradio as gr
+
+from gradio_compat import configure_gradio_asyncio
+
+configure_gradio_asyncio()
+
 import pymupdf
 import numpy as np
 import pandas as pd
