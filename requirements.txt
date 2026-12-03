@@ -1,5 +1,6 @@
 # Web interface
-gradio==6.14.0
+# Gradio is installed from sdk_version in README.md by Hugging Face.
+# For local/CI installation, run: python runtime_config.py --install
 plotly>=6.0,<7
 rdkit>=2024.3,<2027
 pypdf>=5.0,<7

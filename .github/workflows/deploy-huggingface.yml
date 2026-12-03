@@ -18,8 +18,10 @@ jobs:
   validate:
     name: Validate CheckML
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      python-version: ${{ steps.runtime.outputs.python-version }}
 
     steps:
       - name: Checkout the triggering revision and LFS files
@@ -28,25 +30,64 @@ jobs:
           lfs: true
           persist-credentials: false
 
+      - name: Read runtime versions from the Space configuration
+        id: runtime
+        run: python3 runtime_config.py --github-output
+
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: ${{ steps.runtime.outputs.python-version }}
 
       - name: Validate LFS files
         run: git lfs fsck --objects --pointers
 
       - name: Check application syntax
-        run: python -m py_compile app.py backend_versions.py
+        run: python -m py_compile app.py backend_versions.py gradio_compat.py runtime_config.py
 
       - name: Test deployment verification
         run: python -m unittest discover -s .github/tests -v
 
+  startup:
+    name: CheckML startup
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout the candidate revision and LFS files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Match the Space's Python runtime
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ needs.validate.outputs.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            README.md
+
+      - name: Install system libraries used by the Space
+        run: |
+          sudo apt-get update
+          xargs -r -a packages.txt sudo apt-get install --yes --no-install-recommends
+
+      - name: Install the real application dependencies
+        run: python runtime_config.py --install
+
+      - name: Test Gradio event-loop lifecycle
+        run: python -m unittest discover -s .github/runtime_tests -v
+
+      - name: Launch CheckML and reject startup or cleanup errors
+        run: python .github/scripts/check_startup.py
+
   deploy:
     name: Deploy main to Hugging Face
-    needs: validate
+    needs: [validate, startup]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout the triggering revision and LFS files
@@ -58,7 +99,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: ${{ needs.validate.outputs.python-version }}
 
       - name: Record the deployed GitHub revision
         run: |
@@ -96,7 +137,7 @@ jobs:
     if: >-
       always() && needs.validate.result == 'success' &&
       (needs.deploy.result == 'success' || github.event_name == 'pull_request')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout verification code
@@ -117,7 +158,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: '3.12'
+          python-version: ${{ needs.validate.outputs.python-version }}
 
       - name: Verify deployed files, revision, and application health
         env:
