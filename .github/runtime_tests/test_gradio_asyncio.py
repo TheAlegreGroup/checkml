@@ -12,11 +12,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import gradio
 from gradio import queueing, utils
 from gradio_compat import configure_gradio_asyncio
+from runtime_config import read_runtime_config
 
 
 class GradioAsyncioTests(unittest.TestCase):
     def setUp(self):
         configure_gradio_asyncio()
+
+    def test_installed_runtime_matches_the_space_configuration(self):
+        config = read_runtime_config()
+        self.assertEqual(gradio.__version__, config.gradio)
+        self.assertEqual(".".join(map(str, sys.version_info[:3])), config.python)
 
     def test_sync_helpers_do_not_allocate_or_replace_event_loops(self):
         with patch.object(asyncio, "new_event_loop", side_effect=AssertionError("Unused loop created")), patch.object(

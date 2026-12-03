@@ -16,6 +16,7 @@ def configure_gradio_asyncio() -> bool:
     import gradio
     from gradio import queueing, utils
 
+    # This identifies the affected release, not the configured runtime version.
     if gradio.__version__ != "6.14.0":
         return False
     utils.safe_get_lock = asyncio.Lock
