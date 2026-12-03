@@ -45,7 +45,7 @@ jobs:
   startup:
     name: CheckML startup
     needs: validate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - name: Checkout the candidate revision and LFS files
