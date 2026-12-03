@@ -1,0 +1,10 @@
+# Web interface
+gradio==6.14.0
+plotly>=6.0,<7
+rdkit>=2024.3,<2027
+pypdf>=5.0,<7
+pymupdf>=1.24,<2
+reportlab>=4.0,<5
+
+# Base environment for the first published CheckML release.
+robert==2.2.0
