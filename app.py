@@ -652,18 +652,22 @@ CSS = """
     font-weight: 720;
     padding: .65rem 1.1rem;
 }
+.brand-header {
+    gap: .5rem !important;
+}
 .hero {
-    padding: .25rem .7rem;
+    padding: .125rem .7rem;
     text-align: center;
 }
 .brand-logo {
-    --logo-height: clamp(110px, 26vw, 205px);
+    --logo-image-height: clamp(110px, 26vw, 205px);
+    --logo-height: calc(var(--logo-image-height) * .833333);
     background: transparent !important;
     border: 0 !important;
     border-radius: 16px !important;
     box-shadow: none !important;
     height: var(--logo-height) !important;
-    margin: .45rem auto 0 !important;
+    margin: .225rem auto 0 !important;
     max-width: calc(100% - 2rem) !important;
     overflow: hidden !important;
     padding: 0 !important;
@@ -679,10 +683,12 @@ CSS = """
 .brand-logo img {
     background: #ffffff !important;
     border-radius: 16px !important;
+    display: block !important;
     height: var(--logo-height) !important;
-    object-fit: contain !important;
+    margin: 0 auto !important;
+    object-fit: cover !important;
     object-position: center !important;
-    width: 100% !important;
+    width: min(100%, calc(var(--logo-image-height) * 2.666667)) !important;
 }
 .offline-link {
     color: var(--body-text-color-subdued);
@@ -714,18 +720,32 @@ CSS = """
     max-width: 820px;
 }
 #desktop-downloads {
-    align-items: center;
+    align-items: stretch;
     background: #fff !important;
     border: 1px solid var(--checkml-blue-border);
     border-radius: 16px;
-    gap: .75rem 1.2rem;
+    gap: 0 !important;
     margin: .1rem 0 .45rem;
+    overflow: hidden;
+    padding: 0 !important;
+}
+.desktop-download-section {
+    align-items: center;
+    gap: .75rem 1.2rem;
     padding: .9rem 1.1rem;
 }
-.desktop-download-copy h2 {
+.desktop-download-section + .desktop-download-section {
+    border-top: 1px solid var(--checkml-blue-border);
+}
+.desktop-download-copy h2,
+.desktop-download-copy h3 {
     color: var(--body-text-color);
     font-size: 1.12rem;
     margin: 0 0 .25rem;
+}
+.desktop-download-copy h3 {
+    font-size: 1rem;
+    line-height: 1.4;
 }
 .desktop-download-copy p {
     color: var(--body-text-color-subdued);
@@ -757,6 +777,25 @@ CSS = """
 }
 .desktop-download-actions :is(a, button):is(:disabled, [aria-disabled="true"]) {
     opacity: .48;
+}
+.desktop-python-instructions {
+    border-top: 1px solid var(--checkml-blue-border);
+    color: var(--body-text-color);
+    font-size: .9rem;
+    line-height: 1.5;
+    padding: .8rem 1.1rem;
+}
+.desktop-python-instructions p {
+    margin: 0;
+}
+.desktop-python-instructions a {
+    color: var(--checkml-blue);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.desktop-python-instructions a:hover {
+    color: var(--checkml-blue-hover);
 }
 
 #main-navigation > .tab-wrapper,
@@ -877,7 +916,7 @@ CSS = """
     min-width: min(250px, 100%) !important;
 }
 @media (max-width: 860px) {
-    #desktop-downloads > .column { flex-basis: 100% !important; }
+    .desktop-download-section > .column { flex-basis: 100% !important; }
     #result-navigation > .tab-wrapper > .tab-container[role="tablist"] {
         grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
     }
@@ -939,12 +978,12 @@ CSS = """
     margin: -.45rem 0 .7rem !important;
     padding: .55rem .7rem !important;
     box-shadow: 0 2px 7px rgba(245, 158, 11, .18);
-    color: #1f2937 !important;
+    color: var(--body-text-color) !important;
 }
 .dataset-check-confirmation label,
 .dataset-check-confirmation span,
 .dataset-check-confirmation p {
-    color: #1f2937 !important;
+    color: var(--body-text-color) !important;
     font-weight: 400 !important;
     opacity: 1 !important;
 }
@@ -1342,7 +1381,8 @@ CSS = """
     text-align: center;
 }
 .hero-score-documentation-link {
-    margin: .95rem 0 .75rem;
+    font-weight: 650;
+    margin: .2rem 0 .375rem;
 }
 .checkml-help-link {
     color: var(--body-text-color-subdued);
@@ -1429,7 +1469,7 @@ CSS = """
 }
 .structure-frame [hidden] { display: none !important; }
 .structure-placeholder {
-    color: #64748b;
+    color: var(--body-text-color);
     font-size: .9rem;
     padding: 2rem;
     text-align: center;
@@ -1468,7 +1508,7 @@ CSS = """
     }
 }
 .footer {
-    color: #64748b;
+    color: var(--body-text-color);
     font-size: .86rem;
     padding: 1.8rem .4rem .6rem;
     text-align: center;
@@ -1985,8 +2025,8 @@ def _input_check_panel(
     rejected_markup = (
         "<p><strong>The CSV was rejected and removed.</strong> "
         f"The online version accepts up to {MAX_ROWS:,} entries and "
-        f"{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the "
-        f"{DESKTOP_DOWNLOAD_LINK} to run CheckML offline.</p>"
+        f"{MAX_DESCRIPTORS:,} descriptors. For larger databases, "
+        'use any of the three offline CheckML options.</p>'
         if rejected
         else ""
     )
@@ -5107,68 +5147,82 @@ threading.Thread(target=_periodic_cleanup, name="checkml-cleanup", daemon=True).
 # delete_cache: Gradio's own copies of the uploaded files are removed with the
 # same lifetime as the jobs (checked every hour), as stated in the privacy note
 with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
-    gr.HTML(
-        '<div class="space-topbar">The Alegre Group · CheckML</div>',
-        container=False,
-    )
-    gr.Image(
-        value=str(LOGO_PATH),
-        show_label=False,
-        interactive=False,
-        height=205,
-        buttons=[],
-        elem_classes="brand-logo",
-    )
-    gr.HTML(
-        """
-        <div class="hero">
-          <p>
-            Evaluate an existing chemical machine-learning model without
-            reoptimizing it. CheckML supports compatible scikit-learn algorithms
-            and linear models with numerical descriptors. Review interpolation
-            and boundary robustness scores, severe and moderate warnings, and
-            predictions.
-          </p>
-          <div class="score-documentation-link hero-score-documentation-link">
-            Want to know how these scores are calculated?
-            <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
-               target="_blank" rel="noopener noreferrer">CheckML score</a>.
-          </div>
-        </div>
-        """,
-        container=False,
-    )
+    with gr.Column(elem_classes="brand-header"):
+        gr.HTML(
+            '<div class="space-topbar">The Alegre Group · CheckML</div>',
+            container=False,
+        )
+        gr.Image(
+            value=str(LOGO_PATH),
+            show_label=False,
+            interactive=False,
+            height=171,
+            buttons=[],
+            elem_classes="brand-logo",
+        )
+        gr.HTML(
+            """
+            <div class="hero">
+              <div class="score-documentation-link hero-score-documentation-link">
+                New to CheckML model evaluations?
+                <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
+                   target="_blank" rel="noopener noreferrer">See our documentation.</a>
+              </div>
+            </div>
+            """,
+            container=False,
+        )
 
-    with gr.Row(elem_id="desktop-downloads"):
-        with gr.Column(scale=2, min_width=230):
-            gr.HTML(
-                '<div class="desktop-download-copy">'
-                '<h2>CheckML version</h2>'
-                '<p>Your choice sets the version used for web evaluations and desktop downloads.</p>'
-                '</div>',
-                container=False,
-            )
-        with gr.Column(scale=3, min_width=0):
-            checkml_version = gr.Dropdown(
-                label="Version for web and desktop",
-                choices=BACKENDS.version_ids,
-                value=BACKENDS.default_id,
-                interactive=True,
-                info="To reproduce a published report, select the version printed on it.",
-                elem_id="checkml-version",
-            )
-            with gr.Row(elem_classes="desktop-download-actions"):
-                desktop_downloads = []
-                default_installers = DESKTOP_RELEASES.get(BACKENDS.default_id, {})
-                for label, suffix, icon in DESKTOP_PLATFORMS:
-                    desktop_downloads.append(gr.DownloadButton(
-                        label=label,
-                        value=default_installers.get(suffix),
-                        icon=str(icon),
-                        interactive=suffix in default_installers,
-                        scale=1,
-                        min_width=0,
-                    ))
+    with gr.Column(elem_id="desktop-downloads", min_width=0):
+        with gr.Row(elem_classes="desktop-download-section"):
+            with gr.Column(scale=2, min_width=230):
+                gr.HTML(
+                    '<div class="desktop-download-copy">'
+                    '<h2>CheckML version</h2>'
+                    '<p>Your choice sets the version used for web evaluations and desktop downloads.</p>'
+                    '</div>',
+                    container=False,
+                )
+            with gr.Column(scale=3, min_width=0):
+                checkml_version = gr.Dropdown(
+                    label="Version for web and desktop",
+                    choices=BACKENDS.version_ids,
+                    value=BACKENDS.default_id,
+                    interactive=True,
+                    info="To reproduce a published report, select the version printed on it.",
+                    elem_id="checkml-version",
+                )
+
+        with gr.Row(elem_classes="desktop-download-section"):
+            with gr.Column(scale=2, min_width=230):
+                gr.HTML(
+                    '<div class="desktop-download-copy">'
+                    '<h3>Download executables for offline execution</h3>'
+                    '</div>',
+                    container=False,
+                )
+            with gr.Column(scale=3, min_width=0):
+                with gr.Row(elem_classes="desktop-download-actions"):
+                    desktop_downloads = []
+                    default_installers = DESKTOP_RELEASES.get(BACKENDS.default_id, {})
+                    for label, suffix, icon in DESKTOP_PLATFORMS:
+                        desktop_downloads.append(gr.DownloadButton(
+                            label=label,
+                            value=default_installers.get(suffix),
+                            icon=str(icon),
+                            interactive=suffix in default_installers,
+                            scale=1,
+                            min_width=0,
+                        ))
+
+        gr.HTML(
+            '<div class="desktop-python-instructions"><p>'
+            '<strong>For Python or command line offline execution,</strong> '
+            '<a href="https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html" '
+            'target="_blank" rel="noopener noreferrer">follow these instructions.</a>'
+            '</p></div>',
+            container=False,
+        )
 
     checkml_version.change(
         fn=_update_desktop_downloads,
@@ -5196,14 +5250,14 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                     with gr.Accordion("Dataset requirements and privacy", open=True):
                         gr.HTML(
                             '<ul class="dataset-info-list">'
-                            '<li>New to CheckML or need more information? <a '
+                            '<li>New to CheckML? <a '
                             'href="https://robert.readthedocs.io/en/latest/Report/checkml_database.html" '
                             'target="_blank" rel="noopener noreferrer">Follow the step-by-step '
                             'guide to prepare a database.</a></li>'
                             f'<li>The online version accepts up to {MAX_ROWS:,} entries and '
-                            f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, use the '
-                            f'{DESKTOP_DOWNLOAD_LINK} to run CheckML offline.</li>'
-                            '<li>To obtain the CheckML score, upload the CSV <strong>without</strong> '
+                            f'{MAX_DESCRIPTORS:,} descriptors. For larger databases, '
+                            'use any of the three offline CheckML options.</li>'
+                            '<li>To obtain the CheckML score, upload the CSV without '
                             'partition information. A <code>Set</code> column with <code>Test</code> rows '
                             'evaluates your own test set instead, but the report then has no score '
                             f'({_docs_link("model-evaluation-with-user-defined-data-partitions", "details")}).</li>'
@@ -5213,7 +5267,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                             f'and are deleted automatically after {max(1, round(JOB_TTL_SECONDS / 3600)):d} '
                             'hours. This is a public service: do not upload confidential or unpublished '
                             'data you are not allowed to share. For those, use the '
-                            f'{DESKTOP_DOWNLOAD_LINK} to run CheckML entirely on your computer.</div>'
+                            '<strong>offline options</strong> to run CheckML entirely on your computer.</div>'
                         )
                     training_file = gr.File(
                         label="Complete model dataset (.csv)",
@@ -5690,6 +5744,9 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
 if __name__ == "__main__":
     theme = gr.themes.Soft(primary_hue="blue", neutral_hue="slate").set(
         body_background_fill="#ffffff",
+        body_text_color="#000000",
+        body_text_color_subdued="#000000",
+        block_info_text_color="#000000",
         background_fill_primary="#ffffff",
         block_background_fill="#ffffff",
         button_primary_background_fill="#2454c6",
