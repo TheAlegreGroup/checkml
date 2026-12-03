@@ -164,9 +164,11 @@ privacy note and points to the CheckML desktop installers.
 
 [GitHub](https://github.com/TheAlegreGroup/checkml) is the source repository.
 Create a development branch and open a pull request against `main`. The
-deployment workflow checks Python syntax and Git LFS files on pull requests;
-it deploys only after changes reach `main`. The branch rules require another
-developer's approval before merging.
+deployment workflow checks Python syntax, Git LFS files, and the deployment
+verifier's tests on pull requests. A separate check verifies that the current
+PR base on `main` is deployed to Hugging Face and running. These two checks
+must pass, the PR must be up to date with `main`, and another developer must
+approve before merging. Unmerged application changes are not deployed.
 
 Every push to `main` automatically uploads the application to the existing
 [Hugging Face Space](https://huggingface.co/spaces/alegregroup/CheckML).
@@ -181,5 +183,10 @@ Git commits. Existing Space history is retained; new deployments have their
 own commits. Files removed from GitHub are removed from the deployment, and
 Git metadata and GitHub configuration are excluded. The deployed
 `.checkml-deployment.json` records the originating GitHub commit and workflow
-run. A successful workflow verifies that revision was published; the Space
-then rebuilds and must return to **Running** before serving the new version.
+run. After an upload, verification waits up to 15 minutes for that exact Space
+revision to reach **Running**, compares the deployed file list and SHA-256
+file hashes against GitHub (including LFS contents), and checks that the
+Gradio application responds. Missing, changed, or stale files and failed
+builds fail the workflow. The same verification checks the deployed base
+revision on PRs, so a failed deployment prevents subsequent PRs from merging.
+The checks use public read access and do not expose deployment secrets to PRs.

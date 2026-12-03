@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Validate CheckML and deploy main
+  validate:
+    name: Validate CheckML
     if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -39,8 +39,28 @@ jobs:
       - name: Check application syntax
         run: python -m py_compile app.py backend_versions.py
 
+      - name: Test deployment verification
+        run: python -m unittest discover -s .github/tests -v
+
+  deploy:
+    name: Deploy main to Hugging Face
+    needs: validate
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout the triggering revision and LFS files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
       - name: Record the deployed GitHub revision
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         run: |
           python - <<'PY'
           import json
@@ -61,7 +81,6 @@ jobs:
       # Use HTTP uploads because GitHub uses SHA-256 and the Space uses SHA-1.
       # Pull requests validate only; production uploads require main.
       - name: Deploy to the existing Hugging Face Space
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: huggingface/hub-sync@fdffea8e04104d0bd4e3181c5feb3025f0433ff5 # v0.3.0
         with:
           github_repo_id: ${{ github.repository }}
@@ -71,22 +90,41 @@ jobs:
           hf_token: ${{ secrets.HF_TOKEN }}
           delete_removed: 'true'
 
-      - name: Verify the published GitHub revision
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from urllib.request import urlopen
+  verify-deployment:
+    name: Verify Hugging Face deployment
+    needs: [validate, deploy]
+    if: >-
+      always() && needs.validate.result == 'success' &&
+      (needs.deploy.result == 'success' || github.event_name == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout verification code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: verification
+          persist-credentials: false
 
-          url = (
-              "https://huggingface.co/spaces/alegregroup/CheckML/resolve/main/"
-              f'.checkml-deployment.json?run={os.environ["GITHUB_RUN_ID"]}'
-          )
-          with urlopen(url, timeout=60) as response:
-              deployed = json.load(response)
-          if deployed["commit"] != os.environ["GITHUB_SHA"]:
-              raise SystemExit("The Space does not contain the expected GitHub revision.")
-          print(f'Published GitHub commit: {deployed["commit"]}')
-          print("Space: https://huggingface.co/spaces/alegregroup/CheckML")
-          PY
+      # On PRs verify the already-deployed base, not unmerged application changes.
+      - name: Checkout the expected main revision and LFS files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: deployed-source
+          lfs: true
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Verify deployed files, revision, and application health
+        env:
+          EXPECTED_COMMIT: ${{ github.event.pull_request.base.sha || github.sha }}
+        run: |
+          python verification/.github/scripts/verify_hf_deployment.py \
+            --source-dir deployed-source \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --github-repository "$GITHUB_REPOSITORY" \
+            --timeout 900
