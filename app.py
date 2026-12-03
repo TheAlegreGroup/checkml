@@ -638,19 +638,27 @@ CSS = """
     --checkml-blue-hover: #19419e;
     --checkml-blue-soft: #eff5ff;
     --checkml-blue-border: #cfddf6;
-    background: #fff !important;
+    --checkml-canvas: #f4f6fa;
+    --checkml-surface: #ffffff;
+    --checkml-line: #dfe5ef;
+    --checkml-shadow: 0 4px 20px rgba(27, 45, 76, .045);
+    background: var(--checkml-canvas) !important;
     color-scheme: light;
     max-width: 1420px !important;
     margin: 0 auto !important;
     padding: 0 clamp(.25rem, 1.2vw, 1rem) !important;
     width: 100% !important;
+    min-height: 100vh;
 }
 .gradio-container .app {
     padding-inline: clamp(.55rem, 2.2vw, 2rem);
+    padding-top: 1.25rem;
+    padding-bottom: 1.5rem;
+    gap: 1.25rem;
 }
 .space-topbar {
     align-items: center;
-    border-bottom: 1px solid var(--checkml-blue-border);
+    border-bottom: 1px solid var(--checkml-line);
     color: var(--checkml-blue);
     display: flex;
     font-size: .79rem;
@@ -658,7 +666,12 @@ CSS = """
     padding: .65rem 1.1rem;
 }
 .brand-header {
-    gap: .5rem !important;
+    background: var(--checkml-surface);
+    border: 1px solid var(--checkml-line);
+    border-radius: 20px;
+    box-shadow: var(--checkml-shadow);
+    gap: .375rem !important;
+    padding: .2rem .75rem .65rem;
 }
 .hero {
     padding: .125rem .7rem;
@@ -726,9 +739,10 @@ CSS = """
 }
 #desktop-downloads {
     align-items: stretch;
-    background: #fff !important;
-    border: 1px solid var(--checkml-blue-border);
+    background: var(--checkml-surface) !important;
+    border: 1px solid var(--checkml-line);
     border-radius: 16px;
+    box-shadow: var(--checkml-shadow);
     gap: 0 !important;
     margin: .1rem 0 .45rem;
     overflow: hidden;
@@ -737,10 +751,10 @@ CSS = """
 .desktop-download-section {
     align-items: center;
     gap: .75rem 1.2rem;
-    padding: .9rem 1.1rem;
+    padding: 1rem 1.25rem;
 }
 .desktop-download-section + .desktop-download-section {
-    border-top: 1px solid var(--checkml-blue-border);
+    border-top: 1px solid var(--checkml-line);
 }
 .desktop-download-copy h2,
 .desktop-download-copy h3 {
@@ -752,10 +766,13 @@ CSS = """
     font-size: 1rem;
     line-height: 1.4;
 }
+.desktop-download-copy :is(h2, h3) {
+    font-weight: 650;
+}
 .desktop-download-copy p {
     color: var(--body-text-color-subdued);
     font-size: .87rem;
-    line-height: 1.35;
+    line-height: 1.5;
     margin: 0;
 }
 .desktop-download-actions {
@@ -763,19 +780,21 @@ CSS = """
     gap: .45rem !important;
 }
 .desktop-download-actions :is(a, button) {
-    background: var(--checkml-blue) !important;
-    border: 1px solid var(--checkml-blue) !important;
+    background: var(--checkml-surface) !important;
+    border: 1px solid #cbd5e1 !important;
     border-radius: 10px !important;
-    color: #fff !important;
+    box-shadow: none !important;
+    color: var(--body-text-color) !important;
     font-size: .9rem !important;
     font-weight: 700 !important;
     min-height: 44px;
 }
 .desktop-download-actions :is(a, button):hover {
-    background: var(--checkml-blue-hover) !important;
-    border-color: var(--checkml-blue-hover) !important;
+    background: var(--checkml-blue-soft) !important;
+    border-color: var(--checkml-blue) !important;
 }
 .desktop-download-actions img {
+    filter: brightness(0);
     flex-shrink: 0;
     width: 18px;
     height: 18px;
@@ -784,11 +803,11 @@ CSS = """
     opacity: .48;
 }
 .desktop-python-instructions {
-    border-top: 1px solid var(--checkml-blue-border);
+    border-top: 1px solid var(--checkml-line);
     color: var(--body-text-color);
     font-size: .9rem;
     line-height: 1.5;
-    padding: .8rem 1.1rem;
+    padding: .85rem 1.25rem;
 }
 .desktop-python-instructions p {
     margin: 0;
@@ -811,8 +830,8 @@ CSS = """
     padding-bottom: 0;
 }
 #main-navigation > .tab-wrapper > .tab-container[role="tablist"] {
-    background: var(--checkml-blue-soft);
-    border: 1px solid var(--checkml-blue-border);
+    background: var(--checkml-surface);
+    border: 1px solid var(--checkml-line);
     border-radius: 13px;
     gap: .4rem;
     height: auto !important;
@@ -821,6 +840,10 @@ CSS = """
 #main-navigation > .tab-wrapper > .tab-container[role="tablist"]::after,
 #result-navigation > .tab-wrapper > .tab-container[role="tablist"]::after {
     display: none;
+}
+#main-navigation > .tab-wrapper button[aria-selected="true"]::after,
+#result-navigation > .tab-wrapper button[aria-selected="true"]::after {
+    display: none !important;
 }
 #main-navigation > .tab-wrapper > .tab-container[role="tablist"] button {
     border: 0 !important;
@@ -844,9 +867,10 @@ CSS = """
 }
 .page-heading h1 {
     color: var(--body-text-color);
-    font-size: clamp(1.65rem, 3vw, 2.3rem);
+    font-size: clamp(1.55rem, 2.4vw, 1.9rem);
     letter-spacing: -.035em;
     line-height: 1.1;
+    font-weight: 700;
     margin: 0;
 }
 .page-heading p {
@@ -915,7 +939,7 @@ CSS = """
 #result-navigation > .tab-wrapper > .tab-container[role="tablist"] button[aria-selected="true"] {
     background: var(--checkml-blue-soft) !important;
     border-color: var(--checkml-blue) !important;
-    box-shadow: inset 0 -3px var(--checkml-blue);
+    box-shadow: none;
 }
 .plot-inspector {
     min-width: min(250px, 100%) !important;
@@ -934,6 +958,12 @@ CSS = """
 }
 .section-title {
     margin-top: .35rem;
+}
+.section-title h3 {
+    font-size: 1.04rem;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.4;
 }
 .dataset-limit-note {
     color: var(--body-text-color-subdued);
@@ -962,14 +992,148 @@ CSS = """
     text-underline-offset: 2px;
 }
 .workspace-card {
-    background: #fff !important;
-    border: 1px solid var(--border-color-primary);
+    background: var(--checkml-surface) !important;
+    border: 1px solid var(--checkml-line);
     border-radius: 16px;
-    box-shadow: 0 3px 12px rgba(15, 38, 84, .05);
-    padding: 1rem 1.05rem .9rem;
+    box-shadow: var(--checkml-shadow);
+    padding: 1.25rem;
+}
+.setup-row {
+    align-items: start;
+    display: grid !important;
+    gap: 1.25rem !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.setup-row > .workspace-card:first-child {
+    align-items: start;
+    display: grid !important;
+    gap: 1rem !important;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.setup-row > .workspace-card:first-child > .section-title,
+.setup-row > .workspace-card:first-child > :has(.dataset-info-list),
+.setup-row > .workspace-card:first-child > #dataset-preview {
+    grid-column: 1 / -1;
+}
+.setup-row > .workspace-card:first-child > .block:has(> button[aria-dropeffect="copy"]) {
+    background: #f8faff !important;
+    border: 1px dashed #b5c5df !important;
+    border-radius: 12px;
+    min-height: 190px;
+}
+.workspace-card .label-wrap {
+    border-radius: 8px;
+    font-weight: 600;
+    min-height: 44px;
+    position: relative;
+    z-index: 1;
+}
+.workspace-card [data-testid="accordion-content"] {
+    margin-top: -.5rem;
+}
+.workspace-card .block:has(.dataset-info-list) > [data-testid="accordion-content"] {
+    margin-top: -1.25rem;
+}
+#dataset-preview > .label-wrap {
+    background: var(--checkml-blue-soft) !important;
+    border: 1px solid var(--checkml-blue-border);
+    min-height: 64px;
+    padding: .65rem .85rem !important;
+}
+#dataset-preview > .label-wrap:hover {
+    background: #e4edfc !important;
+    border-color: var(--checkml-blue);
+}
+#dataset-preview > .label-wrap > span:first-child {
+    align-items: center;
+    column-gap: .65rem;
+    display: grid;
+    flex: 1;
+    grid-template-columns: 32px minmax(0, 1fr);
+    min-width: 0;
+    text-align: left;
+}
+#dataset-preview > .label-wrap > span:first-child::before {
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232454c6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4v16h16M8 16v-4m4 4V8m4 8v-6'/%3E%3C/svg%3E") center / 23px no-repeat;
+    border-radius: 8px;
+    content: "";
+    grid-row: 1 / span 2;
+    height: 32px;
+    width: 32px;
+}
+#dataset-preview > .label-wrap > span:first-child::after {
+    color: var(--body-text-color);
+    content: "Click to view the data table and target distribution";
+    font-size: .8rem;
+    font-weight: 400;
+    grid-column: 2;
+    line-height: 1.4;
+    margin-top: .15rem;
+}
+#dataset-preview > .label-wrap.open > span:first-child::after {
+    content: "Click to collapse the preview";
+}
+#dataset-preview > [data-testid="accordion-content"] {
+    margin-top: 0;
+}
+.workspace-card .label-wrap:focus-visible,
+.gradio-container :is(button, a, input, textarea, select):focus-visible {
+    outline: 2px solid var(--checkml-blue) !important;
+    outline-offset: 3px;
 }
 .dataset-checks-card {
+    align-self: start;
+    gap: .65rem !important;
+    min-height: 0 !important;
     width: 100%;
+}
+.dataset-checks-card > .block:has(.html-container .prose:empty) {
+    display: none;
+}
+.dataset-checks-card .html-container {
+    /* Align status messages with the confirmation boxes below them. */
+    padding-inline: 0 !important;
+}
+.dataset-checks-card .form:has(> .dataset-check-confirmation) {
+    gap: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+.setup-row > .workspace-card:first-child:has(.input-status-panel.pass) > .block,
+.setup-row > .workspace-card:first-child:has(.input-status-panel.pass) > .dataset-checks-card {
+    grid-column: 1 / -1;
+}
+.setup-row > .workspace-card {
+    min-width: 0 !important;
+}
+@media (max-width: 900px) {
+    .setup-row,
+    .setup-row > .workspace-card:first-child {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 500px) {
+    .gradio-container .app {
+        padding-inline: .25rem;
+        padding-top: .75rem;
+        gap: 1rem;
+    }
+    .workspace-card {
+        padding: 1rem;
+    }
+    .brand-header {
+        padding-inline: .25rem;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .gradio-container *,
+    .gradio-container *::before,
+    .gradio-container *::after {
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
 }
 .dataset-checks-card .form,
 .dataset-checks-card .block {
@@ -1071,7 +1235,7 @@ CSS = """
 .config-accordion {
     border-radius: 13px !important;
     border-width: 1px !important;
-    box-shadow: 0 5px 16px rgba(15, 23, 42, .10) !important;
+    box-shadow: none !important;
     margin-top: .7rem !important;
     overflow: hidden !important;
     transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
@@ -1086,40 +1250,18 @@ CSS = """
 .config-accordion .label-wrap:hover,
 .config-accordion > button:hover,
 .config-accordion > summary:hover {
-    filter: brightness(1.16);
+    background: #f5f7fb !important;
 }
-.optional-accordion {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #7c3aed 8%) !important;
-    border-color: color-mix(in srgb, var(--border-color-primary) 50%, #8b5cf6 50%) !important;
-    box-shadow: inset 4px 0 0 #8b5cf6, 0 5px 16px rgba(15,23,42,.10) !important;
-}
-.optional-accordion .label-wrap,
-.optional-accordion > button,
-.optional-accordion > summary {
-    background: color-mix(in srgb, var(--block-background-fill) 82%, #7c3aed 18%) !important;
-    color: color-mix(in srgb, var(--body-text-color) 82%, #a78bfa 18%) !important;
-}
-.validation-accordion {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #0891b2 8%) !important;
-    border-color: color-mix(in srgb, var(--border-color-primary) 50%, #06b6d4 50%) !important;
-    box-shadow: inset 4px 0 0 #06b6d4, 0 5px 16px rgba(15,23,42,.10) !important;
-}
-.validation-accordion .label-wrap,
-.validation-accordion > button,
-.validation-accordion > summary {
-    background: color-mix(in srgb, var(--block-background-fill) 82%, #0891b2 18%) !important;
-    color: color-mix(in srgb, var(--body-text-color) 82%, #22d3ee 18%) !important;
-}
+.optional-accordion,
+.validation-accordion,
 .models-accordion {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #d97706 8%) !important;
-    border-color: color-mix(in srgb, var(--border-color-primary) 50%, #f59e0b 50%) !important;
-    box-shadow: inset 4px 0 0 #f59e0b, 0 5px 16px rgba(15,23,42,.10) !important;
+    background: var(--checkml-surface) !important;
+    border-color: var(--checkml-line) !important;
 }
-.models-accordion .label-wrap,
-.models-accordion > button,
-.models-accordion > summary {
-    background: color-mix(in srgb, var(--block-background-fill) 82%, #d97706 18%) !important;
-    color: color-mix(in srgb, var(--body-text-color) 82%, #fbbf24 18%) !important;
+:is(.optional-accordion, .validation-accordion, .models-accordion) .label-wrap,
+:is(.optional-accordion, .validation-accordion, .models-accordion) > button,
+:is(.optional-accordion, .validation-accordion, .models-accordion) > summary {
+    color: var(--body-text-color);
 }
 /* The scikit-learn catalogue is longer than a viewport on many screens.
    Keep its menu inside a scrollable, foreground layer instead of clipping it
@@ -1153,13 +1295,13 @@ CSS = """
     background-clip: padding-box;
 }
 .config-accordion:has([aria-expanded="true"]) {
-    border-width: 2px !important;
-    box-shadow: inset 4px 0 0 currentColor, 0 10px 28px rgba(15,23,42,.18) !important;
+    border-color: var(--checkml-blue-border) !important;
+    box-shadow: 0 0 0 2px rgba(36, 84, 198, .06) !important;
 }
 .config-accordion:has([aria-expanded="true"]) .label-wrap,
 .config-accordion:has([aria-expanded="true"]) > button,
 .config-accordion:has([aria-expanded="true"]) > summary {
-    filter: brightness(1.22);
+    background: #f8faff !important;
 }
 /* Keep long estimator parameter lists usable in the normal page view. */
 #model-parameters-table,
@@ -1495,14 +1637,15 @@ CSS = """
     border: 0 !important;
     box-shadow: 0 4px 12px rgba(36, 84, 198, .18) !important;
     flex: 1 1 150px !important;
-    min-height: 42px;
+    min-height: 46px;
 }
 #run-button:disabled { opacity: .58; }
 #stop-button {
     background: #fff !important;
-    border-color: var(--checkml-blue) !important;
+    border: 1px solid var(--checkml-line) !important;
     color: var(--checkml-blue) !important;
     flex: 0 1 85px !important;
+    min-height: 46px;
 }
 #run-button:not(:disabled):hover { background: var(--checkml-blue-hover) !important; }
 #stop-button:hover { background: var(--checkml-blue-soft) !important; }
@@ -1581,7 +1724,7 @@ CSS = """
 .subscore-help { color: var(--body-text-color-subdued); font-size: .8rem; }
 .checkml-version-line { color: var(--body-text-color-subdued); font-size: .85rem; margin: -.3rem 0 .6rem; }
 .privacy-note {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #2563eb 8%);
+    background: #f5f7fb;
     border-left: 4px solid #2563eb;
     border-radius: 8px;
     font-size: .88rem;
@@ -1730,13 +1873,12 @@ CHECK_CONFIRMATIONS_JS = r"""
 }
 """
 
-# Keep opening the accordion separate from updating its children. Gradio 6.14
-# can stall the browser when the same response updates both.
-TOGGLE_DATASET_PREVIEW_JS = r"""
-(preview) => {
+# Keep collapse separate from child updates to avoid Gradio 6.14 rendering stalls.
+# Each upload starts collapsed; users explicitly open the preview when needed.
+COLLAPSE_DATASET_PREVIEW_JS = r"""
+() => {
     const toggle = document.querySelector("#dataset-preview button.label-wrap");
-    const shouldOpen = Boolean(preview?.data?.length);
-    if (toggle && toggle.classList.contains("open") !== shouldOpen) toggle.click();
+    if (toggle && toggle.classList.contains("open")) toggle.click();
     return [];
 }
 """
@@ -5548,7 +5690,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
     )
     for dataset_event in (upload_event, clear_event):
         dataset_event.success(
-            fn=None, inputs=[preview], js=TOGGLE_DATASET_PREVIEW_JS, queue=False,
+            fn=None, inputs=None, js=COLLAPSE_DATASET_PREVIEW_JS, queue=False,
         )
 
     # Upload sets these values and their warnings together. Only user edits
@@ -5747,13 +5889,40 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
 
 
 if __name__ == "__main__":
-    theme = gr.themes.Soft(primary_hue="blue", neutral_hue="slate").set(
-        body_background_fill="#ffffff",
+    theme = gr.themes.Soft(
+        primary_hue="blue",
+        neutral_hue="slate",
+        font=["Inter", "ui-sans-serif", "system-ui", "Segoe UI", "sans-serif"],
+        font_mono=["ui-monospace", "Consolas", "monospace"],
+    ).set(
+        body_background_fill="#f4f6fa",
         body_text_color="#000000",
         body_text_color_subdued="#000000",
         block_info_text_color="#000000",
-        background_fill_primary="#ffffff",
+        background_fill_primary="#f4f6fa",
+        background_fill_secondary="#f8fafc",
         block_background_fill="#ffffff",
+        block_border_color="#dfe5ef",
+        block_border_width="0px",
+        block_shadow="none",
+        block_label_background_fill="transparent",
+        block_label_text_color="#000000",
+        block_label_padding="0px",
+        block_label_radius="0px",
+        block_label_text_weight="600",
+        block_title_background_fill="transparent",
+        block_title_text_color="#000000",
+        block_title_text_weight="600",
+        input_background_fill="#f8fafc",
+        input_background_fill_focus="#ffffff",
+        input_border_color="#cbd5e1",
+        input_border_width="1px",
+        input_border_color_focus="#2454c6",
+        input_radius="10px",
+        input_shadow="none",
+        input_shadow_focus="0 0 0 3px rgba(36,84,198,.12)",
+        button_primary_shadow="none",
+        button_secondary_shadow="none",
         button_primary_background_fill="#2454c6",
         button_primary_background_fill_hover="#19419e",
         button_primary_text_color="#ffffff",
