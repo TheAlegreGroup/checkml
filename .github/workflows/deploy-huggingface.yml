@@ -1,0 +1,92 @@
+name: Deploy CheckML to Hugging Face
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checkml-huggingface-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate CheckML and deploy main
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout the triggering revision and LFS files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+
+      - name: Validate LFS files
+        run: git lfs fsck --objects --pointers
+
+      - name: Check application syntax
+        run: python -m py_compile app.py backend_versions.py
+
+      - name: Record the deployed GitHub revision
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          source = {
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "commit": os.environ["GITHUB_SHA"],
+              "run_url": (
+                  f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}'
+                  f'/actions/runs/{os.environ["GITHUB_RUN_ID"]}'
+              ),
+          }
+          Path(".checkml-deployment.json").write_text(json.dumps(source, indent=2) + "\n")
+          PY
+
+      # Use HTTP uploads because GitHub uses SHA-256 and the Space uses SHA-1.
+      # Pull requests validate only; production uploads require main.
+      - name: Deploy to the existing Hugging Face Space
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: huggingface/hub-sync@fdffea8e04104d0bd4e3181c5feb3025f0433ff5 # v0.3.0
+        with:
+          github_repo_id: ${{ github.repository }}
+          huggingface_repo_id: alegregroup/CheckML
+          repo_type: space
+          space_sdk: gradio
+          hf_token: ${{ secrets.HF_TOKEN }}
+          delete_removed: 'true'
+
+      - name: Verify the published GitHub revision
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          from urllib.request import urlopen
+
+          url = (
+              "https://huggingface.co/spaces/alegregroup/CheckML/resolve/main/"
+              f'.checkml-deployment.json?run={os.environ["GITHUB_RUN_ID"]}'
+          )
+          with urlopen(url, timeout=60) as response:
+              deployed = json.load(response)
+          if deployed["commit"] != os.environ["GITHUB_SHA"]:
+              raise SystemExit("The Space does not contain the expected GitHub revision.")
+          print(f'Published GitHub commit: {deployed["commit"]}')
+          print("Space: https://huggingface.co/spaces/alegregroup/CheckML")
+          PY

@@ -159,3 +159,27 @@ and are deleted automatically after `ROBERT_JOB_TTL_SECONDS` (6 hours by
 default, checked every hour, including Gradio's own upload cache). Do not
 upload confidential data to a public Space. The interface shows the same
 privacy note and points to the CheckML desktop installers.
+
+## Development and deployment
+
+[GitHub](https://github.com/TheAlegreGroup/checkml) is the source repository.
+Create a development branch and open a pull request against `main`. The
+deployment workflow checks Python syntax and Git LFS files on pull requests;
+it deploys only after changes reach `main`. The branch rules require another
+developer's approval before merging.
+
+Every push to `main` automatically uploads the application to the existing
+[Hugging Face Space](https://huggingface.co/spaces/alegregroup/CheckML).
+You can also select **Run workflow** on `main` in
+[GitHub Actions](https://github.com/TheAlegreGroup/checkml/actions/workflows/deploy-huggingface.yml)
+to redeploy it. The workflow uses the repository's `HF_TOKEN` secret. The
+previously configured `HF_USERNAME` secret is not needed for HTTP uploads.
+
+GitHub uses SHA-256 objects and the Space uses SHA-1, so deployment uploads file
+contents through Hugging Face's official `hub-sync` action rather than pushing
+Git commits. Existing Space history is retained; new deployments have their
+own commits. Files removed from GitHub are removed from the deployment, and
+Git metadata and GitHub configuration are excluded. The deployed
+`.checkml-deployment.json` records the originating GitHub commit and workflow
+run. A successful workflow verifies that revision was published; the Space
+then rebuilds and must return to **Running** before serving the new version.
