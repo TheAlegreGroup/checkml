@@ -83,9 +83,56 @@ jobs:
       - name: Launch CheckML and reject startup or cleanup errors
         run: python .github/scripts/check_startup.py
 
+  interface:
+    name: CheckML interface and evaluation
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the candidate revision and LFS files
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          lfs: true
+          persist-credentials: false
+
+      - name: Match the Space's Python runtime
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ needs.validate.outputs.python-version }}
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            README.md
+            .github/requirements-interface.txt
+
+      - name: Install system libraries used by the Space
+        run: |
+          sudo apt-get update
+          xargs -r -a packages.txt sudo apt-get install --yes --no-install-recommends
+
+      - name: Install the real application and browser-test dependencies
+        run: |
+          python runtime_config.py --install
+          python -m pip install -r .github/requirements-interface.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Test the interface, database handling, and real evaluations
+        env:
+          PYTHONUTF8: '1'
+        run: python .github/scripts/check_interface.py --artifacts "${{ runner.temp }}/checkml-interface-artifacts"
+
+      - name: Save browser traces, screenshots, downloads, and server logs
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: checkml-interface-artifacts
+          path: ${{ runner.temp }}/checkml-interface-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+
   deploy:
     name: Deploy main to Hugging Face
-    needs: [validate, startup]
+    needs: [validate, startup, interface]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
