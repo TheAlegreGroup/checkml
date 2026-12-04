@@ -155,6 +155,25 @@ class InterfaceTests(BrowserCase):
                 else:
                     expect(button).to_be_disabled()
 
+    def test_problem_type_switching_and_regression_only_model_guard(self):
+        source = self.artifacts / "classification.csv"
+        dataset(source, classification=True)
+        self.upload(source)
+        expect(self.page.locator("#target-column input")).to_be_enabled(timeout=60_000)
+        self.page.locator("#problem-type").get_by_role("radio", name="Classification", exact=True).check()
+        expect(self.page.locator("#model-source input")).to_have_value("Pick a scikit-learn model")
+        self.confirm_scope()
+        expect(self.page.locator("#sklearn-estimator")).to_be_visible()
+        self.select("sklearn-estimator", "LogisticRegression")
+        self.select("model-source", "Default (multivariate linear model, MVL)")
+        expect(self.page.locator(".input-status-panel.fail")).to_contain_text("cannot be used for classification")
+        expect(self.page.locator("#run-button")).to_be_disabled()
+        self.select("model-source", "Pick a scikit-learn model")
+        expect(self.page.locator("#run-button")).to_be_enabled()
+        self.page.locator("#problem-type").get_by_role("radio", name="Regression", exact=True).check()
+        expect(self.page.locator("#model-source input")).to_have_value("Default (multivariate linear model, MVL)")
+        expect(self.page.locator("#sklearn-estimator")).to_be_hidden()
+
 
 class EvaluationTests(BrowserCase):
     def evaluate(self, *, classification=False, partition=False, parameters=False, version=None):
@@ -175,7 +194,7 @@ class EvaluationTests(BrowserCase):
             params = self.artifacts / "model_parameters.csv"
             params.write_text("param,value\nmodel,Ridge\nalpha,1.0\n")
             self.page.locator('#model-params-file input[type="file"]').set_input_files(str(params))
-            expect(self.page.locator("#model-params-file")).to_contain_text(params.name)
+            expect(self.page.locator("#model-params-file .filename")).to_have_attribute("aria-label", params.name)
         expect(self.page.locator("#run-button")).to_be_enabled()
         self.page.locator("#run-button").click()
         self.wait_for_results()

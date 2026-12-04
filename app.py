@@ -2926,11 +2926,9 @@ def update_estimator_list(
     names = _estimator_names(problem_type)
     selected = names[0] if names else None
     classification = problem_type == "Classification"
-    model_choices = (
-        [choice for choice in MODEL_SOURCE_CHOICES if choice != MODEL_SOURCE_DEFAULT]
-        if classification
-        else MODEL_SOURCE_CHOICES
-    )
+    # Keep choices stable for requests already in flight while the problem type
+    # changes. Classification selects the picker; validation still rejects MVL.
+    model_choices = MODEL_SOURCE_CHOICES
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
         gr.Dropdown(choices=model_choices, value=model_value, interactive=True),

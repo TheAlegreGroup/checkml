@@ -73,11 +73,21 @@ class BrowserCase(unittest.TestCase):
         expect(self.page.get_by_role("tab", name="Evaluation", exact=True)).to_be_visible()
 
     def tearDown(self):
+        result = self._outcome.result
+        failed = bool(self.browser_errors) or any(
+            test is self or getattr(test, "test_case", None) is self
+            for test, _ in result.failures + result.errors
+        )
         try:
             self.page.screenshot(path=str(self.artifacts / "page.png"), full_page=True, timeout=15_000)
             (self.artifacts / "page.html").write_text(self.page.content(), encoding="utf-8")
+        except Exception:
+            failed = True
+            raise
         finally:
-            self.context.tracing.stop(path=str(self.artifacts / "trace.zip"))
+            self.context.tracing.stop(path=str(self.artifacts / "trace.zip") if failed else None)
+            if not failed:
+                (self.artifacts / "trace.zip").unlink(missing_ok=True)
             self.context.close()
         self.assertEqual(self.browser_errors, [], "Unhandled browser JavaScript errors")
 

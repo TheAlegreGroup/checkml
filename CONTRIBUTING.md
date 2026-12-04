@@ -62,7 +62,8 @@ CI always runs the full suite. To use an existing Chromium-based browser locally
 set `CHECKML_TEST_BROWSER_EXECUTABLE` to its executable path.
 
 Artifacts default to `.github/test-artifacts/interface/` (ignored by Git).
-GitHub Actions retains browser traces, screenshots, server logs, and evaluation
-downloads for seven days. Open a trace with `python -m playwright show-trace`.
+GitHub Actions retains failure traces, screenshots, server logs, and evaluation
+downloads for seven days. Full traces are saved only for failed tests to limit
+artifact sizes. Open a trace with `python -m playwright show-trace`.
 Fixtures contain synthetic data only. The runner uses a fresh temporary server
 directory and stops its own server/evaluation processes after the tests.
