@@ -59,6 +59,10 @@ fitz = pymupdf
 APP_TITLE = "CheckML"
 APP_ROOT = Path(__file__).resolve().parent
 LOGO_PATH = APP_ROOT / "Logo_init.png"
+FAVICON_PATH = APP_ROOT / "assets" / "favicon.png"
+READTHEDOCS_ICON_DATA = base64.b64encode(
+    (APP_ROOT / "assets" / "readthedocs.svg").read_bytes()
+).decode("ascii")
 DESKTOP_PLATFORMS = (
     ("Windows (.exe)", ".exe", APP_ROOT / "assets" / "windows.svg"),
     ("macOS (.dmg)", ".dmg", APP_ROOT / "assets" / "macos.svg"),
@@ -663,7 +667,33 @@ CSS = """
     display: flex;
     font-size: .79rem;
     font-weight: 720;
+    gap: .75rem;
+    justify-content: space-between;
     padding: .65rem 1.1rem;
+}
+.space-topbar-brand {
+    min-width: 0;
+}
+.header-documentation-link {
+    align-items: center;
+    border-radius: 6px;
+    color: var(--checkml-blue);
+    display: inline-flex;
+    flex-shrink: 0;
+    gap: .4rem;
+    min-height: 32px;
+    padding: .2rem .25rem;
+    text-decoration: none;
+}
+.header-documentation-link:hover {
+    background: var(--checkml-blue-soft);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.header-documentation-link img {
+    flex-shrink: 0;
+    height: 20px;
+    width: 20px;
 }
 .brand-header {
     background: var(--checkml-surface);
@@ -673,9 +703,8 @@ CSS = """
     gap: .375rem !important;
     padding: .2rem .75rem .65rem;
 }
-.hero {
-    padding: .125rem .7rem;
-    text-align: center;
+.brand-header .html-container {
+    padding-block: 0 !important;
 }
 .brand-logo {
     --logo-image-height: clamp(110px, 26vw, 205px);
@@ -717,44 +746,33 @@ CSS = """
     color: var(--checkml-blue);
     font-weight: 750;
 }
-.hero .eyebrow {
-    color: var(--checkml-blue);
-    font-size: .78rem;
-    font-weight: 700;
-    letter-spacing: .14em;
-    text-transform: uppercase;
-}
-.hero h1 {
-    font-size: clamp(2.8rem, 8vw, 5.2rem);
-    line-height: .95;
-    margin: .45rem 0 .8rem;
-    letter-spacing: -.06em;
-}
-.hero p {
-    color: color-mix(in srgb, var(--body-text-color) 85%, var(--body-text-color-subdued));
-    font-size: clamp(.94rem, 1.5vw, 1.06rem);
-    line-height: 1.5;
-    margin: 0 auto;
-    max-width: 820px;
-}
 #desktop-downloads {
     align-items: stretch;
     background: var(--checkml-surface) !important;
     border: 1px solid var(--checkml-line);
     border-radius: 16px;
     box-shadow: var(--checkml-shadow);
+    display: grid !important;
     gap: 0 !important;
+    grid-template-columns: minmax(0, calc(40% - .75rem)) minmax(0, 1fr);
     margin: .1rem 0 .45rem;
     overflow: hidden;
     padding: 0 !important;
 }
-.desktop-download-section {
-    align-items: center;
-    gap: .75rem 1.2rem;
-    padding: 1rem 1.25rem;
+.desktop-version-section,
+.desktop-offline-section {
+    gap: .75rem !important;
+    min-width: 0 !important;
+    padding: 1.25rem;
 }
-.desktop-download-section + .desktop-download-section {
-    border-top: 1px solid var(--checkml-line);
+.desktop-offline-section {
+    border-left: 1px solid var(--checkml-line);
+}
+#desktop-downloads .html-container {
+    padding: 0 !important;
+}
+#checkml-version {
+    padding-inline: 0 !important;
 }
 .desktop-download-copy h2,
 .desktop-download-copy h3 {
@@ -807,7 +825,8 @@ CSS = """
     color: var(--body-text-color);
     font-size: .9rem;
     line-height: 1.5;
-    padding: .85rem 1.25rem;
+    margin-top: .15rem;
+    padding: .85rem 0 0;
 }
 .desktop-python-instructions p {
     margin: 0;
@@ -892,6 +911,11 @@ CSS = """
 }
 .results-notice p { margin: .2rem 0 0; }
 
+#result-navigation > .tab-wrapper {
+    /* Match the notice and report panels' Gradio content padding. */
+    padding: var(--block-padding);
+    padding-block: 0;
+}
 #result-navigation > .tab-wrapper > .tab-container[role="tablist"] {
     align-items: stretch;
     border: 0;
@@ -945,7 +969,11 @@ CSS = """
     min-width: min(250px, 100%) !important;
 }
 @media (max-width: 860px) {
-    .desktop-download-section > .column { flex-basis: 100% !important; }
+    #desktop-downloads { grid-template-columns: minmax(0, 1fr); }
+    .desktop-offline-section {
+        border-left: 0;
+        border-top: 1px solid var(--checkml-line);
+    }
     #result-navigation > .tab-wrapper > .tab-container[role="tablist"] {
         grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
     }
@@ -1005,6 +1033,7 @@ CSS = """
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .setup-row > .workspace-card:first-child {
+    --dataset-box-inset: 12px;
     align-items: start;
     display: grid !important;
     gap: 1rem !important;
@@ -1012,7 +1041,7 @@ CSS = """
     grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .setup-row > .workspace-card:first-child > .section-title,
-.setup-row > .workspace-card:first-child > :has(.dataset-info-list),
+.setup-row > .workspace-card:first-child > #dataset-requirements,
 .setup-row > .workspace-card:first-child > #dataset-preview {
     grid-column: 1 / -1;
 }
@@ -1021,6 +1050,13 @@ CSS = """
     border: 1px dashed #b5c5df !important;
     border-radius: 12px;
     min-height: 190px;
+}
+#dataset-upload {
+    margin-inline-start: var(--dataset-box-inset) !important;
+    width: calc(100% - var(--dataset-box-inset)) !important;
+}
+.setup-row > .workspace-card:first-child:has(.input-status-panel.pass) > #dataset-upload {
+    width: calc(100% - 2 * var(--dataset-box-inset)) !important;
 }
 .workspace-card .label-wrap {
     border-radius: 8px;
@@ -1032,20 +1068,20 @@ CSS = """
 .workspace-card [data-testid="accordion-content"] {
     margin-top: -.5rem;
 }
-.workspace-card .block:has(.dataset-info-list) > [data-testid="accordion-content"] {
-    margin-top: -1.25rem;
+.info-accordion {
+    padding-inline: var(--dataset-box-inset, 12px) !important;
 }
-#dataset-preview > .label-wrap {
+.info-accordion > .label-wrap {
     background: var(--checkml-blue-soft) !important;
     border: 1px solid var(--checkml-blue-border);
     min-height: 64px;
     padding: .65rem .85rem !important;
 }
-#dataset-preview > .label-wrap:hover {
+.info-accordion > .label-wrap:hover {
     background: #e4edfc !important;
     border-color: var(--checkml-blue);
 }
-#dataset-preview > .label-wrap > span:first-child {
+.info-accordion > .label-wrap > span:first-child {
     align-items: center;
     column-gap: .65rem;
     display: grid;
@@ -1054,7 +1090,7 @@ CSS = """
     min-width: 0;
     text-align: left;
 }
-#dataset-preview > .label-wrap > span:first-child::before {
+.info-accordion > .label-wrap > span:first-child::before {
     background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232454c6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4v16h16M8 16v-4m4 4V8m4 8v-6'/%3E%3C/svg%3E") center / 23px no-repeat;
     border-radius: 8px;
     content: "";
@@ -1062,7 +1098,7 @@ CSS = """
     height: 32px;
     width: 32px;
 }
-#dataset-preview > .label-wrap > span:first-child::after {
+.info-accordion > .label-wrap > span:first-child::after {
     color: var(--body-text-color);
     content: "Click to view the data table and target distribution";
     font-size: .8rem;
@@ -1071,11 +1107,41 @@ CSS = """
     line-height: 1.4;
     margin-top: .15rem;
 }
-#dataset-preview > .label-wrap.open > span:first-child::after {
+.info-accordion > .label-wrap.open > span:first-child::after {
     content: "Click to collapse the preview";
 }
-#dataset-preview > [data-testid="accordion-content"] {
+.info-accordion > [data-testid="accordion-content"] {
     margin-top: 0;
+}
+#dataset-requirements > .label-wrap > span:first-child::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232454c6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13h8M8 17h5'/%3E%3C/svg%3E");
+}
+#dataset-requirements > .label-wrap > span:first-child::after {
+    content: "Click to view dataset requirements and privacy information";
+}
+#dataset-requirements > .label-wrap.open > span:first-child::after {
+    content: "Click to collapse the requirements and privacy information";
+}
+#dataset-requirements .dataset-info-list {
+    margin-top: .25rem;
+}
+#evaluation-protocol > .label-wrap > span:first-child::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232454c6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='6' height='6' rx='1'/%3E%3Crect x='15' y='15' width='6' height='6' rx='1'/%3E%3Cpath d='M9 6h7a2 2 0 0 1 2 2v3m-3-3 3 3 3-3M15 18H8a2 2 0 0 1-2-2v-3m3 3-3-3-3 3'/%3E%3C/svg%3E");
+}
+#evaluation-protocol > .label-wrap > span:first-child::after {
+    content: "Click to view how CheckML evaluates your model";
+}
+#evaluation-protocol > .label-wrap.open > span:first-child::after {
+    content: "Click to collapse the evaluation protocol";
+}
+#model-input-help > .label-wrap > span:first-child::before {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232454c6' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01'/%3E%3C/svg%3E");
+}
+#model-input-help > .label-wrap > span:first-child::after {
+    content: "Click to view help with model inputs and settings";
+}
+#model-input-help > .label-wrap.open > span:first-child::after {
+    content: "Click to collapse model input help";
 }
 .workspace-card .label-wrap:focus-visible,
 .gradio-container :is(button, a, input, textarea, select):focus-visible {
@@ -1095,10 +1161,17 @@ CSS = """
     /* Align status messages with the confirmation boxes below them. */
     padding-inline: 0 !important;
 }
+.dataset-checks-card .html-container:has(.input-status-panel:is(.caution, .pass)) {
+    padding-inline: var(--dataset-box-inset) !important;
+}
+.dataset-checks-card .html-container:has(.input-status-panel:is(.info, .fail)) {
+    padding-inline-end: var(--dataset-box-inset) !important;
+}
 .dataset-checks-card .form:has(> .dataset-check-confirmation) {
     gap: 0 !important;
     min-height: 0 !important;
     padding: 0 !important;
+    padding-inline: var(--dataset-box-inset) !important;
     overflow: visible !important;
 }
 .setup-row > .workspace-card:first-child:has(.input-status-panel.pass) > .block,
@@ -1108,10 +1181,28 @@ CSS = """
 .setup-row > .workspace-card {
     min-width: 0 !important;
 }
+@media (min-width: 901px) {
+    .dataset-checks-card:has(.input-status-panel.info),
+    .setup-row > .workspace-card:first-child:has(.input-status-panel.info) > #dataset-upload {
+        align-self: end;
+    }
+    .dataset-checks-card:has(.input-status-panel.info) > .form {
+        display: none !important;
+    }
+    .dataset-checks-card .html-container:has(.input-status-panel.info) {
+        padding-block: 0 !important;
+    }
+}
 @media (max-width: 900px) {
     .setup-row,
     .setup-row > .workspace-card:first-child {
         grid-template-columns: minmax(0, 1fr);
+    }
+    #dataset-upload {
+        width: calc(100% - 2 * var(--dataset-box-inset)) !important;
+    }
+    .dataset-checks-card .html-container:has(.input-status-panel:is(.info, .fail)) {
+        padding-inline-start: var(--dataset-box-inset) !important;
     }
 }
 @media (max-width: 500px) {
@@ -1228,6 +1319,8 @@ CSS = """
     align-items: center !important;
     justify-content: center !important;
     margin: 0 !important;
+    min-width: 0 !important;
+    padding-inline: 12px;
 }
 #evaluation-progress .workflow-progress {
     margin: 0;
@@ -1329,7 +1422,9 @@ CSS = """
 #model-parameters-table button[title*="Fullscreen"] { display: none !important; }
 #run-status {
     border-left: 3px solid var(--checkml-blue);
+    margin-inline: 12px !important;
     padding: .45rem .8rem;
+    width: calc(100% - 24px) !important;
 }
 .workflow-progress {
     background: color-mix(in srgb, var(--block-background-fill) 94%, var(--checkml-blue) 6%);
@@ -1394,7 +1489,7 @@ CSS = """
 .workflow-live-note {
     color: var(--body-text-color-subdued);
     font-size: .78rem;
-    margin: -.55rem 0 .75rem;
+    margin: .6rem 0 .75rem;
 }
 .workflow-live-note.running { color: #10b981; }
 .workflow-live-note.stale { color: #f59e0b; }
@@ -1474,6 +1569,7 @@ CSS = """
     padding: 1rem 1.05rem;
 }
 .score-card {
+    background: var(--checkml-surface);
     border-top: 5px solid var(--score-color, var(--checkml-blue));
     text-align: center;
 }
@@ -1526,10 +1622,6 @@ CSS = """
     font-weight: 650;
     margin: .7rem 0 .25rem;
     text-align: center;
-}
-.hero-score-documentation-link {
-    font-weight: 650;
-    margin: .2rem 0 .375rem;
 }
 .checkml-help-link {
     color: var(--body-text-color-subdued);
@@ -1662,10 +1754,9 @@ CSS = """
     text-align: center;
 }
 .footer.footer-version { font-size: .78rem; padding-top: 0; }
-/* grey boxes of the PDF (CV-Test Split Diagnostic, considerations, score not
-   available) and the boundary robustness sub-scores */
+/* Report notes and score components share the page's white card surface. */
 .checkml-note-card, .subscore-card {
-    background: color-mix(in srgb, var(--block-background-fill) 92%, #64748b 8%);
+    background: var(--checkml-surface);
     border: 1px solid var(--border-color-primary);
     border-radius: 12px;
     font-size: .9rem;
@@ -1873,8 +1964,8 @@ CHECK_CONFIRMATIONS_JS = r"""
 }
 """
 
-# Keep collapse separate from child updates to avoid Gradio 6.14 rendering stalls.
-# Each upload starts collapsed; users explicitly open the preview when needed.
+# Gradio can retain a user's open state when a hidden accordion reappears.
+# Collapse after visibility and child updates have finished rendering.
 COLLAPSE_DATASET_PREVIEW_JS = r"""
 () => {
     const toggle = document.querySelector("#dataset-preview button.label-wrap");
@@ -2509,7 +2600,7 @@ def inspect_training_csv(
     problem_type: str = "Regression",
     model_source: str = MODEL_SOURCE_DEFAULT,
 ) -> tuple[object, ...]:
-    """Populate the dataset preview and open it when the CSV can be loaded."""
+    """Populate dataset-dependent controls when the CSV can be loaded."""
     if not csv_path:
         return reset_training_csv()
 
@@ -2613,6 +2704,11 @@ def inspect_training_csv(
 def reset_training_csv() -> tuple[object, ...]:
     """Reset dataset-dependent controls when the user clears the file widget."""
     return _unloaded_dataset_controls(_initial_upload_message(), _empty_distribution_figure())
+
+
+def _dataset_preview_visibility(dataframe: pd.DataFrame) -> gr.Accordion:
+    """Offer a collapsed preview only when the uploaded data is available."""
+    return gr.Accordion(visible=not dataframe.empty, open=False)
 
 
 def _empty_distribution_figure(
@@ -5296,7 +5392,15 @@ threading.Thread(target=_periodic_cleanup, name="checkml-cleanup", daemon=True).
 with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
     with gr.Column(elem_classes="brand-header"):
         gr.HTML(
-            '<div class="space-topbar">The Alegre Group · CheckML</div>',
+            '<div class="space-topbar">'
+            '<span class="space-topbar-brand">The Alegre Group · CheckML</span>'
+            '<a class="header-documentation-link" '
+            'href="https://robert.readthedocs.io/en/latest/Report/score.html" '
+            'target="_blank" rel="noopener noreferrer" '
+            'title="CheckML documentation on Read the Docs">'
+            f'<img src="data:image/svg+xml;base64,{READTHEDOCS_ICON_DATA}" '
+            'alt="" aria-hidden="true">'
+            '<span>Documentation</span></a></div>',
             container=False,
         )
         gr.Image(
@@ -5307,69 +5411,53 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
             buttons=[],
             elem_classes="brand-logo",
         )
-        gr.HTML(
-            """
-            <div class="hero">
-              <div class="score-documentation-link hero-score-documentation-link">
-                New to CheckML model evaluations?
-                <a href="https://robert.readthedocs.io/en/latest/Report/score.html"
-                   target="_blank" rel="noopener noreferrer">See our documentation.</a>
-              </div>
-            </div>
-            """,
-            container=False,
-        )
 
-    with gr.Column(elem_id="desktop-downloads", min_width=0):
-        with gr.Row(elem_classes="desktop-download-section"):
-            with gr.Column(scale=2, min_width=230):
-                gr.HTML(
-                    '<div class="desktop-download-copy">'
-                    '<h2>CheckML version</h2>'
-                    '<p>Your choice sets the version used for web evaluations and desktop downloads.</p>'
-                    '</div>',
-                    container=False,
-                )
-            with gr.Column(scale=3, min_width=0):
-                checkml_version = gr.Dropdown(
-                    label="Version for web and desktop",
-                    choices=BACKENDS.version_ids,
-                    value=BACKENDS.default_id,
-                    interactive=True,
-                    info="To reproduce a published report, select the version printed on it.",
-                    elem_id="checkml-version",
-                )
+    with gr.Row(elem_id="desktop-downloads"):
+        with gr.Column(scale=2, min_width=0, elem_classes="desktop-version-section"):
+            gr.HTML(
+                '<div class="desktop-download-copy">'
+                '<h2>CheckML version</h2>'
+                '<p>Your choice sets the version used for web evaluations and desktop downloads.</p>'
+                '</div>',
+                container=False,
+            )
+            checkml_version = gr.Dropdown(
+                label="CheckML version",
+                show_label=False,
+                choices=BACKENDS.version_ids,
+                value=BACKENDS.default_id,
+                interactive=True,
+                elem_id="checkml-version",
+            )
 
-        with gr.Row(elem_classes="desktop-download-section"):
-            with gr.Column(scale=2, min_width=230):
-                gr.HTML(
-                    '<div class="desktop-download-copy">'
-                    '<h3>Download executables for offline execution</h3>'
-                    '</div>',
-                    container=False,
-                )
-            with gr.Column(scale=3, min_width=0):
-                with gr.Row(elem_classes="desktop-download-actions"):
-                    desktop_downloads = []
-                    default_installers = DESKTOP_RELEASES.get(BACKENDS.default_id, {})
-                    for label, suffix, icon in DESKTOP_PLATFORMS:
-                        desktop_downloads.append(gr.DownloadButton(
-                            label=label,
-                            value=default_installers.get(suffix),
-                            icon=str(icon),
-                            interactive=suffix in default_installers,
-                            scale=1,
-                            min_width=0,
-                        ))
+        with gr.Column(scale=3, min_width=0, elem_classes="desktop-offline-section"):
+            gr.HTML(
+                '<div class="desktop-download-copy">'
+                '<h3>Download executables for offline execution</h3>'
+                '</div>',
+                container=False,
+            )
+            with gr.Row(elem_classes="desktop-download-actions"):
+                desktop_downloads = []
+                default_installers = DESKTOP_RELEASES.get(BACKENDS.default_id, {})
+                for label, suffix, icon in DESKTOP_PLATFORMS:
+                    desktop_downloads.append(gr.DownloadButton(
+                        label=label,
+                        value=default_installers.get(suffix),
+                        icon=str(icon),
+                        interactive=suffix in default_installers,
+                        scale=1,
+                        min_width=0,
+                    ))
 
-        gr.HTML(
-            '<div class="desktop-python-instructions"><p>'
-            '<strong>For Python or command line offline execution,</strong> '
-            '<a href="https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html" '
-            'target="_blank" rel="noopener noreferrer">follow these instructions.</a>'
-            '</p></div>',
-            container=False,
-        )
+            gr.HTML(
+                '<div class="desktop-python-instructions"><p>'
+                '<strong>For Python or command line offline execution,</strong> '
+                '<a href="https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html" '
+                'target="_blank" rel="noopener noreferrer">follow these instructions.</a>'
+                '</p></div>',
+                container=False,
+            )
 
     checkml_version.change(
         fn=_update_desktop_downloads,
@@ -5394,7 +5482,12 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
             with gr.Column(elem_classes="setup-row", elem_id="evaluation-workspace"):
                 with gr.Column(elem_classes="workspace-card"):
                     gr.Markdown("### 1 · Dataset", elem_classes="section-title")
-                    with gr.Accordion("Dataset requirements and privacy", open=True):
+                    with gr.Accordion(
+                        "Dataset requirements and privacy",
+                        open=False,
+                        elem_id="dataset-requirements",
+                        elem_classes="info-accordion",
+                    ):
                         gr.HTML(
                             '<ul class="dataset-info-list">'
                             '<li>New to CheckML? <a '
@@ -5420,6 +5513,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         label="Complete model dataset (.csv)",
                         file_types=[".csv"],
                         type="filepath",
+                        elem_id="dataset-upload",
                     )
                     with gr.Column(elem_classes="dataset-checks-card"):
                         gr.Markdown("### Dataset checks", elem_classes="section-title")
@@ -5447,8 +5541,10 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                     with gr.Accordion(
                         "Dataset preview and target distribution",
                         open=False,
+                        visible=False,
                         elem_id="dataset-preview",
-                    ):
+                        elem_classes="info-accordion",
+                    ) as dataset_preview_panel:
                         preview = gr.Dataframe(
                             show_label=False,
                             interactive=False,
@@ -5463,11 +5559,16 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
 
                 with gr.Column(elem_classes=["workspace-card", "evaluation-step-card"]):
                     gr.Markdown("### 2 · Evaluation setup", elem_classes="section-title")
-                    with gr.Accordion("Evaluation protocol", open=True):
+                    with gr.Accordion(
+                        "Evaluation protocol",
+                        open=False,
+                        elem_id="evaluation-protocol",
+                        elem_classes="info-accordion",
+                    ):
                         gr.Markdown(
-                            "CheckML uses seed 0 and 10-times repeated 5-fold cross-validation "
-                            "to evaluate the complete dataset. It does not curate or optimize "
-                            "the model.\n\n"
+                            "CheckML uses a random seed of 0, fixed row and column orders, "
+                            "a held-out test set, and 5-fold cross-validation repeated 10 times "
+                            "to evaluate the dataset. It does not curate or optimize the model.\n\n"
                             "<div class=\"checkml-help-link\">New to CheckML? "
                             "<a href=\"https://robert.readthedocs.io/en/latest/Report/checkml_evaluation.html\" "
                             "target=\"_blank\" rel=\"noopener noreferrer\">Perform a CheckML evaluation</a>."
@@ -5537,9 +5638,15 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         type="filepath",
                         visible=False,
                     )
-                    with gr.Accordion("Model input help", open=True):
+                    with gr.Accordion(
+                        "Model input help",
+                        open=False,
+                        elem_id="model-input-help",
+                        elem_classes="info-accordion",
+                    ):
                         gr.Markdown(
-                            "Enter a value only in `Your value (optional)` when you want "
+                            "When using an algorithm other than MVL, enter a value only "
+                            "in `Your value (optional)` when you want "
                             "to override a setting. Leave it blank to use the value shown "
                             "under `Default if blank`. For a "
                             "hyperparameters CSV, use columns `param,value` and include "
@@ -5689,7 +5796,16 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         show_progress="hidden",
     )
     for dataset_event in (upload_event, clear_event):
-        dataset_event.success(
+        # Update the accordion separately from its children to avoid Gradio 6.14
+        # rendering stalls. New uploads always start with the preview collapsed.
+        preview_visibility_event = dataset_event.success(
+            fn=_dataset_preview_visibility,
+            inputs=[preview],
+            outputs=[dataset_preview_panel],
+            queue=False,
+            show_progress="hidden",
+        )
+        preview_visibility_event.success(
             fn=None, inputs=None, js=COLLAPSE_DATASET_PREVIEW_JS, queue=False,
         )
 
@@ -5941,5 +6057,6 @@ if __name__ == "__main__":
     ).launch(
         theme=theme,
         css=CSS,
+        favicon_path=str(FAVICON_PATH),
         ssr_mode=False,
     )
