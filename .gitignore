@@ -7,4 +7,5 @@ venv/
 .vscode/
 robert_jobs/
 *.zip
+.github/test-artifacts/
 

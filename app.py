@@ -2572,7 +2572,10 @@ def validate_training_selection(
         )
     return (
         status,
-        gr.Button(interactive=valid),
+        gr.Button(interactive=bool(
+            valid and confirm_descriptor_count and confirm_datapoint_count
+            and (confirm_problem_type or not _problem_type_warning(dataframe[target], problem_type))
+        )),
     )
 
 
@@ -2905,15 +2908,15 @@ def _constructor_parameter_rows(
 
 def update_model_source(
     source: str,
-) -> tuple[gr.Dropdown, gr.Dataframe, gr.File, gr.File]:
+) -> tuple[dict, ...]:
     picker = source == MODEL_SOURCE_PICKER
     csv_source = source == MODEL_SOURCE_CSV
     file_source = source == MODEL_SOURCE_FILE and ALLOW_PICKLE_MODELS
     return (
-        gr.Dropdown(visible=picker),
-        gr.Dataframe(visible=picker),
-        gr.File(visible=csv_source),
-        gr.File(visible=file_source),
+        gr.update(visible=True if picker else "hidden"),
+        gr.update(visible=True if picker else "hidden"),
+        gr.update(visible=csv_source),
+        gr.update(visible=file_source),
     )
 
 
@@ -2931,10 +2934,10 @@ def update_estimator_list(
     model_value = MODEL_SOURCE_PICKER if classification else MODEL_SOURCE_DEFAULT
     return (
         gr.Dropdown(choices=model_choices, value=model_value, interactive=True),
-        gr.Dropdown(choices=names, value=selected, visible=classification),
+        gr.Dropdown(choices=names, value=selected, visible=True if classification else "hidden"),
         gr.Dataframe(
             value=_constructor_parameter_rows(selected, problem_type),
-            visible=classification,
+            visible=True if classification else "hidden",
         ),
     )
 
@@ -5580,11 +5583,13 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                     )
                     names_column = gr.Dropdown(
                         label="Name / ID column", choices=[], interactive=False,
+                        elem_id="names-column",
                     )
                     smiles_column = gr.Dropdown(
                         label="SMILES column (optional)",
                         choices=[],
                         interactive=False,
+                        elem_id="smiles-column",
                         info=(
                             "Detected automatically when named SMILES. It is excluded from "
                             "the descriptors and used only for interactive structures."
@@ -5594,6 +5599,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         label="Problem type",
                         choices=["Regression", "Classification"],
                         value="Regression",
+                        elem_id="problem-type",
                     )
 
                 with gr.Column(elem_classes=["workspace-card", "model-config-card"]):
@@ -5607,11 +5613,13 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                     )
                     initial_estimators = _estimator_names("Regression")
                     initial_estimator = initial_estimators[0] if initial_estimators else None
+                    # Keep lazy-loaded controls mounted when hidden so source
+                    # changes can reveal them reliably in Gradio 6.
                     sklearn_model = gr.Dropdown(
                         label="scikit-learn estimator",
                         choices=initial_estimators,
                         value=initial_estimator,
-                        visible=False,
+                        visible="hidden",
                         info="Choose the estimator class used by your existing model.",
                         elem_id="sklearn-estimator",
                     )
@@ -5621,7 +5629,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         datatype=["str", "str", "str"],
                         interactive=True,
                         wrap=True,
-                        visible=False,
+                        visible="hidden",
                         label="Constructor hyperparameters",
                         max_height=510,
                         elem_id="model-parameters-table",
@@ -5631,6 +5639,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                         file_types=[".csv"],
                         type="filepath",
                         visible=False,
+                        elem_id="model-params-file",
                     )
                     model_file = gr.File(
                         label="Saved scikit-learn model",
@@ -5739,6 +5748,7 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
                 with gr.Tab("Figures"):
                     figures_gallery = gr.Gallery(
                         label="Generated figures",
+                        elem_id="results-figures",
                         columns=3,
                         object_fit="contain",
                     )
@@ -5835,6 +5845,13 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(3600, JOB_TTL_SECONDS)) as demo:
         confirm_descriptor_count,
         confirm_datapoint_count,
     ]
+    for confirmation in (confirm_problem_type, confirm_descriptor_count, confirm_datapoint_count):
+        confirmation.input(
+            fn=validate_training_selection,
+            inputs=validation_inputs,
+            outputs=[file_status, run_button],
+            queue=False,
+        )
     target_scope_event = target_problem_event.then(
         fn=_dataset_scope_controls,
         inputs=[training_file, target_column, names_column, smiles_column, problem_type],
