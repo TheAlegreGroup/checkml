@@ -254,6 +254,11 @@ workers through the real interface, checks that Stop affects only its own
 session, and restarts an evaluation in that same browser session. These controlled
 workers are test fixtures; the three scientific evaluation tests still use ROBERT.
 
+This process-test matrix uses uv's managed interpreter in a dedicated environment.
+Some security-only CPython patches have no Windows artifact in `setup-python`;
+uv keeps both platforms on the exact version read from `README.md`. The psutil
+constraint still comes from `requirements.txt`; there is no separate Windows pin.
+
 ```bash
 python -m unittest discover -s .github/job_tests -v
 python -m unittest discover -s .github/runtime_tests -v

@@ -96,13 +96,18 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      # Security-only CPython patches may have no actions/setup-python Windows
+      # artifact. uv supplies the same README-configured version on both OSes.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ needs.validate.outputs.python-version }}
+          enable-cache: false
+      - name: Create the cancellation-test environment
+        run: uv venv .venv-cancellation
       - name: Install process management with its canonical runtime constraint
-        run: python -m pip install psutil -c requirements.txt
+        run: uv pip install --python .venv-cancellation psutil -c requirements.txt
       - name: Test real process trees and cancellation isolation
-        run: python -m unittest discover -s .github/job_tests -v
+        run: uv run --no-project --python .venv-cancellation python -m unittest discover -s .github/job_tests -v
 
   interface:
     name: CheckML interface and evaluation
