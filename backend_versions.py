@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import venv
+from concurrent.futures import Future
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -114,6 +115,8 @@ class BackendManager:
             raise ValueError("Configure at least one CheckML release.")
         self.version_ids = sorted(self.versions, key=version_key, reverse=True)
         self.default_id = self.version_ids[0]
+        self._preparations: dict[str, Future[BackendVersion]] = {}
+        self._preparation_lock = threading.Lock()
 
     def get(self, version_id: str | None) -> BackendVersion:
         selected = self.default_id if version_id is None else version_id
@@ -134,6 +137,24 @@ class BackendManager:
             if not version.ready:
                 raise RuntimeError(f"{version.label} could not be installed: {version.error}")
         return version
+
+    def prepare(self, version_id: str, log: Callable[[str], None] = print) -> Future[BackendVersion]:
+        """Share one preparation task per release, including cancelled callers."""
+        with self._preparation_lock:
+            previous = self._preparations.get(version_id)
+            if previous is not None and not previous.done():
+                return previous
+            prepared: Future[BackendVersion] = Future()
+            self._preparations[version_id] = prepared
+
+            def run() -> None:
+                try:
+                    prepared.set_result(self.ensure(version_id, log))
+                except Exception as exc:
+                    prepared.set_exception(exc)
+
+            threading.Thread(target=run, name=f"checkml-prepare-{version_id}", daemon=True).start()
+            return prepared
 
     def _build(self, version: BackendVersion, log: Callable[[str], None]) -> None:
         marker = version.path / ".checkml-ready.json"

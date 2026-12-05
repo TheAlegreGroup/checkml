@@ -7,6 +7,8 @@ assignees: ddgunizar, jvalegre
 
 ---
 
+Use this template for the CheckML interface. For bugs or changes in CheckML's scientific calculations or evaluation protocols, use the [ROBERT repository](https://github.com/TheAlegreGroup/robert).
+
 **Describe the bug**
 A clear and concise description of what the bug is.
 
@@ -20,7 +22,7 @@ A clear and concise description of what you expected to happen and what happened
 
  - CheckML: [e.g. 2.2.3]
 
-For the web app, include the release selected under **Version for web and desktop**. If available, attach the `CheckML_version.txt` file from the results ZIP.
+For the web app, include the release selected in **CheckML version**. For completed evaluations, use the version shown in the results summary (also saved in `CheckML_evaluation.json`). Attach `CheckML_version.txt` from the results ZIP if available.
 
 **Installation followed**
 Did you use the Hugging Face web app, a desktop installer (Windows, macOS or Linux), or run CheckML from source? For desktop or source installations, include the installation steps and commands used.
@@ -31,7 +33,7 @@ Did you use the Hugging Face web app, a desktop installer (Windows, macOS or Lin
  - Browser and version: [if using the web app]
 
 **Additional information**
-If possible, remove confidential information such as SMILES and names, then attach:
+Only attach information you may share publicly. Check and redact CSV, JSON, log, report and ZIP contents before attaching them. If available and safe to share, include:
 
  - The downloaded `CheckML_results.zip`, including the generated reports and results.
  - The `CheckML_log.txt` file or available error log, especially if the evaluation failed before producing results.

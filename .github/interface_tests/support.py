@@ -7,14 +7,30 @@ from pathlib import Path
 import random
 import time
 import unittest
+from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from browser_diagnostics import is_deferred_resize_notification
 
 ROOT = Path(__file__).resolve().parents[2]
 VERSIONS = sorted(
     [entry["id"] for entry in json.loads((ROOT / "checkml_versions.json").read_text())["versions"]],
     key=lambda value: tuple(map(int, value.split("."))), reverse=True,
 )
+
+
+def observe_log_polls(page):
+    config = page.request.get(os.environ["CHECKML_TEST_BASE_URL"] + "/config").json()
+    timer = next(component for component in config["components"] if component["type"] == "timer")
+    callback = next(dependency["id"] for dependency in config["dependencies"]
+                    if [timer["id"], "tick"] in dependency["targets"])
+    requests = []
+    def record(request):
+        if request.method == "POST" and urlsplit(request.url).path.endswith("/run/predict"):
+            if request.post_data_json.get("fn_index") == callback:
+                requests.append(request)
+    page.on("request", record)
+    return requests, float(timer["props"]["value"]), callback
 
 
 def dataset(path, *, rows=80, classification=False, smiles=False, partition=False):
@@ -50,10 +66,15 @@ class BrowserCase(unittest.TestCase):
     def setUpClass(cls):
         expect.set_options(timeout=15_000)
         cls.playwright = sync_playwright().start()
+        cls.browser_name = os.getenv("CHECKML_TEST_BROWSER", "chromium")
         options = {"headless": True}
         if os.getenv("CHECKML_TEST_BROWSER_EXECUTABLE"):
             options["executable_path"] = os.environ["CHECKML_TEST_BROWSER_EXECUTABLE"]
-        cls.browser = cls.playwright.chromium.launch(**options)
+        try:
+            cls.browser = getattr(cls.playwright, cls.browser_name).launch(**options)
+        except Exception:
+            cls.playwright.stop()
+            raise
 
     @classmethod
     def tearDownClass(cls):
@@ -68,9 +89,27 @@ class BrowserCase(unittest.TestCase):
         self.page = self.context.new_page()
         self.page.set_default_timeout(30_000)
         self.browser_errors = []
-        self.page.on("pageerror", lambda error: self.browser_errors.append(str(error)))
-        self.page.goto(os.environ["CHECKML_TEST_BASE_URL"], wait_until="domcontentloaded", timeout=90_000)
-        expect(self.page.get_by_role("tab", name="Evaluation", exact=True)).to_be_visible()
+        self.resize_notifications = []
+        self.page.on("pageerror", self.record_browser_error)
+        try:
+            self.page.goto(os.environ["CHECKML_TEST_BASE_URL"], wait_until="domcontentloaded", timeout=90_000)
+            expect(self.page.get_by_role("tab", name="Evaluation", exact=True)).to_be_visible(timeout=60_000)
+        except Exception:
+            # unittest does not call tearDown when setUp fails. Preserve startup
+            # evidence and close this context even if the frontend never mounts.
+            try:
+                self.page.screenshot(path=str(self.artifacts / "page.png"), full_page=True, timeout=15_000)
+                (self.artifacts / "page.html").write_text(self.page.content(), encoding="utf-8")
+            finally:
+                self.context.tracing.stop(path=str(self.artifacts / "trace.zip"))
+                self.context.close()
+            raise
+
+    def record_browser_error(self, error):
+        if is_deferred_resize_notification(self.browser_name, error.message, error.stack):
+            self.resize_notifications.append({"message": error.message, "time": time.monotonic()})
+        else:
+            self.browser_errors.append(str(error))
 
     def tearDown(self):
         result = self._outcome.result
@@ -78,18 +117,30 @@ class BrowserCase(unittest.TestCase):
             test is self or getattr(test, "test_case", None) is self
             for test, _ in result.failures + result.errors
         )
+        resize_settled = True
         try:
             self.page.screenshot(path=str(self.artifacts / "page.png"), full_page=True, timeout=15_000)
             (self.artifacts / "page.html").write_text(self.page.content(), encoding="utf-8")
+            if self.resize_notifications:
+                before = len(self.resize_notifications)
+                self.page.wait_for_timeout(500)
+                resize_settled = len(self.resize_notifications) == before
+                (self.artifacts / "resize-notifications.json").write_text(json.dumps({
+                    "engine": self.browser_name, "settled": resize_settled,
+                    "notifications": self.resize_notifications,
+                }, indent=2), encoding="utf-8")
         except Exception:
             failed = True
             raise
         finally:
+            failed = failed or bool(self.browser_errors) or not resize_settled or len(self.resize_notifications) > 32
             self.context.tracing.stop(path=str(self.artifacts / "trace.zip") if failed else None)
             if not failed:
                 (self.artifacts / "trace.zip").unlink(missing_ok=True)
             self.context.close()
         self.assertEqual(self.browser_errors, [], "Unhandled browser JavaScript errors")
+        self.assertTrue(resize_settled, "Resize notifications continued after the layout should have settled")
+        self.assertLessEqual(len(self.resize_notifications), 32, "Excessive resize notifications")
 
     def select(self, component_id, option):
         self.page.locator(f"#{component_id} input").click()
