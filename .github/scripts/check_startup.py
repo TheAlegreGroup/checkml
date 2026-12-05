@@ -1,7 +1,9 @@
 """Launch the real application and reject startup/asyncio cleanup errors."""
 
 import argparse
+from contextlib import contextmanager
 import gc
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
@@ -14,8 +16,6 @@ import sys
 import tempfile
 import threading
 import time
-from urllib.error import URLError
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 ERROR_PATTERN = re.compile(
@@ -27,6 +27,19 @@ ERROR_PATTERN = re.compile(
 
 def startup_errors(log: str) -> bool:
     return ERROR_PATTERN.search(log) is not None
+
+
+@contextmanager
+def local_response(port: int, path: str, timeout: float):
+    # urllib forces Connection: close, which intermittently truncates large
+    # responses with the Windows server transport. Consume the full payload
+    # before closing instead; malformed JSON and read timeouts still fail.
+    connection = HTTPConnection("127.0.0.1", port, timeout=timeout)
+    try:
+        connection.request("GET", path)
+        yield connection.getresponse()
+    finally:
+        connection.close()
 
 
 def run_child():
@@ -49,6 +62,8 @@ def run_child():
 
 
 def check_startup(timeout=180):
+    sys.path.insert(0, str(ROOT))
+    from job_control import terminate_process_tree
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -77,12 +92,14 @@ def check_startup(timeout=180):
                     if process.poll() is not None:
                         raise RuntimeError(f"CheckML exited during startup: {process.returncode}")
                     try:
-                        with urlopen(f"http://127.0.0.1:{port}/config", timeout=3) as response:
+                        with local_response(port, "/config", timeout=3) as response:
+                            if response.status != 200:
+                                raise ConnectionError(f"Configuration returned HTTP {response.status}")
                             config = json.load(response)
                         ready = config.get("title") == "CheckML" and bool(config.get("components"))
                         if ready:
                             break
-                    except (URLError, TimeoutError, ConnectionError):
+                    except (TimeoutError, ConnectionError):
                         pass
                     time.sleep(.5)
                 if not ready:
@@ -92,26 +109,29 @@ def check_startup(timeout=180):
                     time.sleep(1)
                     if process.poll() is not None:
                         raise RuntimeError("CheckML exited after becoming ready.")
-                    with urlopen(f"http://127.0.0.1:{port}/config", timeout=10) as response:
+                    with local_response(port, "/config", timeout=10) as response:
+                        if response.status != 200:
+                            raise RuntimeError(f"Configuration returned HTTP {response.status}")
                         if not json.load(response).get("components"):
                             raise RuntimeError("CheckML returned an empty configuration.")
-                with urlopen(f"http://127.0.0.1:{port}/", timeout=10) as response:
+                with local_response(port, "/", timeout=10) as response:
                     if response.status != 200:
                         raise RuntimeError("The CheckML page did not respond successfully.")
+                    if not response.read():
+                        raise RuntimeError("The CheckML page returned an empty body.")
             except Exception as error:
                 failure = error
             finally:
                 if process.poll() is None:
                     if os.name == "posix":
                         process.send_signal(signal.SIGINT)
+                        try:
+                            process.wait(timeout=20)
+                        except subprocess.TimeoutExpired:
+                            terminate_process_tree(process)
+                            failure = failure or RuntimeError("CheckML did not shut down cleanly.")
                     else:
-                        process.terminate()
-                    try:
-                        process.wait(timeout=20)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait()
-                        failure = failure or RuntimeError("CheckML did not shut down cleanly.")
+                        terminate_process_tree(process)
                 if os.name == "posix" and process.returncode not in (0, -signal.SIGINT, 130):
                     failure = failure or RuntimeError(f"CheckML exited with {process.returncode}.")
         output = log_path.read_text(encoding="utf-8", errors="replace")
