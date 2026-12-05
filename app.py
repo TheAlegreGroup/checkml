@@ -1254,6 +1254,17 @@ def validate_training_selection(
             _input_check_panel(False, "The CSV file name is not supported.", [filename_issue]),
             gr.Button(interactive=False),
         )
+    # Upload/clear updates can briefly leave a captured request with a file but
+    # no column roles. Check the file first so a late response cannot replace
+    # its actual rejection (e.g. duplicate headers) with a misleading role error.
+    try:
+        if dataframe is None:
+            dataframe = _read_csv(csv_path)
+    except ValueError as exc:
+        return (
+            _input_check_panel(False, "The CSV could not be validated.", [str(exc)]),
+            gr.Button(interactive=False),
+        )
     if not target or not names:
         return (
             _input_check_panel(
@@ -1283,8 +1294,6 @@ def validate_training_selection(
             gr.Button(interactive=False),
         )
     try:
-        if dataframe is None:
-            dataframe = _read_csv(csv_path)
         status, valid = _loaded_dataset_status(
             dataframe, target, names, smiles_column, problem_type, model_source
         )

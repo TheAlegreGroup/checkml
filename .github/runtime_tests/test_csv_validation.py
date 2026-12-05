@@ -207,6 +207,20 @@ print('Concurrent cold-start requests passed')
         backend.assert_not_called()
         self.assertEqual(list(jobs.glob("job_*")), [])
 
+    def test_rejected_csv_keeps_its_file_error_when_a_captured_request_has_empty_roles(self):
+        path = self.root / "duplicate_headers.csv"
+        path.write_text("Name,y,x,x\na,1,2,3\n", encoding="utf-8")
+        for target, names in ((None, None), ("y", None), ("y", "y")):
+            with self.subTest(target=target, names=names):
+                result = app.validate_training_snapshot(
+                    "late-upload-validation", str(path), None,
+                    [target, names, None, "Regression", app.MODEL_SOURCE_DEFAULT,
+                     False, False, False, None, [], app.BACKENDS.default_id, ""],
+                )
+                self.assertFalse(result["valid"])
+                self.assertIn("Duplicate column headers", result["status"])
+                self.assertNotIn("CSV is loaded", result["status"])
+
     def test_replacing_invalid_csv_with_corrected_data_restores_validation(self):
         data = frame()
         path = self.root / "corrected.csv"
