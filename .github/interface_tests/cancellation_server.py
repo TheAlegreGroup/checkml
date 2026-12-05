@@ -17,6 +17,12 @@ for backend in app.BACKENDS.versions.values():
 app.TIMEOUT_SECONDS = 90
 workers = Path(os.environ["CHECKML_TEST_ARTIFACTS"]) / "workers"
 workers.mkdir(parents=True, exist_ok=True)
+WRITE_REPORT = (
+    "from reportlab.pdfgen.canvas import Canvas; "
+    "report = Canvas('CheckML_report.pdf'); "
+    "report.drawString(72, 720, 'Synthetic report for controlled cancellation tests'); "
+    "report.save(); "
+)
 
 
 def start_worker(_command, **kwargs):
@@ -25,15 +31,17 @@ def start_worker(_command, **kwargs):
     if (Path(kwargs["cwd"]) / "announce_success.csv").is_file():
         return subprocess.Popen(
             [sys.executable, "-u", "-c",
-             "import time; print('CHECKML', flush=True); time.sleep(8); print('REPORT', flush=True); time.sleep(8)"],
+             "import time; print('CHECKML', flush=True); time.sleep(8); print('REPORT', flush=True); time.sleep(8); " + WRITE_REPORT],
             **kwargs,
         )
-    if source and source.stem in {"poll_success", "poll_error", "poll_timeout"}:
+    if source and source.stem in {"poll_success", "poll_error", "poll_timeout", "poll_missing_pdf"}:
         duration = 20 if source.stem == "poll_timeout" else 4
         exit_code = 1 if source.stem == "poll_error" else 0
+        report = WRITE_REPORT if source.stem == "poll_success" else ""
         return subprocess.Popen(
             [sys.executable, "-u", "-c",
-             f"import time; print('CHECKML', flush=True); time.sleep({duration}); print('REPORT', flush=True); raise SystemExit({exit_code})"],
+             f"import time; print('CHECKML', flush=True); time.sleep({duration}); print('REPORT', flush=True); "
+             + report + f"raise SystemExit({exit_code})"],
             **kwargs,
         )
     metadata = workers / f"{Path(kwargs['cwd']).name}.json"

@@ -125,7 +125,8 @@ class CancellationBrowserTests(BrowserCase):
         self.assert_no_automatic_polls(requests, interval)
 
     def test_live_log_polling_stops_after_completion_failure_and_timeout(self):
-        for mode, status in (("success", "No PDF report was generated."), ("error", "exit code 1"), ("timeout", "timed out")):
+        for mode, status in (("success", "Results are ready"), ("missing_pdf", "Evaluation incomplete"),
+                             ("error", "exit code 1"), ("timeout", "timed out")):
             with self.subTest(mode=mode):
                 self.page.reload(wait_until="domcontentloaded")
                 requests, interval, callback = observe_log_polls(self.page)
@@ -138,8 +139,11 @@ class CancellationBrowserTests(BrowserCase):
                 expect(self.page.locator("#run-status")).to_contain_text(status, timeout=30_000)
                 expected_announcement = "Results are ready" if mode == "success" else "Evaluation failed"
                 expect(self.page.locator("#evaluation-announcement")).to_contain_text(expected_announcement)
+                if mode == "missing_pdf":
+                    expect(self.page.locator("#run-status")).to_contain_text("PDF report missing")
+                    expect(self.page.locator('#evaluation-workflow-progress [role="progressbar"]')).to_have_attribute("aria-valuenow", "2")
                 self.assert_no_automatic_polls(requests, interval)
-                if mode == "success":
+                if mode in {"success", "missing_pdf"}:
                     expect(self.page.get_by_role("tab", name="Results", exact=True)).to_have_attribute("aria-selected", "true")
                     self.page.get_by_role("tab", name="Evaluation", exact=True).click()
                 self.page.locator("#live-log-panel > .label-wrap").click()
