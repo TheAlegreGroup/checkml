@@ -43,7 +43,7 @@ jobs:
         run: git lfs fsck --objects --pointers
 
       - name: Check application syntax
-        run: python -m py_compile app.py backend_versions.py gradio_compat.py runtime_config.py job_control.py csv_validation.py input_security.py evaluation_state.py result_provenance.py
+        run: python -m py_compile app.py backend_versions.py gradio_compat.py runtime_config.py job_control.py csv_validation.py input_security.py evaluation_state.py result_provenance.py pdf_runtime.py
 
       - name: Test deployment verification
         run: python -m unittest discover -s .github/tests -v
@@ -76,6 +76,9 @@ jobs:
 
       - name: Install the real application dependencies
         run: python runtime_config.py --install
+
+      - name: Require working native PDF rendering
+        run: python pdf_runtime.py --check
 
       - name: Test Gradio event-loop lifecycle
         run: python -m unittest discover -s .github/runtime_tests -v

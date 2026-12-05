@@ -241,6 +241,12 @@ class EvaluationCancellationTests(unittest.TestCase):
                                              True, True, source, model, table, filename, None,
                                              "2.2.0", request=self.request))[-1]
                 self.assertIsNotNone(result[4], result[0])
+                self.assertIsNone(result[3])
+                self.assertIn("Evaluation incomplete", result[0])
+                self.assertIn("PDF report missing", result[17])
+                self.assertNotIn("<strong>Results ready</strong>", result[17])
+                self.assertIn('data-progress-state="error"', result[14])
+                self.assertIn('aria-valuenow="2"', result[14])
                 preview.assert_not_called()
                 with zipfile.ZipFile(result[4]) as bundle:
                     metadata = json.loads(bundle.read("CheckML_evaluation.json"))

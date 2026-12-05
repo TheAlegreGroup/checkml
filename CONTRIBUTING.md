@@ -30,6 +30,40 @@ dependencies; using it alone does not install Gradio for a local preview.
 Open the local URL printed by Gradio. Save changes, stop the server with Ctrl+C,
 restart it, and refresh the browser to preview edits before committing.
 
+### Native PDF libraries
+
+PDF reports need Pango/GLib native libraries as well as Python packages.
+`pdf_runtime.py` configures only the renderer/worker subprocess environment on
+Windows. It respects `WEASYPRINT_DLL_DIRECTORIES`, then checks an active Conda
+environment, standard MSYS2/GTK installations and existing `checkml`/`robert`
+environments in common Conda installation folders. It keeps each runtime's DLLs
+together and leaves the parent process and system PATH unchanged.
+
+For a new Windows installation, follow the
+[WeasyPrint Windows instructions](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#windows):
+install MSYS2, then run `pacman -S mingw-w64-ucrt-x86_64-pango` in its UCRT64 shell.
+For a nonstandard installation, set the documented environment variable before
+launching the server, for example:
+
+```powershell
+$env:WEASYPRINT_DLL_DIRECTORIES='C:\msys64\ucrt64\bin'
+.\.venv\Scripts\python.exe pdf_runtime.py --check
+.\.venv\Scripts\python.exe app.py
+```
+
+The usual `.\.venv\Scripts\python.exe app.py` command needs no extra setting when
+a supported native runtime is detected. Startup renders a real test PDF in an
+isolated subprocess, and each selected backend worker checks its own renderer
+before calculation. Missing libraries therefore fail early with setup guidance.
+If the backend nevertheless exits without a PDF, partial results remain
+downloadable but the evaluation is marked incomplete instead of successful.
+
+Hugging Face installs its native dependencies/fonts from `packages.txt`. The
+required startup check renders a PDF, runtime tests verify its text, and all
+three scientific browser journeys require readable PDFs both in Downloads and
+inside the results ZIP. Gallery tests also check that the separate figures title
+stays above the images at desktop, tablet and phone widths.
+
 ## Interface assets
 
 The page stylesheet is `assets/checkml.css`. Browser callbacks are separate

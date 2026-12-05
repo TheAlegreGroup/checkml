@@ -30,6 +30,7 @@ from evaluation_state import EvaluationResultsState
 from result_provenance import EvaluationProvenance
 from estimator_runtime import EstimatorRuntimes
 from ui_assets import CSS, SCRIPTS
+from pdf_runtime import check_runtime as check_pdf_runtime, report_environment
 
 EVALUATION_JOBS = EvaluationJobs()
 
@@ -227,6 +228,17 @@ import runpy
 import inspect
 import sys
 import importlib
+import importlib.util
+
+# Check the selected worker's renderer before expensive scientific work. ROBERT
+# may otherwise catch a missing-library import and finish without any PDF.
+_pdf_spec = importlib.util.spec_from_file_location(
+    "checkml_pdf_runtime", os.environ["CHECKML_PDF_HELPER"]
+)
+_pdf_runtime = importlib.util.module_from_spec(_pdf_spec)
+_pdf_spec.loader.exec_module(_pdf_runtime)
+os.environ.update(_pdf_runtime.report_environment())
+_pdf_runtime.render_probe()
 
 import numpy as np
 import pandas as pd
@@ -3934,7 +3946,7 @@ def _evaluate_model(
         command[0] = str(backend.python_executable)
         command[2:4] = [str(runner_path)]
 
-        environment = os.environ.copy()
+        environment = report_environment()
         if not backend.builtin:
             environment.pop("PYTHONHOME", None)
             environment.pop("PYTHONPATH", None)
@@ -3942,6 +3954,7 @@ def _evaluate_model(
             {
                 "CHECKML_REQUESTED_TYPE": "clas" if problem_type == "Classification" else "reg",
                 "CHECKML_SECURITY_HELPER": str(APP_ROOT / "input_security.py"),
+                "CHECKML_PDF_HELPER": str(APP_ROOT / "pdf_runtime.py"),
                 "CHECKML_TRUSTED_MODEL_UPLOAD": "1" if model_source == MODEL_SOURCE_FILE and ALLOW_PICKLE_MODELS else "0",
                 "PYTHONUNBUFFERED": "1",
                 "MPLBACKEND": "Agg",
@@ -4210,17 +4223,19 @@ def _evaluate_model(
             notice_text = "Review the diagnosis below, or open PDF report or Downloads."
         else:
             status = (
-                "⚠️ **The results ZIP is ready in Results → Downloads.** "
+                "⚠️ **Evaluation incomplete: PDF report missing.** "
+                "The partial results ZIP is available in Results → Downloads. "
                 "No PDF report was generated. Open the live log for details."
             )
             destination = "downloads"
             notice_style = " warning"
             notice_text = "The ZIP is ready in Downloads. No PDF report was generated."
+        notice_title = "Results ready" if report_paths else "PDF report missing"
         notice = (
             f'<div class="results-notice{notice_style}" role="status">'
-            f'<strong>Results ready</strong><p>{notice_text}</p></div>'
+            f'<strong>{notice_title}</strong><p>{notice_text}</p></div>'
         ) + provenance.render_html()
-        live_process_state = "success"
+        live_process_state = "success" if report_paths else "error"
         _write_live_status(log_path, live_process_state)
         yield (
             status,
@@ -4242,7 +4257,7 @@ def _evaluate_model(
             plot_store,
             initial_panel,
             log_download_path,
-            _workflow_progress_html(log_lines, "success"),
+            _workflow_progress_html(log_lines, live_process_state),
             {"path": str(log_path), "active": False},
             destination,
             notice,
@@ -4783,12 +4798,14 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(CLEANUP_INTERVAL_SECONDS, JOB_TTL_
                                 elem_id="hover-detail-panel",
                             )
                 with gr.Tab("Figures"):
-                    figures_gallery = gr.Gallery(
-                        label="Generated figures",
-                        elem_id="results-figures",
-                        columns=3,
-                        object_fit="contain",
-                    )
+                    with gr.Column(elem_classes="workspace-card", elem_id="generated-figures-panel"):
+                        gr.Markdown("### Generated figures", elem_id="generated-figures-heading", elem_classes="section-title")
+                        figures_gallery = gr.Gallery(
+                            label="Generated figures", show_label=False,
+                            elem_id="results-figures",
+                            columns=3,
+                            object_fit="contain",
+                        )
                 with gr.Tab("Downloads", elem_id="downloads-tab"):
                     with gr.Row():
                         report_file = gr.File(
@@ -5109,6 +5126,8 @@ with gr.Blocks(title=APP_TITLE, delete_cache=(CLEANUP_INTERVAL_SECONDS, JOB_TTL_
 
 
 def launch_app() -> None:
+    pdf_status = check_pdf_runtime()
+    _startup_log(f"CheckML PDF rendering check passed (WeasyPrint {pdf_status['weasyprint']}).")
     theme = gr.themes.Soft(
         primary_hue="blue",
         neutral_hue="slate",

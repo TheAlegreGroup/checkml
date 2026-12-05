@@ -941,7 +941,31 @@ class EvaluationTests(BrowserCase):
         else:
             expect(inspector.locator('[data-robert="metrics"]')).to_contain_text("Residual:")
         self.page.get_by_role("tab", name="Figures", exact=True).click()
-        expect(self.page.locator("#results-figures img").first).to_be_visible()
+        gallery = self.page.locator("#results-figures")
+        heading = self.page.get_by_role("heading", name="Generated figures", exact=True)
+        expect(heading).to_be_visible()
+        expect(gallery.get_by_text("Generated figures", exact=True)).to_be_hidden()
+        for width in (1440, 768, 390):
+            self.page.set_viewport_size({"width": width, "height": 1100})
+            expect(gallery.locator("img").first).to_be_visible()
+            gallery.locator("img").first.scroll_into_view_if_needed()
+            self.page.wait_for_function("""() => {
+                const images = [...document.querySelectorAll('#results-figures img')].slice(0, 3);
+                return images.length === 3 && images.every(image => image.complete && image.naturalWidth > 0);
+            }""")
+            self.page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            title_box, image_box = heading.bounding_box(), gallery.locator("img").first.bounding_box()
+            self.assertLessEqual(title_box["y"] + title_box["height"], image_box["y"], "Gallery title covers a figure")
+            if width == 1440:
+                thumbnails = gallery.locator("img")
+                self.assertGreaterEqual(thumbnails.count(), 3)
+                first_row = [thumbnails.nth(index).bounding_box() for index in range(3)]
+                for left, right in zip(first_row, first_row[1:]):
+                    self.assertAlmostEqual(left["y"], right["y"], delta=2, msg="Desktop figures must share three columns")
+                    self.assertLessEqual(left["x"] + left["width"], right["x"])
+            self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            self.page.locator("#generated-figures-panel").screenshot(path=str(self.artifacts / f"figures-{width}.png"))
+        self.page.set_viewport_size({"width": 1440, "height": 1100})
         self.page.get_by_role("tab", name="Downloads", exact=True).click()
         pdf = self.page.locator('#downloads-tab a[href*=".pdf"]').first
         archive = self.page.locator('#downloads-tab a[href*=".zip"]').first
@@ -964,6 +988,12 @@ class EvaluationTests(BrowserCase):
         }, ensure_ascii=False, indent=2), encoding="utf-8")
         with zipfile.ZipFile(io.BytesIO(zip_response.body())) as bundle:
             self.assertIsNone(bundle.testzip())
+            pdf_members = [name for name in bundle.namelist() if name.lower().endswith(".pdf")]
+            self.assertTrue(pdf_members, "Evaluation ZIP contains no PDF report")
+            for member in pdf_members:
+                with pymupdf.open(stream=bundle.read(member), filetype="pdf") as report:
+                    self.assertGreater(len(report), 0)
+                    self.assertGreater(sum(len(page.get_text()) for page in report), 500)
             metadata = json.loads(bundle.read("CheckML_evaluation.json"))
             self.assertEqual(metadata["dataset_filename"], source.name)
             self.assertEqual(metadata["target_column"], "Target_values")
