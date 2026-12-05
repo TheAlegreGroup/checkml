@@ -128,8 +128,10 @@ preference skips ordinary anchors; no browser preference is overridden.
 Tests intercept GitHub navigation locally and verify that the bug-report
 template exists in the checkout.
 
-The required `CheckML interface and evaluation` PR check launches an isolated
-application and exercises Chromium through the real interface. It checks the
+The required `CheckML interface and evaluation` PR check aggregates five parallel
+browser jobs and the Windows/Linux cancellation matrix. Every dependency must
+succeed; failed, skipped or cancelled dependencies fail the required check. The
+browser jobs launch isolated applications and exercise the real interface. They check the
 main controls and documentation, version-dependent installers, CSV validation,
 column detection, confirmation gating, clearing/replacing uploads, and collapsed
 help/preview panels. It also runs three real evaluations: the default MVL model,
@@ -189,10 +191,34 @@ The full evaluation tests require the PDF system libraries listed in
 CI always runs the full suite. To use an existing Chromium-based browser locally,
 set `CHECKML_TEST_BROWSER_EXECUTABLE` to its executable path.
 
-After dependencies are installed, independent browser suites still run when an
-earlier suite fails, collecting their diagnostics in the same CI run. A failed
-step still fails the required job; these steps do not use `continue-on-error`.
-Cancellation or a failed dependency installation prevents further test launches.
+The groups in `.github/scripts/interface_suites.py` balance the recorded test
+times (run 47546669695), excluding each runner's dependency installation:
+
+| Parallel group | Suites | Prior test duration |
+| --- | --- | --- |
+| Evaluations | Three real scientific evaluations and PDFs | About 3m 10s |
+| Inputs and accessibility | UI/CSV validation, native zoom and accessibility | About 2m 15s |
+| Cancellation and Chromium | Stop/restart and Chromium compatibility | About 3m 17s |
+| Results and performance | Result rendering and large-dataset performance | About 3m 24s |
+| Firefox and WebKit | Compatibility journeys in both engines | About 2m 38s |
+
+Each runner installs only its needed browsers and saves a separately named
+artifact. All groups run even if another fails; suites within a group also
+continue after a failure so their diagnostics are collected. Failures still
+fail the group and the required aggregate check. No `continue-on-error` is used.
+Test-plan checks ensure that all original suites remain assigned exactly once.
+Run a single group locally with `python .github/scripts/interface_suites.py
+--group inputs-and-accessibility`; ordinary `check_interface.py` commands remain
+available for individual suites. Setup time and runner availability affect the
+total wall time; these figures are measurements of the tests, not time limits.
+
+On PRs, `Verify Hugging Face deployment` starts after validation, alongside the
+browser jobs, and verifies the already-deployed base revision. It has a five
+minute verification deadline. On main, the deploy job runs the same verifier
+after upload, allowing up to 15 minutes for the new build to become ready.
+Verification still checks every deployed file, the revision marker and running
+application. Up to four content downloads run concurrently, progress is printed
+per file, and request timeouts respect the overall deadline.
 
 The same required PR check also runs a focused compatibility suite in Chromium,
 Firefox and WebKit. It reuses CSV loading/confirmation/clear, navigation,

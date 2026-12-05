@@ -4,6 +4,7 @@ import hashlib
 import io
 from pathlib import Path
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -94,6 +95,45 @@ class DeploymentVerificationTests(unittest.TestCase):
             verifier.time, "monotonic", side_effect=[0, 61]
         ), self.assertRaises(verifier.VerificationFailed):
             verifier.wait_for_deployment({}, "commit", "repo", "space", 60)
+
+    def test_all_files_are_hashed_in_parallel_and_a_mismatch_still_fails(self):
+        payloads = {f"file-{index}.py": f"content-{index}".encode() for index in range(3)}
+        hashes = {path: hashlib.sha256(payload).hexdigest() for path, payload in payloads.items()}
+        for corrupted in (False, True):
+            barrier = threading.Barrier(3)
+            requested = []
+
+            def download(url, **kwargs):
+                path = url.rsplit("/", 1)[-1]
+                requested.append(path)
+                barrier.wait(timeout=5)
+                return io.BytesIO(b"modified" if corrupted and path == "file-1.py" else payloads[path])
+
+            with self.subTest(corrupted=corrupted), patch.object(verifier, "urlopen", side_effect=download):
+                if corrupted:
+                    with self.assertRaisesRegex(verifier.VerificationFailed, "file-1.py"):
+                        verifier.verify_files(hashes, "https://example.test/pinned-revision/")
+                else:
+                    verifier.verify_files(hashes, "https://example.test/pinned-revision/")
+            self.assertCountEqual(requested, payloads)
+
+    def test_requests_respect_the_overall_deadline_and_expired_checks_make_no_request(self):
+        with patch.object(verifier.time, "monotonic", return_value=100), patch.object(
+            verifier, "urlopen", return_value=io.BytesIO(b"{}")
+        ) as request:
+            self.assertEqual(verifier.read_json("https://example.test", deadline=105), {})
+            self.assertEqual(request.call_args.kwargs["timeout"], 5)
+            request.reset_mock()
+            with self.assertRaisesRegex(verifier.VerificationFailed, "timed out"):
+                verifier.read_json("https://example.test", deadline=99)
+            request.assert_not_called()
+
+    def test_space_changing_during_file_downloads_cannot_pass(self):
+        changed = {**self.info, "sha": "new-revision"}
+        with patch.object(verifier, "read_json", side_effect=[self.info, self.marker, {"components": []}, changed]), \
+                patch.object(verifier, "urlopen", return_value=io.BytesIO(self.payload)):
+            with self.assertRaises(verifier.Waiting):
+                verifier.verify_once(self.hashes, "github-commit", "TheAlegreGroup/checkml", "alegregroup/CheckML")
 
 
 if __name__ == "__main__":
