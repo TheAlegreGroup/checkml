@@ -591,7 +591,11 @@ class InterfaceTests(BrowserCase):
         dataset(bad_name)
         large = self.artifacts / "too_many_entries.csv"
         dataset(large, rows=10_001)
-        for source, message in ((empty, "rejected"), (short, "at least"), (bad_name, "file name"), (large, "exceeds")):
+        wide = self.artifacts / "too_many_descriptors.csv"
+        write_csv(wide, [{"Name": f"sample_{n}", "Target_values": n * .5,
+                          **{f"x{column}": n + column for column in range(301)}} for n in range(80)])
+        for source, message in ((empty, "rejected"), (short, "at least"), (bad_name, "file name"),
+                                (large, "exceeds"), (wide, "301 descriptors")):
             with self.subTest(source=source.name):
                 self.page.reload(wait_until="domcontentloaded")
                 expect(self.page.locator(".input-status-panel.info")).to_be_visible()
