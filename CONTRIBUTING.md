@@ -155,6 +155,11 @@ The full evaluation tests require the PDF system libraries listed in
 CI always runs the full suite. To use an existing Chromium-based browser locally,
 set `CHECKML_TEST_BROWSER_EXECUTABLE` to its executable path.
 
+After dependencies are installed, independent browser suites still run when an
+earlier suite fails, collecting their diagnostics in the same CI run. A failed
+step still fails the required job; these steps do not use `continue-on-error`.
+Cancellation or a failed dependency installation prevents further test launches.
+
 The same required PR check also runs a focused compatibility suite in Chromium,
 Firefox and WebKit. It reuses CSV loading/confirmation/clear, navigation,
 documentation and disclosure keyboard journeys, regression/classification

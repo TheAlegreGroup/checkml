@@ -142,27 +142,32 @@ jobs:
           xargs -r -a packages.txt sudo apt-get install --yes --no-install-recommends
 
       - name: Install the real application and browser-test dependencies
+        id: interface_dependencies
         run: |
           python runtime_config.py --install
           python -m pip install -r .github/requirements-interface.txt
           python -m playwright install --with-deps chromium firefox webkit
 
       - name: Test the interface, database handling, and real evaluations
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: python .github/scripts/check_interface.py --artifacts "${{ runner.temp }}/checkml-interface-artifacts"
 
       - name: Test Stop and restart through the browser with controlled worker processes
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: python .github/scripts/check_interface.py --cancellation-only --artifacts "${{ runner.temp }}/checkml-interface-artifacts/cancellation"
 
       - name: Test result rendering, disclosures, and stale-response handling
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: python .github/scripts/check_interface.py --results-only --artifacts "${{ runner.temp }}/checkml-interface-artifacts/results"
 
       - name: Require reflow, enlarged text, and key journeys in all browser engines
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: |
@@ -171,11 +176,13 @@ jobs:
           done
 
       - name: Require large-dataset interface performance and bounded previews
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: python .github/scripts/check_interface.py --performance-only --artifacts "${{ runner.temp }}/checkml-interface-artifacts/performance"
 
       - name: Require native browser zoom and accessible controls and announcements
+        if: ${{ !cancelled() && steps.interface_dependencies.outcome == 'success' }}
         env:
           PYTHONUTF8: '1'
         run: python .github/scripts/check_interface.py --accessibility-only --artifacts "${{ runner.temp }}/checkml-interface-artifacts/accessibility"

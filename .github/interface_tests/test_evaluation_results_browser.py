@@ -388,6 +388,10 @@ class EvaluationResultsBrowserTests(BrowserCase):
                 y: e._fullLayout.yaxis._offset + e._fullLayout.yaxis.d2p(pair[0])
             })""", [observed, predicted])
 
+        plot.evaluate("""e => {
+            e.__testMatrixDoubleClicks = 0;
+            e.on('plotly_doubleclick', () => { e.__testMatrixDoubleClicks += 1; });
+        }""")
         plot.hover(position=position("1", "1"))
         expect(self.page.locator('[data-robert="identifier"]')).to_have_text("sample_002")
         plot.click(position=position("1", "0"))
@@ -395,6 +399,12 @@ class EvaluationResultsBrowserTests(BrowserCase):
         expect(point).to_be_disabled()
         expect(self.page.locator('[data-robert="identifier"]')).to_have_text("No datapoint selected")
         expect(self.page.locator('[data-robert="summary"]')).to_contain_text("contains no datapoints")
+        # These are two separate cell-selection gestures. Faster CI can send
+        # them inside Plotly's double-click window, producing an axis reset.
+        # Use the chart's actual interval, preserving its normal UI behavior.
+        interval = plot.evaluate("e => e._context.doubleClickDelay")
+        self.assertIsInstance(interval, (int, float))
+        self.page.wait_for_timeout(interval + 1)
         plot.click(position=position("0", "1"))
         expect(cell).to_have_value('["0","1"]')
         expect(point.locator("option")).to_have_count(3)
@@ -402,6 +412,7 @@ class EvaluationResultsBrowserTests(BrowserCase):
         point.focus()
         self.advance_native_select(point)
         expect(self.page.locator('[data-robert="identifier"]')).to_have_text("sample_000")
+        self.assertEqual(plot.evaluate("e => e.__testMatrixDoubleClicks"), 0)
         self.page.locator(".plot-inspector").screenshot(path=str(self.artifacts / "classification-inspector.png"))
 
     def test_inspector_search_reaches_all_rows_and_rejects_old_table_events(self):
