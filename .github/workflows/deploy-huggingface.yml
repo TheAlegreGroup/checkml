@@ -98,6 +98,13 @@ jobs:
           python -m coverage run --rcfile=.github/coverage.ini --append -m unittest discover -s .github/job_tests -v
           python -m coverage report --rcfile=.github/coverage.ini
           python -m coverage xml --rcfile=.github/coverage.ini
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          report = ET.parse(".github/test-artifacts/coverage/coverage.xml").getroot()
+          if int(report.get("lines-valid", "0")) <= 0:
+              raise SystemExit("The measured coverage report is empty.")
+          PY
+          sha256sum .github/test-artifacts/coverage/coverage.xml > .github/test-artifacts/coverage/coverage.xml.sha256
 
       - name: Save Python coverage report
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -114,9 +121,15 @@ jobs:
           use_oidc: true
           files: .github/test-artifacts/coverage/coverage.xml
           disable_search: true
+          # Upload the measured XML. Pycoverage otherwise regenerates it from
+          # the data-file directory, where relative source paths do not resolve.
+          plugins: noop
           flags: python
           # Keep reports as artifacts even if the external service is unavailable.
           fail_ci_if_error: false
+
+      - name: Require the uploaded coverage report to match the measured XML
+        run: sha256sum --check .github/test-artifacts/coverage/coverage.xml.sha256
 
       - name: Launch CheckML and reject startup or cleanup errors
         run: python .github/scripts/check_startup.py

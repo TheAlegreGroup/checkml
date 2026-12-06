@@ -137,6 +137,13 @@ An unavailable coverage service does not bypass tests or block deployment; the
 measured XML remains available in Actions. The badge shows the latest report
 from `main`, and will be unknown until its first upload is processed.
 
+Keep the Codecov preparation plugins disabled (`plugins: noop`). Coverage.py
+already generates XML with this repository's configuration. The uploader's
+default Python plugin instead regenerates XML from the data-file directory;
+with relative source paths, that can replace the measured report with an empty
+one. CI rejects an empty report and checks its SHA-256 digest after upload so
+the uploaded file must match the measured artifact.
+
 To reproduce the measurement from the repository root:
 
 ```bash
