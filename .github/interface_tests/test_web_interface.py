@@ -381,6 +381,32 @@ class InterfaceTests(BrowserCase):
         expect(self.page.locator(".input-status-panel.pass")).to_be_visible(timeout=60_000)
         expect(self.page.locator("#run-button")).to_be_enabled()
 
+    def test_favicon_declared_in_page_head_loads_checkml_icon(self):
+        expected = hashlib.sha256((ROOT / "assets/favicon.png").read_bytes()).digest()
+        for scheme in ("light", "dark"):
+            with self.subTest(color_scheme=scheme):
+                self.page.emulate_media(color_scheme=scheme)
+                self.page.reload(wait_until="domcontentloaded")
+                icon = self.page.locator('head link[rel="icon"]')
+                expect(icon).to_have_count(1)
+                expect(icon).to_have_attribute("type", "image/png")
+                icon_url = urljoin(self.page.url, icon.get_attribute("href"))
+                self.assertEqual(urlsplit(icon_url).netloc, urlsplit(self.page.url).netloc)
+                self.assertEqual(urlsplit(icon_url).path, "/favicon.ico")
+                response = self.page.request.get(icon_url)
+                self.assertEqual(response.status, 200)
+                self.assertEqual(hashlib.sha256(response.body()).digest(), expected)
+                # Exercise the browser's image decoder as well as the endpoint:
+                # an HTML declaration alone does not establish a usable icon.
+                dimensions = self.page.evaluate("""async url => {
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                    return {width: image.naturalWidth, height: image.naturalHeight};
+                }""", icon_url)
+                self.assertGreater(dimensions["width"], 0)
+                self.assertEqual(dimensions["width"], dimensions["height"])
+
     def test_key_elements_navigation_and_responsive_layout(self):
         docs = self.page.get_by_role("link", name="Documentation", exact=True)
         expect(docs).to_have_attribute("href", "https://robert.readthedocs.io/en/latest/Report/score.html")
