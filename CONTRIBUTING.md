@@ -132,7 +132,12 @@ existing browser and scientific checks still run independently.
 Coverage XML is saved as the `checkml-python-coverage` Actions artifact and
 uploaded to [Codecov](https://codecov.io/gh/TheAlegreGroup/checkml). Enable this
 repository in the Codecov GitHub integration before expecting a percentage in
-the README badge. Uploads use GitHub OIDC, so no `CODECOV_TOKEN` secret is needed.
+the README badge. Uploads prefer the `CODECOV_TOKEN` Actions repository secret
+when configured, and otherwise use GitHub OIDC. To configure the secret, copy
+this repository's upload token from Codecov's Configuration > General page
+into GitHub Settings > Secrets and variables > Actions > New repository secret,
+named `CODECOV_TOKEN`. Keep its value out of repository files and logs. OIDC is
+disabled when the secret is available because Codecov otherwise ignores it.
 An unavailable coverage service does not bypass tests or block deployment; the
 measured XML remains available in Actions. The badge shows the latest report
 from `main`, and will be unknown until its first upload is processed.

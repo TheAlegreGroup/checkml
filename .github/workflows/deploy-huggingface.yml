@@ -118,7 +118,10 @@ jobs:
       - name: Publish Python coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
-          use_oidc: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+          # OIDC overrides token when enabled. Prefer the repository secret
+          # when configured; retain OIDC for runs without access to it.
+          use_oidc: ${{ secrets.CODECOV_TOKEN == '' }}
           files: .github/test-artifacts/coverage/coverage.xml
           disable_search: true
           # Upload the measured XML. Pycoverage otherwise regenerates it from
