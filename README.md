@@ -21,7 +21,7 @@ short_description: Check the reliability and weaknesses of chemical ML models
 [![CheckML version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FTheAlegreGroup%2Fcheckml%2Fmain%2Fcheckml_versions.json&query=%24.versions%5B-1%3A%5D.id&label=CheckML&prefix=v&color=blue)](checkml_versions.json)
 
 This repository contains the interface for the
-[CheckML web server](https://huggingface.co/spaces/alegregroup/CheckML).
+[CheckML web server](https://www.checkml.org).
 
 CheckML is a module of [ROBERT](https://github.com/TheAlegreGroup/robert).
 Please submit changes to CheckML's core code, evaluation methods, and protocols
