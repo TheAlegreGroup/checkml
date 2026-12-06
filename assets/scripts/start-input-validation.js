@@ -6,6 +6,10 @@
     window.__checkmlValidationSelection = signature;
     const [csv, target, names, smiles, type, source, typeConfirmed,
         descriptorsConfirmed, entriesConfirmed, paramsFile, estimator, parameters, version, catalogKey] = selection;
+    const inputsSignature = JSON.stringify([csv, target, names, smiles, type, source,
+        paramsFile, estimator, parameters, version, catalogKey]);
+    const inputsChanged = window.__checkmlValidationInputs !== inputsSignature;
+    window.__checkmlValidationInputs = inputsSignature;
     const snapshot = [target, names, smiles, type, source, typeConfirmed,
         descriptorsConfirmed, entriesConfirmed, estimator, parameters, version, catalogKey];
     window.__checkmlValidationRevision = (window.__checkmlValidationRevision || 0) + 1;
@@ -16,5 +20,7 @@
     // The upload inspector owns rejection/loading text until it enables the
     // column controls. A partial selection must not erase that explanation.
     const loaded = document.querySelector("#target-column input:not(:disabled)");
-    return [snapshot, request, csv && loaded ? checking : skip, {__type__: "update", interactive: false}];
+    // Confirmation-only changes still validate and disable evaluation, but keep
+    // the dataset summary: its loading state changes layout and hides the boxes.
+    return [snapshot, request, csv && loaded && inputsChanged ? checking : skip, {__type__: "update", interactive: false}];
 }

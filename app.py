@@ -5181,6 +5181,7 @@ def launch_app() -> None:
         theme=theme,
         css=CSS,
         favicon_path=str(FAVICON_PATH),
+        head='<link rel="icon" type="image/png" href="/favicon.ico?v=2">',
         max_file_size=MAX_UPLOAD_BYTES,
         blocked_paths=[str(PREVIEW_ROOT)],
         ssr_mode=False,

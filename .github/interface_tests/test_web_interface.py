@@ -381,6 +381,32 @@ class InterfaceTests(BrowserCase):
         expect(self.page.locator(".input-status-panel.pass")).to_be_visible(timeout=60_000)
         expect(self.page.locator("#run-button")).to_be_enabled()
 
+    def test_favicon_declared_in_page_head_loads_checkml_icon(self):
+        expected = hashlib.sha256((ROOT / "assets/favicon.png").read_bytes()).digest()
+        for scheme in ("light", "dark"):
+            with self.subTest(color_scheme=scheme):
+                self.page.emulate_media(color_scheme=scheme)
+                self.page.reload(wait_until="domcontentloaded")
+                icon = self.page.locator('head link[rel="icon"]')
+                expect(icon).to_have_count(1)
+                expect(icon).to_have_attribute("type", "image/png")
+                icon_url = urljoin(self.page.url, icon.get_attribute("href"))
+                self.assertEqual(urlsplit(icon_url).netloc, urlsplit(self.page.url).netloc)
+                self.assertEqual(urlsplit(icon_url).path, "/favicon.ico")
+                response = self.page.request.get(icon_url)
+                self.assertEqual(response.status, 200)
+                self.assertEqual(hashlib.sha256(response.body()).digest(), expected)
+                # Exercise the browser's image decoder as well as the endpoint:
+                # an HTML declaration alone does not establish a usable icon.
+                dimensions = self.page.evaluate("""async url => {
+                    const image = new Image();
+                    image.src = url;
+                    await image.decode();
+                    return {width: image.naturalWidth, height: image.naturalHeight};
+                }""", icon_url)
+                self.assertGreater(dimensions["width"], 0)
+                self.assertEqual(dimensions["width"], dimensions["height"])
+
     def test_key_elements_navigation_and_responsive_layout(self):
         docs = self.page.get_by_role("link", name="Documentation", exact=True)
         expect(docs).to_have_attribute("href", "https://robert.readthedocs.io/en/latest/Report/score.html")
@@ -549,6 +575,67 @@ class InterfaceTests(BrowserCase):
         expect(model).to_have_attribute("aria-disabled", "true")
         expect(setup).not_to_have_attribute("aria-disabled", "true")
         expect(self.page.locator("#target-column input")).to_be_enabled()
+
+    def test_confirmation_toggles_preserve_dataset_layout_while_validating(self):
+        source = self.artifacts / "binary.csv"
+        dataset(source, classification=True)
+        config = self.page.request.get(urljoin(self.page.url, "/config")).json()
+        request_id = next(c["id"] for c in config["components"]
+                          if c["props"].get("elem_id") == "input-validation-request")
+        callback = next(d["id"] for d in config["dependencies"] if [request_id, "change"] in d["targets"])
+        pending = []
+
+        def hold_validation(route):
+            if route.request.method == "POST" and route.request.post_data_json.get("fn_index") == callback:
+                pending.append(route)
+            else:
+                route.continue_()
+
+        ids = ("descriptor-scope-confirmation", "datapoint-scope-confirmation", "problem-type-confirmation")
+        checks = [self.page.locator(f'#{component} input[type="checkbox"]') for component in ids]
+        for width in (1440, 390):
+            with self.subTest(width=width):
+                self.page.set_viewport_size({"width": width, "height": 1100})
+                self.upload(source)
+                expect(self.page.locator(".input-status-panel.pass")).to_be_visible(timeout=60_000)
+                for checkbox in checks:
+                    expect(checkbox).to_be_visible()
+                    expect(checkbox).not_to_be_checked()
+                status = self.page.locator(".dataset-checks-card .input-status-panel.pass").inner_html()
+                upload_width = self.page.locator("#dataset-upload").bounding_box()["width"]
+                self.page.route("**/gradio_api/run/predict", hold_validation)
+                try:
+                    for index in (0, 1, 2, 2, 1, 0):
+                        checkbox = checks[index]
+                        checkbox.set_checked(not checkbox.is_checked())
+                        deadline = time.monotonic() + 15
+                        while not pending and time.monotonic() < deadline:
+                            self.page.wait_for_timeout(20)
+                        self.assertEqual(len(pending), 1, "Confirmation must still validate on the server")
+                        # Keep the request pending through multiple frames so a
+                        # fast local server cannot hide the transient layout.
+                        self.page.wait_for_timeout(150)
+                        expect(self.page.locator(".dataset-checks-card .input-status-panel.info")).to_have_count(0)
+                        self.assertEqual(self.page.locator(".dataset-checks-card .input-status-panel.pass").inner_html(), status)
+                        for item in checks:
+                            expect(item).to_be_visible()
+                        self.assertAlmostEqual(self.page.locator("#dataset-upload").bounding_box()["width"], upload_width, delta=1)
+                        expect(self.page.locator("#run-button")).to_be_disabled()
+                        with self.page.expect_response(lambda response: response.request.method == "POST"
+                                                       and response.url.endswith("/run/predict")
+                                                       and response.request.post_data_json.get("fn_index") == callback) as completed:
+                            pending.pop().continue_()
+                        self.assertEqual(completed.value.status, 200)
+                        if all(item.is_checked() for item in checks):
+                            expect(self.page.locator("#run-button")).to_be_enabled()
+                        else:
+                            expect(self.page.locator("#run-button")).to_be_disabled()
+                finally:
+                    for route in pending:
+                        route.continue_()
+                    pending.clear()
+                    self.page.unroute("**/gradio_api/run/predict", hold_validation)
+                self.clear()
 
     def test_csv_loading_metadata_confirmations_clear_and_reupload(self):
         source = self.artifacts / "database.csv"

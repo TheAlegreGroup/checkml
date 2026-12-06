@@ -13,8 +13,10 @@ COMPATIBILITY_TESTS = [
     "test_browser_compatibility.BrowserCompatibilityTests",
     *[f"test_web_interface.InterfaceTests.{name}" for name in (
         "test_key_elements_navigation_and_responsive_layout",
+        "test_favicon_declared_in_page_head_loads_checkml_icon",
         "test_csv_loading_metadata_confirmations_clear_and_reupload",
         "test_locked_steps_explain_upload_and_each_missing_confirmation",
+        "test_confirmation_toggles_preserve_dataset_layout_while_validating",
     )],
     *[f"test_evaluation_results_browser.EvaluationResultsBrowserTests.{name}" for name in (
         "test_result_disclosures_start_collapsed_support_keyboard_and_open_the_correct_documentation",

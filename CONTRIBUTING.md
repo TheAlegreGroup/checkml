@@ -107,6 +107,47 @@ separate process; its imports belong to that runner, not to the app process.
 
 ## Interface and evaluation tests
 
+### Repository contents and coverage
+
+The root Python modules and `assets/` provide the running interface. The
+`downloads/` files are versioned desktop installers offered by that interface;
+keep older installers while their release remains in `checkml_versions.json`.
+Keep that registry in ascending version order: the README version badge reads
+its last release, and the interface selects the newest configured release.
+
+The tests, browser fixtures, launchers, zoom extension, and verification scripts
+under `.github/` are used by the current Actions workflow. The manual checklist
+records checks that automation cannot establish. Local experiments, traces,
+screenshots, and downloaded test browsers belong in the ignored
+`.github/test-artifacts/` directory, which is not part of the GitHub source or
+the Hugging Face deployment. `.venv/` and Python caches are also ignored.
+
+The startup job measures Python line and branch coverage across the validation,
+runtime, and process-test suites with Coverage.py. All root Python modules are
+included, including unexecuted code; test fixtures and virtual environments are
+excluded. The percentage does not measure JavaScript/CSS, browser journeys, or
+ROBERT's scientific implementation, which lives in the ROBERT repository. The
+existing browser and scientific checks still run independently.
+
+Coverage XML is saved as the `checkml-python-coverage` Actions artifact and
+uploaded to [Codecov](https://codecov.io/gh/TheAlegreGroup/checkml). Enable this
+repository in the Codecov GitHub integration before expecting a percentage in
+the README badge. Uploads use GitHub OIDC, so no `CODECOV_TOKEN` secret is needed.
+An unavailable coverage service does not bypass tests or block deployment; the
+measured XML remains available in Actions. The badge shows the latest report
+from `main`, and will be unknown until its first upload is processed.
+
+To reproduce the measurement from the repository root:
+
+```bash
+python -m pip install -r .github/requirements-coverage.txt
+python -m coverage run --rcfile=.github/coverage.ini -m unittest discover -s .github/tests -v
+python -m coverage run --rcfile=.github/coverage.ini --append -m unittest discover -s .github/runtime_tests -v
+python -m coverage run --rcfile=.github/coverage.ini --append -m unittest discover -s .github/job_tests -v
+python -m coverage report --rcfile=.github/coverage.ini
+python -m coverage xml --rcfile=.github/coverage.ini
+```
+
 Locked evaluation/model cards show a readable lock notice, repeat its instructions
 on hover, and expose the same explanation when focused with the keyboard. Blocked
 controls are inert while the card itself remains focusable. Step 3 names the
