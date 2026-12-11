@@ -230,6 +230,9 @@ import sys
 import importlib
 import importlib.util
 
+# Every evaluation owns one CPU slot; never inherit a local parallel budget.
+os.environ["ROBERT_MAX_ML_WORKERS"] = "1"
+
 # Check the selected worker's renderer before expensive scientific work. ROBERT
 # may otherwise catch a missing-library import and finish without any PDF.
 _pdf_spec = importlib.util.spec_from_file_location(
@@ -252,6 +255,20 @@ try:
 except ModuleNotFoundError:
     robert_utils = importlib.import_module("robert.utils")
     _backend_module = "robert"
+
+
+def _limit_ml_workers(utils_module):
+    """Keep old releases compatible and force newer releases to run serially."""
+    os.environ["ROBERT_MAX_ML_WORKERS"] = "1"
+    supported = getattr(utils_module, "var_dict", {})
+    if "ml_workers" in supported:
+        supported["ml_workers"] = 1
+        # Last CLI occurrence wins. The environment cap also covers varfiles
+        # and direct module/API calls in versions supporting parallel jobs.
+        sys.argv.extend(["--ml_workers", "1"])
+
+
+_limit_ml_workers(robert_utils)
 
 # Load the server-owned guard in every versioned worker. Public CSV/picker
 # inputs never opt into unrestricted legacy parameter deserialization.
@@ -3967,6 +3984,7 @@ def _evaluate_model(
                 "BLIS_NUM_THREADS": str(CPU_THREADS),
                 "VECLIB_MAXIMUM_THREADS": str(CPU_THREADS),
                 "LOKY_MAX_CPU_COUNT": str(CPU_THREADS),
+                "ROBERT_MAX_ML_WORKERS": "1",
                 "OMP_DYNAMIC": "FALSE",
                 "MKL_DYNAMIC": "FALSE",
                 "JOBLIB_TEMP_FOLDER": str(run_directory / ".joblib"),

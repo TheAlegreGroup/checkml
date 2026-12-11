@@ -30,6 +30,22 @@ dependencies; using it alone does not install Gradio for a local preview.
 Open the local URL printed by Gradio. Save changes, stop the server with Ctrl+C,
 restart it, and refresh the browser to preview edits before committing.
 
+### Evaluation CPU budget
+
+Each public evaluation uses **one ML worker**, independently of the queue's
+concurrent-request limit. The launcher and capture runner enforce
+`ROBERT_MAX_ML_WORKERS=1`, replacing any inherited value. On backend releases
+supporting `ml_workers`, the runner also sets the default and appends
+`--ml_workers 1` after the server-owned CLI arguments. Older releases receive
+no unsupported option. CLI, YAML and API requests cannot raise the new backend's
+environment-enforced ceiling.
+
+This preserves the server's one-CPU-per-evaluation setup when newer local
+ROBERT/CheckML releases default to four workers. Local scientific workflows
+automatically reduce their budget to the process CPU allocation; they can
+request serial execution with `ml_workers=1`. Native thread limits and the
+number of simultaneous public evaluations remain separate controls.
+
 ### Native PDF libraries
 
 PDF reports need Pango/GLib native libraries as well as Python packages.
