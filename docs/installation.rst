@@ -40,5 +40,6 @@ Python and terminal use
 
    checkml --csv_name final.csv --names Name --y Target_values
 
-``python -m checkml`` remains available. Legacy ``from robert.checkml import
-checkml`` and ``robert --checkml`` delegate to this installed package.
+``python -m checkml`` remains available. Import the Python API with
+``from checkml import checkml``. The ROBERT CLI command ``robert --checkml``
+also delegates to this installed package.

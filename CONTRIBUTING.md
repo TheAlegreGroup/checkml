@@ -13,8 +13,9 @@ python -m twine check dist/*
 
 `robert[optimization]` enables model training and `robert[desktop]` enables the
 desktop/chemistry integration tests. They are intentionally absent from the
-minimal CheckML CI installation. Existing imports of `robert.report`,
-`robert.report_utils` and `robert.checkml` resolve to the CheckML implementations.
+minimal CheckML CI installation. Import evaluation and reporting directly from
+CheckML: `from checkml import checkml`, `from checkml.report import report`,
+and `from checkml import report_utils`.
 ROBERT requires CheckML for reporting, and CheckML uses ROBERT as its numerical
 backend. Resolve the two local packages together before their first PyPI release.
 Changes to numerical backend APIs must be coordinated with ROBERT and its pinned

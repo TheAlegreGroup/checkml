@@ -9,7 +9,7 @@ import pytest
 
 
 @pytest.fixture
-def workflow(monkeypatch):
+def workflow(monkeypatch, tmp_path):
     """Load the real entry points with lightweight calculation stand-ins."""
     import robert._internal.reproducibility
 
@@ -17,6 +17,7 @@ def workflow(monkeypatch):
     monkeypatch.setattr(robert._internal.reproducibility, "reproducible", lambda function: function)
     calls = []
     root = Path(__file__).resolve().parents[1]
+    monkeypatch.chdir(tmp_path)
 
     def add_module(name, **attributes):
         module = ModuleType(name)
@@ -42,10 +43,9 @@ def workflow(monkeypatch):
             calls.append((name, snapshot))
         return run
 
-    for name in ("curate", "generate", "verify", "predict", "report", "aqme"):
-        module = add_module(f"robert.{name}", **{name: stage(name)})
-        if name == "report":
-            monkeypatch.setitem(sys.modules, "checkml.report", module)
+    for name in ("curate", "generate", "verify", "predict", "aqme"):
+        add_module(f"robert.{name}", **{name: stage(name)})
+    add_module("checkml.report", report=stage("report"))
 
     def load(name, filename):
         import robert
@@ -57,7 +57,6 @@ def workflow(monkeypatch):
         return module
 
     checkml_module = load("checkml._workflow", "_workflow.py")
-    monkeypatch.setitem(sys.modules, "robert.checkml", checkml_module)
 
     def prepare(self, **kwargs):
         calls.append(("prepare", dict(kwargs)))
@@ -104,8 +103,9 @@ def test_one_notebook_call_runs_analyses_and_report(workflow, monkeypatch, model
 
 @pytest.mark.parametrize("entry_point", ["module", "console", "shortcut"])
 def test_cli_uses_the_same_workflow_once(workflow, monkeypatch, entry_point):
-    args = SimpleNamespace(checkml=True, csv_name="example.csv", names="Name", y="Target_values",
-                           ignore=[], model_params="rf_params.csv")
+    from robert._internal.argument_parser import set_options
+    args = set_options(dict(checkml=True, csv_name="example.csv", names="Name", y="Target_values",
+                            ignore=[], model_params="rf_params.csv"))
     cli = workflow.load("robert.robert", "robert.py")
     monkeypatch.setattr(cli, "command_line_args", lambda *unused: args)
 
