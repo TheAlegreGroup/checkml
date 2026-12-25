@@ -13,7 +13,7 @@ with ZipFile(wheel) as archive:
     declared = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['dependencies']
     assert len(declared) == 1 and declared[0].startswith('robert=='), declared
     assert required == declared, required
-    for path in ('checkml/report.py', 'checkml/report_utils.py', 'checkml/_workflow.py', 'checkml/methods_report.py'):
+    for path in ('checkml/report.py', 'checkml/report_utils.py', 'checkml/_workflow.py', 'checkml/methods_report.py', 'checkml/report/GENERATE.png', 'checkml/report/CheckML_logo.jpg'):
         assert path in names, path
     assert any(n.startswith('checkml/report/') for n in names)
     assert metadata['Version'] == runpy.run_path('src/checkml/_version.py')['__version__']
