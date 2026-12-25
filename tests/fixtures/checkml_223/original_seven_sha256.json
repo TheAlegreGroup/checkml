@@ -1,0 +1,9 @@
+{
+  "linear_mvl": "888deef519e4f5503d5ab1bbd392073c4ceca71b8049f226289121a884632dc9",
+  "nonlinear_rf": "1c72273502f6752fb9c6c9f82affc6a28c5fe5585169009b79231d22542b8d1a",
+  "additive_gb": "ed6e36f5057c323b54da997b8b4e20aac09f0b7da15faea705bee7ad7337363a",
+  "regularized_ridge": "b57f5cb3aa37ee364f8fd1ce4adc652f0efb0c9f55b916eae491afa750f8dfbf",
+  "underfit_svr": "114c54bbc5151f0bc942a2babd6e978a80e4cb9ac93c9037582764210fc6872a",
+  "binary_logistic": "99ac106bbb501409388b06571b3b18df63f3ecace71c3c121718edb947f3df9b",
+  "multiclass_rf": "eeb97ab74a0b91b8d51bf5f06c1e746e4cb6f3dc9eb2adc2ac0510bc78150a45"
+}

@@ -1,0 +1,5 @@
+param,value
+model,SVR
+C,0.02
+epsilon,1.0
+kernel,rbf

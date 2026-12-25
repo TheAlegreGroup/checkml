@@ -1,0 +1,857 @@
+{
+  "binary_logistic": {
+    "reason": "Classification sorted-target validation was replaced by leverage validation (94b9a89). These fields do not contribute to any classification score.",
+    "changes": [
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "before": [
+          1.0,
+          0.4,
+          0.58,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "before": 0.4
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "before": 1.0
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "before": [
+          "max",
+          "fail",
+          "fail",
+          "pass",
+          "pass"
+        ]
+      },
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "before": 1,
+        "after": 0
+      },
+      {
+        "operation": "add",
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "after": 1.0
+      }
+    ]
+  },
+  "multiclass_rf": {
+    "reason": "Classification sorted-target validation was replaced by leverage validation (94b9a89). These fields do not contribute to any classification score.",
+    "changes": [
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "before": [
+          0.0,
+          0.53,
+          0.28,
+          0.28,
+          0.1
+        ]
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "before": 0.0
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "before": 0.53
+      },
+      {
+        "operation": "remove",
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "before": [
+          "fail",
+          "max",
+          "fail",
+          "fail",
+          "fail"
+        ]
+      },
+      {
+        "operation": "add",
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "after": 0.5175
+      }
+    ]
+  },
+  "underfit_svr": {
+    "reason": "Structured diagnostics preserve the SHAP relevance warning that the 2.2.3 log parser overwrote when reading PFI (4b5b87a). Warning thresholds and scores are unchanged.",
+    "changes": [
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Predictions do not rank the points in the lower half of the y range (Section B.6)",
+          "Predictions do not rank the points in the upper half of the y range (Section B.6)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Predictions do not rank the points in the lower half of the y range (Section B.6)",
+          "Predictions do not rank the points in the upper half of the y range (Section B.6)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ]
+      }
+    ]
+  },
+  "reg_correlated_noise": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Uneven y distribution (Section C)",
+          "Highly correlated features (Section D)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)",
+          "Highly correlated features (Section D)"
+        ]
+      }
+    ]
+  },
+  "reg_binary_interactions": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Response may have two separate groups, classification might fit better (Section C)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ]
+      }
+    ]
+  },
+  "reg_skewed_heteroscedastic": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Uneven y distribution (Section C)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ]
+      }
+    ]
+  },
+  "clas_small_binary": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.61
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 1,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 1.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.5774
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.61,
+          1.0,
+          1.0,
+          0.67,
+          1.0
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "fail",
+          "max",
+          "pass",
+          "fail",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "clas_small_multiclass": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.7
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 2,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.86
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.826
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.73,
+          0.86,
+          0.86,
+          0.7,
+          0.86
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "pass",
+          "max",
+          "pass",
+          "pass",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "clas_binary_mixed": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.46
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 1,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.76
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.5976
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.46,
+          0.61,
+          0.6,
+          0.76,
+          0.6
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "fail",
+          "pass",
+          "pass",
+          "max",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "clas_imbalanced90": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.69
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.6831
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.0,
+          0.0,
+          0.69,
+          0.0,
+          0.44
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "fail",
+          "fail",
+          "max",
+          "fail",
+          "fail"
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [],
+        "after": [
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ]
+      }
+    ]
+  },
+  "clas_multiclass_mixed": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 1,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.3
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.09869
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.0,
+          0.3,
+          0.15,
+          0.26,
+          0.26
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "fail",
+          "max",
+          "fail",
+          "pass",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "clas_no_signal": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 2,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "max",
+          "pass",
+          "pass",
+          "pass",
+          "pass"
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Weak CV predictions (Section B.2)",
+          "Weak test-set predictions (Section B.3)"
+        ],
+        "after": [
+          "Weak CV predictions (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ]
+      }
+    ]
+  },
+  "clas_skewed_binary": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.5
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 1,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.67
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.805
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.66,
+          0.67,
+          0.5,
+          0.6,
+          0.6
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "pass",
+          "max",
+          "fail",
+          "pass",
+          "pass"
+        ]
+      }
+    ]
+  },
+  "clas_imbalanced_multiclass": {
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "min_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.57
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "sorted_cv_score"
+        ],
+        "operation": "replace",
+        "before": 2,
+        "after": 0
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "max_scaled_mcc"
+        ],
+        "operation": "remove",
+        "before": 0.74
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "leverage_mcc"
+        ],
+        "operation": "add",
+        "after": 0.6846
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          0.61,
+          0.74,
+          0.69,
+          0.57,
+          0.74
+        ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "raw",
+          "scaled_mcc_results_sorted"
+        ],
+        "operation": "remove",
+        "before": [
+          "pass",
+          "max",
+          "pass",
+          "pass",
+          "pass"
+        ]
+      }
+    ]
+  }
+}

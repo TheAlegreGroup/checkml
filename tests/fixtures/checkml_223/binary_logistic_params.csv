@@ -1,0 +1,5 @@
+param,value
+model,LogisticRegression
+C,1.0
+max_iter,500
+random_state,17

@@ -1,0 +1,6 @@
+param,value
+model,GradientBoostingRegressor
+n_estimators,60
+max_depth,1
+learning_rate,0.1
+random_state,17

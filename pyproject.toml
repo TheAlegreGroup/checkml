@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "checkml"
+dynamic = ["version"]
+description = "Independent diagnostics and publication-ready reports for existing machine-learning models"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "The Alegre Group", email = "jv.alegre@csic.es"}]
+dependencies = ["robert==2.4.0"]
+classifiers = ["Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
+
+[project.optional-dependencies]
+desktop = ["robert[desktop]==2.4.0"]
+
+[project.scripts]
+checkml = "checkml.cli:main"
+
+[project.urls]
+Homepage = "https://www.checkml.org"
+Documentation = "https://checkml.readthedocs.io"
+Repository = "https://github.com/TheAlegreGroup/checkml"
+Issues = "https://github.com/TheAlegreGroup/checkml/issues"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.dynamic]
+version = {attr = "checkml._version.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["checkml*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+checkml = ["report/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

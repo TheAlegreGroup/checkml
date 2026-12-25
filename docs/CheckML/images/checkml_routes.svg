@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 352" role="img" aria-labelledby="title desc">
+  <title id="title">Four ways to evaluate a model with CheckML</title>
+  <desc id="desc">Web: connect to the Hugging Face Space and upload a CSV. Desktop: install the application and choose CheckML. Python: call checkml once. Command line: run checkml with options. All routes produce model diagnostics and a PDF report.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#52677c"/></marker>
+  </defs>
+  <rect width="800" height="352" rx="14" fill="#f4f7fb"/>
+  <g font-family="Arial, Helvetica, sans-serif" fill="#18334d">
+    <text x="24" y="34" font-size="19" font-weight="bold">Choose where to run your evaluation</text>
+    <g transform="translate(20 54)">
+      <rect width="370" height="100" rx="10" fill="#fff" stroke="#a9c7de"/>
+      <circle cx="26" cy="27" r="14" fill="#235e87"/><text x="26" y="32" fill="#fff" text-anchor="middle" font-size="14">1</text>
+      <text x="50" y="33" font-size="18" font-weight="bold">Web interface</text>
+      <text x="18" y="61" font-size="14">Open the Hugging Face Space in your browser</text>
+      <text x="18" y="84" font-size="14">Connect → Upload CSV → Evaluate → Download</text>
+    </g>
+    <g transform="translate(410 54)">
+      <rect width="370" height="100" rx="10" fill="#fff" stroke="#a9c7de"/>
+      <circle cx="26" cy="27" r="14" fill="#235e87"/><text x="26" y="32" fill="#fff" text-anchor="middle" font-size="14">2</text>
+      <text x="50" y="33" font-size="18" font-weight="bold">Offline executable</text>
+      <text x="18" y="61" font-size="14">Open CheckML in the desktop application</text>
+      <text x="18" y="84" font-size="14">Install → Choose CSV → Run → Results</text>
+    </g>
+    <g transform="translate(20 170)">
+      <rect width="370" height="100" rx="10" fill="#fff" stroke="#a9c7de"/>
+      <circle cx="26" cy="27" r="14" fill="#235e87"/><text x="26" y="32" fill="#fff" text-anchor="middle" font-size="14">3</text>
+      <text x="50" y="33" font-size="18" font-weight="bold">Python / Jupyter</text>
+      <text x="18" y="61" font-size="14" font-family="Consolas, monospace">checkml(csv_name=..., names=..., y=...)</text>
+      <text x="18" y="84" font-size="14">One call runs the evaluation and PDF</text>
+    </g>
+    <g transform="translate(410 170)">
+      <rect width="370" height="100" rx="10" fill="#fff" stroke="#a9c7de"/>
+      <circle cx="26" cy="27" r="14" fill="#235e87"/><text x="26" y="32" fill="#fff" text-anchor="middle" font-size="14">4</text>
+      <text x="50" y="33" font-size="18" font-weight="bold">Command line</text>
+      <text x="18" y="61" font-size="14" font-family="Consolas, monospace">checkml --csv_name ... --names ... --y ...</text>
+      <text x="18" y="84" font-size="14">One command runs the evaluation and PDF</text>
+    </g>
+    <path d="M 205 278 V 296 H 380 M 595 278 V 296 H 420 M 400 296 V 309" fill="none" stroke="#52677c" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="184" y="310" width="432" height="30" rx="8" fill="#18334d"/>
+    <text x="400" y="330" text-anchor="middle" fill="#fff" font-size="15">Model diagnostics + CheckML PDF report</text>
+  </g>
+</svg>

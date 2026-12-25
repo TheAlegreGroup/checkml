@@ -1,0 +1,18 @@
+**Use the same example in every section.** Download
+:download:`checkml_example.csv <examples/checkml_example.csv>` and, for the
+random forest examples,
+:download:`rf_params.csv <examples/rf_params.csv>`.
+The example dataset contains numerical descriptors ``x2`` and ``x5``; its first
+three rows are shown below. Use the complete downloaded CSV for the evaluation.
+
+.. csv-table:: Example dataset: checkml_example.csv (preview)
+   :header: "Name", "Target_values", "x2", "x5"
+   :widths: 15, 25, 30, 30
+
+   "1", "1.854766065", "110.9270401", "89.87553406"
+   "2", "2.034511341", "110.6553116", "78.65235138"
+   "3", "0.860667495", "112.0635071", "88.85021973"
+
+For your own model, include all original training, validation, and test points,
+and only the name, target, and descriptors used by that model. See
+:doc:`checkml_database` for the complete dataset requirements.

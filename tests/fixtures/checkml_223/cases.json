@@ -1,0 +1,173 @@
+{
+  "options": {
+    "names": "Name",
+    "y": "target",
+    "seed": 17,
+    "kfold": 5,
+    "repeat_kfolds": 10,
+    "pfi_epochs": 2,
+    "auto_type": false
+  },
+  "cases": [
+    {
+      "id": "linear_mvl",
+      "csv": "linear_mvl.csv",
+      "params": "linear_mvl_params.csv",
+      "model": "MVL",
+      "type": "reg",
+      "description": "Strong linear signal with small observation noise."
+    },
+    {
+      "id": "nonlinear_rf",
+      "csv": "nonlinear_rf.csv",
+      "params": "nonlinear_rf_params.csv",
+      "model": "RandomForestRegressor",
+      "type": "reg",
+      "description": "Nonlinear step response with moderate noise; trees interpolate better than they extrapolate."
+    },
+    {
+      "id": "additive_gb",
+      "csv": "additive_gb.csv",
+      "params": "additive_gb_params.csv",
+      "model": "GradientBoostingRegressor",
+      "type": "reg",
+      "description": "Additive response with mild noise, assessed with boosted decision stumps."
+    },
+    {
+      "id": "regularized_ridge",
+      "csv": "regularized_ridge.csv",
+      "params": "regularized_ridge_params.csv",
+      "model": "Ridge",
+      "type": "reg",
+      "description": "Noisy linear signal deliberately shrunk by Ridge regularization."
+    },
+    {
+      "id": "underfit_svr",
+      "csv": "underfit_svr.csv",
+      "params": "underfit_svr_params.csv",
+      "model": "SVR",
+      "type": "reg",
+      "description": "Deliberately underfit support vector model on a high amplitude response."
+    },
+    {
+      "id": "binary_logistic",
+      "csv": "binary_logistic.csv",
+      "params": "binary_logistic_params.csv",
+      "model": "LogisticRegression",
+      "type": "clas",
+      "description": "Two balanced target classes with a strong descriptor signal."
+    },
+    {
+      "id": "multiclass_rf",
+      "csv": "multiclass_rf.csv",
+      "params": "multiclass_rf_params.csv",
+      "model": "RandomForestClassifier",
+      "type": "clas",
+      "description": "Three balanced classes with overlapping descriptor distributions."
+    },
+    {
+      "id": "reg_uniform_linear",
+      "csv": "reg_uniform_linear.csv",
+      "params": "reg_uniform_linear_params.csv",
+      "model": "Ridge",
+      "type": "reg",
+      "description": "25 rows, 2 descriptors; uniform; linear."
+    },
+    {
+      "id": "reg_correlated_noise",
+      "csv": "reg_correlated_noise.csv",
+      "params": "reg_correlated_noise_params.csv",
+      "model": "Ridge",
+      "type": "reg",
+      "description": "75 rows, 5 descriptors; correlated_gaussian; correlated."
+    },
+    {
+      "id": "reg_binary_interactions",
+      "csv": "reg_binary_interactions.csv",
+      "params": "reg_binary_interactions_params.csv",
+      "model": "RandomForestRegressor",
+      "type": "reg",
+      "description": "150 rows, 7 descriptors; mixed_binary; interaction."
+    },
+    {
+      "id": "reg_skewed_heteroscedastic",
+      "csv": "reg_skewed_heteroscedastic.csv",
+      "params": "reg_skewed_heteroscedastic_params.csv",
+      "model": "GradientBoostingRegressor",
+      "type": "reg",
+      "description": "200 rows, 10 descriptors; lognormal; heteroscedastic."
+    },
+    {
+      "id": "reg_gaussian_nonlinear",
+      "csv": "reg_gaussian_nonlinear.csv",
+      "params": "reg_gaussian_nonlinear_params.csv",
+      "model": "ExtraTreesRegressor",
+      "type": "reg",
+      "description": "250 rows, 3 descriptors; gaussian; radial."
+    },
+    {
+      "id": "clas_small_binary",
+      "csv": "clas_small_binary.csv",
+      "params": "clas_small_binary_params.csv",
+      "model": "LogisticRegression",
+      "type": "clas",
+      "description": "25 rows, 2 descriptors; gaussian; binary_linear."
+    },
+    {
+      "id": "clas_small_multiclass",
+      "csv": "clas_small_multiclass.csv",
+      "params": "clas_small_multiclass_params.csv",
+      "model": "RandomForestClassifier",
+      "type": "clas",
+      "description": "50 rows, 3 descriptors; gaussian; multiclass_overlap."
+    },
+    {
+      "id": "clas_binary_mixed",
+      "csv": "clas_binary_mixed.csv",
+      "params": "clas_binary_mixed_params.csv",
+      "model": "RandomForestClassifier",
+      "type": "clas",
+      "description": "75 rows, 5 descriptors; mixed_binary; binary_interaction."
+    },
+    {
+      "id": "clas_imbalanced90",
+      "csv": "clas_imbalanced90.csv",
+      "params": "clas_imbalanced90_params.csv",
+      "model": "LogisticRegression",
+      "type": "clas",
+      "description": "100 rows, 7 descriptors; gaussian; imbalanced_linear."
+    },
+    {
+      "id": "clas_multiclass_mixed",
+      "csv": "clas_multiclass_mixed.csv",
+      "params": "clas_multiclass_mixed_params.csv",
+      "model": "RandomForestClassifier",
+      "type": "clas",
+      "description": "150 rows, 10 descriptors; mixed_binary; multiclass_nonlinear."
+    },
+    {
+      "id": "clas_no_signal",
+      "csv": "clas_no_signal.csv",
+      "params": "clas_no_signal_params.csv",
+      "model": "DummyClassifier",
+      "type": "clas",
+      "description": "100 rows, 5 descriptors; gaussian; null."
+    },
+    {
+      "id": "clas_skewed_binary",
+      "csv": "clas_skewed_binary.csv",
+      "params": "clas_skewed_binary_params.csv",
+      "model": "GradientBoostingClassifier",
+      "type": "clas",
+      "description": "200 rows, 3 descriptors; lognormal; skewed_threshold."
+    },
+    {
+      "id": "clas_imbalanced_multiclass",
+      "csv": "clas_imbalanced_multiclass.csv",
+      "params": "clas_imbalanced_multiclass_params.csv",
+      "model": "RandomForestClassifier",
+      "type": "clas",
+      "description": "250 rows, 7 descriptors; uniform; imbalanced_multiclass."
+    }
+  ]
+}

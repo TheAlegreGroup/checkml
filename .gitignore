@@ -9,3 +9,12 @@ dist/
 *.egg-info/
 docs/_build/
 artifacts/
+/CHECKML/
+/CURATE/
+/GENERATE/
+/VERIFY/
+/PREDICT/
+/REPORT_models/
+/CheckML_report*.pdf
+/CheckML_report*_methods.docx
+/report.css
