@@ -20,7 +20,7 @@ Use Python 3.12 or 3.13 in a fresh environment:
 ```shell
 pip install checkml
 checkml --version
-checkml --help
+checkml -h
 ```
 
 For a ready-made conda environment with native PDF libraries, use
@@ -29,7 +29,7 @@ For a ready-made conda environment with native PDF libraries, use
 ```shell
 conda env create -f environment/env_checkml.yaml
 conda activate checkml
-checkml --help
+checkml -h
 ```
 
 To use a downloaded copy, run `conda env create -f env_checkml.yaml` in its folder.

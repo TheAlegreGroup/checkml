@@ -30,6 +30,7 @@ Usage: checkml --csv_name final.csv --names Name --y Target_values [options]
   --kfold INT          CV folds (default 5)
   --repeat_kfolds INT   CV repetitions (default 10)
   --ml_workers INT     Numerical worker limit
+  -h, --help           Show command-line help
   --version            Print the independent CheckML version
 
 Default estimator: MVL. Output: PDF and editable Word methods reports.
@@ -42,7 +43,7 @@ No arguments: desktop interface (install 'checkml[desktop]').""")
         try:
             from robert.gui_easyrob.easyrob_launcher import main as launch_gui
         except ImportError:
-            print("Desktop support is optional. Install 'checkml[desktop]', or use checkml --help.", file=sys.stderr)
+            print("Desktop support is optional. Install 'checkml[desktop]', or use checkml -h.", file=sys.stderr)
             return 1
         return launch_gui(mode="checkml")
     from robert._internal._errors import RobertError

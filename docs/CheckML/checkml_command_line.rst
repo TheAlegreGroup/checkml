@@ -13,7 +13,7 @@ Install CheckML and the PDF dependencies as described in
 .. code-block:: shell
 
    conda activate checkml
-   checkml --help
+   checkml -h
 
 The ``checkml`` command is installed with the independent CheckML package; ``robert`` is provided separately by ROBERT. Use
 ``robert --OPTIONS`` to train/select models and ``checkml --OPTIONS`` to evaluate
