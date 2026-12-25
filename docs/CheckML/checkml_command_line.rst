@@ -27,7 +27,8 @@ For a source checkout, reinstall the updated checkout in your environment with
 
 **Open the desktop interface from the terminal (optional)**
 
-After installing ROBERT as described above, activate its environment and run
+After adding the optional desktop interface with ``pip install "checkml[desktop]"``
+as described in :doc:`../installation`, activate its environment and run
 ``checkml`` with **no options** to open the CheckML desktop interface:
 
 .. code-block:: shell

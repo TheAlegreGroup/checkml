@@ -1,0 +1,17 @@
+# CheckML CLI/API environment, including native PDF libraries.
+# Run from the CheckML repository root:
+# conda env create -f environment/env_checkml.yaml
+name: checkml
+channels:
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.12
+  - openssl
+  - glib
+  - pango
+  - mscorefonts
+  - pip
+  - pip:
+      - checkml

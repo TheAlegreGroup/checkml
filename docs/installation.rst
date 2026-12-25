@@ -11,8 +11,36 @@ CheckML 0.1 requires ROBERT 2.4.0. Only its minimal scientific/reporting
 dependencies are installed; training, chemistry and desktop packages are optional.
 To open the desktop interface, install ``pip install 'checkml[desktop]'``.
 
-PDF system libraries
---------------------
+Conda environment file (recommended)
+-------------------------------------
+
+Download :download:`env_checkml.yaml <../environment/env_checkml.yaml>` from the
+CheckML repository. Open an Anaconda Prompt (Windows) or terminal (macOS/Linux)
+in the folder containing the downloaded file, then run:
+
+.. code-block:: shell
+
+   conda env create -f env_checkml.yaml
+   conda activate checkml
+   checkml --version
+   checkml --help
+
+From a CheckML source checkout, use
+``conda env create -f environment/env_checkml.yaml`` instead.
+The file installs Python 3.12, CheckML and the native GLib/Pango libraries and
+fonts required for PDF reports. The pip section installs only ``checkml``;
+ROBERT and its shared scientific dependencies are resolved automatically.
+
+The environment provides terminal and Python API evaluation. To add the optional
+desktop interface after activating it, run:
+
+.. code-block:: shell
+
+   pip install "checkml[desktop]"
+   checkml
+
+Manual installation and PDF system libraries
+--------------------------------------------
 
 WeasyPrint needs Pango and related native libraries. With conda, a portable
 installation path is::

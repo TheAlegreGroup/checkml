@@ -41,7 +41,7 @@ CheckML application, it opens directly in the CheckML workspace.
 
    **Optional launch for better compatibility:** if you have problems opening
    the installed executable, you can also start the interface from a terminal
-   using a Python/conda installation of ROBERT. Activating that environment
+   using a Python/conda installation of ``checkml[desktop]``. Activating that environment
    first helps load the expected libraries and can improve compatibility.
    See :ref:`Open the desktop interface from the terminal <checkml-open-interface>`
    for the setup and command.

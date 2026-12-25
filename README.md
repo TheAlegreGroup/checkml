@@ -23,6 +23,19 @@ checkml --version
 checkml --help
 ```
 
+For a ready-made conda environment with native PDF libraries, use
+[environment/env_checkml.yaml](environment/env_checkml.yaml):
+
+```shell
+conda env create -f environment/env_checkml.yaml
+conda activate checkml
+checkml --help
+```
+
+To use a downloaded copy, run `conda env create -f env_checkml.yaml` in its folder.
+See the [installation guide](https://checkml.readthedocs.io/en/latest/installation.html)
+for the optional desktop interface and manual setup.
+
 On Linux, PDF generation also needs system libraries, for example on Ubuntu:
 
 ```shell
@@ -69,8 +82,8 @@ SHAP and its Numba dependency are retained for the complete evaluation.
 This repository owns the CheckML workflow, PDF renderer (`report.py` and
 `report_utils.py`), Word methods renderer, report assets, documentation and tests.
 ROBERT supplies the shared numerical/validation routines, result schema and
-selection provenance. ROBERT's reporting extra depends on CheckML; CheckML
-depends on ROBERT's base, so the optional dependency does not recursively request
+selection provenance. ROBERT includes CheckML as a required dependency, while
+CheckML uses ROBERT's shared backend. Neither base installation requests
 ROBERT's full extra.
 
 The online interface is a separate project:
