@@ -7,7 +7,7 @@ Use Python 3.12 or 3.13 in a fresh environment::
    checkml --version
    checkml --help
 
-CheckML 1.0 requires ROBERT 2.4.0. Only its minimal scientific/reporting
+CheckML 0.1 requires ROBERT 2.4.0. Only its minimal scientific/reporting
 dependencies are installed; training, chemistry and desktop packages are optional.
 To open the desktop interface, install ``pip install 'checkml[desktop]'``.
 

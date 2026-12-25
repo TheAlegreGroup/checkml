@@ -49,4 +49,4 @@ raise SystemExit(main(sys.argv[1:]))
     process = subprocess.run([sys.executable, '-c', script, *arguments], capture_output=True, text=True)
     assert process.returncode == 0, process.stdout + process.stderr
     if arguments == ['--version']:
-        assert process.stdout.strip() == 'CheckML 1.0'
+        assert process.stdout.strip() == 'CheckML 0.1'

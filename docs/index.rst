@@ -1,4 +1,4 @@
-CheckML 1.0
+CheckML 0.1
 ===========
 
 CheckML evaluates existing machine-learning models with repeated validation,

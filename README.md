@@ -10,7 +10,7 @@ CSV and exact estimator configuration. It records interpolation and boundary
 robustness scores, validation diagnostics, warnings, and publication-ready PDF
 and editable Word methods reports.
 
-**Version 1.0** is the first independent CheckML package. Its numerical backend
+**Version 0.1** is the first independent CheckML package. Its numerical backend
 is **ROBERT 2.4.0**. Earlier CheckML functionality was distributed inside ROBERT.
 
 ## Installation

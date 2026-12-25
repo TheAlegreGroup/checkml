@@ -34,7 +34,13 @@ def main():
     backend_version = requirement.split('==', 1)[1]
     if project(f'https://pypi.org/pypi/robert/{backend_version}/json') is None:
         raise RuntimeError(f'Publish ROBERT {backend_version} before CheckML {version}.')
-    subprocess.run([sys.executable, '-m', 'twine', 'upload', '--non-interactive', *map(str, (root/'dist').glob('*'))], check=True)
+    distributions = sorted((root/'dist').glob(f'checkml-{version}-*.whl'))
+    sdist = root/'dist'/f'checkml-{version}.tar.gz'
+    if sdist.is_file():
+        distributions.append(sdist)
+    if not distributions:
+        raise RuntimeError(f'Build CheckML {version} distributions before publishing.')
+    subprocess.run([sys.executable, '-m', 'twine', 'upload', '--non-interactive', *map(str, distributions)], check=True)
     return 0
 
 

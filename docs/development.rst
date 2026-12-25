@@ -6,4 +6,4 @@ describes the independent CircleCI suite, dependency ownership, Read the Docs
 setup, and automatic PyPI publishing. The GitHub repository contains the tests
 and all PDF/Word rendering implementations.
 
-Release order for the initial split: ROBERT 2.4.0, CheckML 1.0, then the server.
+Release order for the initial split: ROBERT 2.4.0, CheckML 0.1, then the server.
