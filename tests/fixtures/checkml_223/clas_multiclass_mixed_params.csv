@@ -1,0 +1,5 @@
+param,value
+model,RandomForestClassifier
+n_estimators,40
+max_depth,4
+random_state,17

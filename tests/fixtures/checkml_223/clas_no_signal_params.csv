@@ -1,0 +1,3 @@
+param,value
+model,DummyClassifier
+strategy,most_frequent

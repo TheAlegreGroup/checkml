@@ -1,0 +1,5 @@
+include LICENSE README.md
+recursive-include docs *.rst *.rstinc *.svg *.jpg *.png *.csv *.txt *.py
+recursive-include tests *.py *.csv *.json *.md *.txt *.yaml *.yml
+recursive-include .circleci *.py *.yml
+recursive-include scripts *.py

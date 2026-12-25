@@ -1,0 +1,68 @@
+version: 2.1
+jobs:
+  test:
+    environment:
+      MPLBACKEND: Agg
+      ROBERT_MAX_ML_WORKERS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - run:
+          name: Install native PDF libraries
+          command: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+      - run:
+          name: Install minimal CheckML and test tooling
+          command: |
+            python -m venv .venv
+            echo 'export PATH="$PWD/.venv/bin:$PATH"' >> "$BASH_ENV"
+            .venv/bin/python -m pip install --upgrade pip
+            .venv/bin/python .circleci/install_backend.py
+            .venv/bin/python -m pip install pytest pytest-cov
+      - run:
+          name: Test independent CheckML and reporting suite
+          command: |
+            mkdir -p artifacts
+            python scripts/check_minimal.py
+            python -m pytest -q --tb=short --junitxml=artifacts/junit.xml --cov=checkml --cov-report=xml:artifacts/coverage.xml
+            python -m pip check
+      - run:
+          name: Build documentation and distributions
+          command: |
+            python -m pip install build 'twine>=6.1' -r docs/requirements.txt
+            python -m sphinx -W --keep-going -b html docs artifacts/docs
+            python -m build
+            python -m twine check dist/*
+            python scripts/check_distribution.py
+      - store_test_results:
+          path: artifacts
+      - store_artifacts:
+          path: artifacts
+      - persist_to_workspace:
+          root: .
+          paths: [dist]
+  publish:
+    environment:
+      TWINE_USERNAME: __token__
+    docker:
+      - image: cimg/python:3.12
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Publish new release using PyPI trusted publishing
+          command: |
+            python -m pip install 'twine>=6.1' packaging
+            python .circleci/release.py
+workflows:
+  checkml:
+    jobs:
+      - test
+      - publish:
+          requires: [test]
+          filters: pipeline.git.branch == "main" and pipeline.event.name == "push"
+          serial-group: << pipeline.project.slug >>/pypi-publish

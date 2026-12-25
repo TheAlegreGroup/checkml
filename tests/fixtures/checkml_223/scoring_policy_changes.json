@@ -1,0 +1,14 @@
+{
+  "clas_no_signal": {
+    "reason": "Approved zero-CV-MCC rule (25d7eb0): -2 for every applicable flawed test regardless of its result; the original pip payload remains unchanged.",
+    "applicable_tests": [
+      "y_mean",
+      "y_shuffle",
+      "onehot"
+    ],
+    "original_flawed": 0.0,
+    "expected_flawed": -6.0,
+    "original_total": 6.0,
+    "expected_total": 0.0
+  }
+}
