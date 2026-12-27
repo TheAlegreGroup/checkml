@@ -43,6 +43,8 @@ from checkml.report_utils import (
     BOUNDARY_INDENT,
     get_csv_names,
     get_col_score,
+    score_track_html,
+    subscore_colors,
     calc_score,
     adv_flawed,
     adv_predict,
@@ -58,6 +60,7 @@ from checkml.report_utils import (
     make_report,
     css_content,
     format_lines,
+    final_analysis_html,
     combine_cols,
     get_metrics,
     get_col_transpa,
@@ -208,6 +211,10 @@ class report:
     # lines available in the Section A warnings box on page 1 (see print_warnings())
     WARNING_LINE_BUDGET = 6
 
+    # Server workers use this capability flag to retain historical score ranges
+    # when users explicitly evaluate with an older installed backend release.
+    CONSTANT_BASELINE_UNSCORED = True
+
     # Enlarge the CheckML logo by two successive 5% steps from 70 CSS px.
     # Give back 3.5875 px above and below to preserve the header's total height.
     CHECKML_LOGO_HEIGHT = 77.175
@@ -223,30 +230,9 @@ class report:
             write_results(self.results)
             return
 
-        # check if there is a problem with weasyprint (required for this module)
-        # Suppress fontconfig warnings during import on Windows
-        if platform.system() == 'Windows':
-            import tempfile
-            temp_stderr = tempfile.TemporaryFile(mode='w+')
-            old_stderr = os.dup(2)
-            os.dup2(temp_stderr.fileno(), 2)
-
-        weasyprint_missing = False
-        try:
-            from weasyprint import HTML
-        except (OSError, ModuleNotFoundError):
-            weasyprint_missing = True
-        finally:
-            # stderr is restored only here (it used to be restored in the except block too, so
-            # the finally block then called os.dup2() on the already-closed descriptor and the
-            # run crashed with "OSError: Bad file descriptor" instead of the message below)
-            if platform.system() == 'Windows':
-                os.dup2(old_stderr, 2)
-                os.close(old_stderr)
-                temp_stderr.close()
-        if weasyprint_missing:
-            print(f"\nx The REPORT module requires some libraries that are missing, the PDF with the summary of the results has not been created. Try installing the libraries with 'conda install -y -c conda-forge glib gtk3 pango mscorefonts'")
-            raise RobertError()
+        # Full reports use the native ReportLab layout and packaged fonts.
+        # Legacy HTML rendering is optional and is never imported here.
+        HTML = None
 
         # load default and user-specified variables
 
@@ -338,7 +324,10 @@ class report:
                     _, params_df_pre = self.get_transparency(suffix)
                     pred_type_pre = params_df_pre['type'][0].lower()
                     self.all_models_clas = pred_type_pre == 'clas'
-                    data_score_pre = calc_score(dat_files_pre, suffix, pred_type_pre, {})
+                    data_score_pre = calc_score(dat_files_pre, suffix, pred_type_pre, {
+                        f'seed_{suffix}': int(params_df_pre['seed'][0]) if 'seed' in params_df_pre else 0,
+                        f'partition_type_{suffix}': str(params_df_pre['split'][0]).lower() if 'split' in params_df_pre else 'auto',
+                    })
                     # rmse_bound: average of the Low/High sorted-CV scaled RMSEs (regression
                     # only) - used only as the 3rd tie-break criterion for best_models_text()
                     rmse_low = data_score_pre.get(f'scaled_rmse_low_{suffix}')
@@ -404,6 +393,7 @@ class report:
                 # model of this PDF, used by analyze_warnings() for the tree-based model warning
                 self.report_model_name = str(params_df['model'][0]) if 'model' in params_df.columns else ''
                 self.report_split = str(params_df['split'][0]).lower() if 'split' in params_df else ''
+                self.report_seed = int(params_df['seed'][0]) if 'seed' in params_df else 0
                 self.report_optimization_protocol = str(params_df['optimization_protocol'][0]) if 'optimization_protocol' in params_df else ''
                 self.report_validation = (json.loads(params_df['classification_validation'][0])
                                           if 'classification_validation' in params_df else {})
@@ -419,12 +409,21 @@ class report:
                 score_dat, metrics_dat, data_score = self.print_score(dat_files, pred_type, suffix, suffix_title)
                 report_html += score_dat
 
-                # Model metrics sit below Section A's score bars.
+                # Sub-score panels precede the model metrics in Section A.
                 _, warnings_dict = self.print_warnings(dat_files, pred_type, data_score, suffix)
                 report_html += metrics_dat
 
-                # page 2: results summary with every warning (see print_summary_page())
+                self.report_pdf_name = (
+                    'CheckML_report.pdf' if self.eval_only else
+                    PDF_NAMES[suffix] if model_name is None else
+                    f'CheckML_report_{model_name}_{suffix_title}.pdf'
+                )
+                # page 2: setup, hyperparameters, warnings and publication checklist.
                 report_html += self.print_summary_page(pred_type, data_score, warnings_dict, suffix, params_df)
+                front_end = len(report_html)
+                from checkml._front_matter import from_report
+                front_matter = from_report(self, data_score, warnings_dict, pred_type,
+                                           suffix, suffix_title, params_df, dat_files)
 
                 # sections B onwards, each one closed by its own grey line (see _close_section())
                 sections = [
@@ -439,6 +438,11 @@ class report:
                     self.print_predictions(pred_type, suffix, suffix_title),  # J (if any)
                     self.print_misc(),  # Miscellaneous
                 ]
+                from checkml._full_report import from_report as full_report_from_recorded
+                front_matter = full_report_from_recorded(
+                    front_matter, self, data_score, warnings_dict, pred_type, suffix,
+                    suffix_title, params_df, dat_files,
+                    dict(zip(('B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'Miscellaneous'), sections)))
                 for section_html in sections:
                     if section_html:
                         report_html += _close_section(section_html)
@@ -451,7 +455,7 @@ class report:
                 with open("report.css", "w", encoding="utf-8") as cssfile:
                     cssfile.write(css_content(csv_name,robert_version,getattr(self,'eval_only',False)))
 
-                pdf_name = PDF_NAMES[suffix] if model_name is None else f'CheckML_report_{model_name}_{suffix_title}.pdf'
+                pdf_name = self.report_pdf_name
 
                 # Alternatives remain available for numerical screening. Only the
                 # selected model in each algorithm/variant gets a published PDF.
@@ -464,24 +468,8 @@ class report:
                         None, str(robert_version))
                     continue
 
-                # Suppress fontconfig warnings from WeasyPrint on Windows
-                # These warnings come from the C library level, so we need to redirect at OS level
-                if platform.system() == 'Windows':
-                    import tempfile
-
-                    # Create a temporary file to redirect stderr
-                    temp_stderr = tempfile.TemporaryFile(mode='w+')
-                    old_stderr = os.dup(2)  # Duplicate stderr file descriptor
-                    os.dup2(temp_stderr.fileno(), 2)  # Redirect stderr to temp file
-
-                    try:
-                        _ = make_report(report_html,HTML,pdf_name)
-                    finally:
-                        os.dup2(old_stderr, 2)  # Restore stderr
-                        os.close(old_stderr)
-                        temp_stderr.close()
-                else:
-                    _ = make_report(report_html,HTML,pdf_name)
+                _ = make_report(front_matter.placeholders() + report_html[front_end:], HTML,
+                                pdf_name, front_matter=front_matter)
 
                 # Remove report.css file
                 os.remove("report.css")
@@ -685,7 +673,8 @@ class report:
     def calculate_scores(self, dat_files, pred_type, suffix):
         """Compute calibrated numerical results independently of presentation."""
         # calculates the CheckML score (R2 is analogous for accuracy in classification)
-        data_score = {}
+        data_score = {f'seed_{suffix}': getattr(self, 'report_seed', 0),
+                      f'partition_type_{suffix}': getattr(self, 'report_split', 'auto')}
         data_score = calc_score(dat_files,suffix,pred_type,data_score)
 
         if getattr(self, 'report_split', '') in ('group', 'scaffold', 'time'):
@@ -717,9 +706,8 @@ class report:
         # the score's thresholds were calibrated assuming the standard test_set=0.2 split (see
         # calc_score()/get_predict_scores() for how score_available is derived, and the note in
         # score.rst) - with a non-standard internal split (including 0, i.e. no held-out test
-        # set), the score isn't calibrated, so its bars/tier labels are replaced with grayed-out,
-        # "N/A"-labeled versions instead of a misleading STRONG/WEAK claim (see score_gray_N.jpg/
-        # score_w_2_gray_N.jpg below and in report_utils.py's score_badge_2()) - the underlying
+        # set), the score isn't calibrated, so its bar is empty and the score is shown
+        # as "N/A". Section B uses its gray sub-score badges (see score_badge_2()). The underlying
         # numbers, images and warnings are still real and shown exactly as usual. --csv_test does
         # NOT affect this: it no longer suppresses the internal test split (see prepare_sets() in
         # utils.py) precisely so the score keeps working normally even when an external test set
@@ -754,15 +742,23 @@ class report:
                               'unaffected scores remain available')
             elif reason == 'cv':
                 cv_type = data_score.get(f'cv_type_{suffix}', '')
-                reason_txt = f"CV uses {cv_type}; scoring requires 10x repeated 5-fold CV (--kfold 5 --repeat_kfolds 10)"
+                reason_txt = f"the user defined {cv_type}, which is not the standard 10x 5-fold CV"
             elif reason == 'user_set':
-                reason_txt = "the Set column defines a user-selected test set; scoring requires CheckML's default systematic ~20% split"
+                reason_txt = "the user defined the train/test partition in the Set column, rather than the standard systematic ~20% test partition"
             elif reason == 'split':
                 std_split = 'EVEN' if pred_type == 'reg' else 'STRATIFIED'
-                reason_txt = f"a non-standard test split was used; scoring requires {std_split} splitting (--split auto)"
+                partition = str(data_score.get(f'partition_type_{suffix}') or getattr(self, 'report_split', '') or 'custom').upper()
+                reason_txt = f"the user defined partition type {partition}, which is not the standard {std_split} partition"
+            elif reason == 'seed':
+                seed = data_score.get(f'seed_{suffix}', getattr(self, 'report_seed', 0))
+                reason_txt = f"the user defined random seed {seed}, which is not the standard random seed 0"
             else:
                 n_test = data_score.get(f'n_test_{suffix}')
-                reason_txt = f"the test set has {n_test} point(s); scoring requires the default ~20% test split (--test_set 0.2)"
+                reason_txt = f"the user defined a test partition of {n_test} point(s), which differs from the standard ~20% test partition"
+            seed = data_score.get(f'seed_{suffix}', 0)
+            if seed != 0 and reason != 'seed':
+                reason_txt += f'; the user also defined random seed {seed}, rather than the standard random seed 0'
+            data_score[f'score_unavailable_details_{suffix}'] = reason_txt
             explain_override = f'<p style="margin-top:-7px; font-size:11px; line-height:1.3;"><i>Score not available: {reason_txt} (see <a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html">the CheckML score documentation</a>).</i>'
 
         score_dat = ''
@@ -780,180 +776,171 @@ class report:
         else:
             boundary_sections = ''
         for col in score_cols:
-            spacing = '' if col == 'interpolation' else self.spacing_PFI
-            score_key = 'interp_score' if col == 'interpolation' else 'extrap_score'
-            score_val = data_score.get(f'{score_key}_{suffix}', 0)
-            # Only integer score_N.jpg icons exist. Use the same half-up integer tier for the
-            # icon, assessment phrase, model-selection floor, and CheckML app display.
-            score_icon = round_checkml_score(score_val) if finite_metric(score_val) else 0
-            available = score_protocol_available(data_score, suffix) and finite_metric(score_val)
-            icon_name = f'score_{score_icon}' if available else f'score_gray_{score_icon}'
-            # The original half-page score image renders at 234.9pt = 313.2 CSS px.
-            # Keep that fixed size while the right-column text wrapper has its 10px inset.
-            score_image_width = '313.2px' if col == 'boundary' else '100%'
-            score_info = f"""<img src="file:///{self._posix_uri(self.args.path_icons)}/{icon_name}.jpg" style="width: {score_image_width}; margin-top:7px; margin-bottom:-18px;"></p>"""
-            columns_score.append(get_col_score(score_info,data_score,suffix,col,spacing))
+            columns_score.append(get_col_score(
+                '',data_score,suffix,col,'',column_width=300.7,show_separator=False,
+            ))
         if pred_type == 'clas':
             # no Boundary robustness column (see comment above) - a short note instead of a
             # blank column, so it reads as intentionally disabled rather than missing content,
             # matching the wording used for the same reason in Section E (see module_lines())
-            indent = f'padding-left: {BOUNDARY_INDENT};' if self.spacing_PFI else ''
-            columns_score.append(f'''<div style="{indent} box-sizing: border-box;">
-            <p style="margin-top:-18px;"><span style="font-weight:bold;">Boundary robustness</span></p>
-            <p style="margin-top: -10px;"><i>Disabled in classification problems.</i></p>
-            </div>''')
+            columns_score.append(
+                '<div style="margin-bottom:12px;">'
+                '<div style="font-weight:bold; line-height:18px; margin-bottom:4px;">Boundary robustness</div>'
+                '<div style="line-height:18px;"><i>Disabled in classification problems.</i></div></div>'
+            )
 
-        # Combine both columns
-        score_dat += combine_cols(columns_score,right_offset=25)
+        # Use the same column geometry for the total bars and the sub-score panels.
+        score_dat += (
+            '<table style="width:100%; table-layout:fixed; border-collapse:collapse; margin-top:-16px;">'
+            '<colgroup><col style="width:50%;"><col style="width:50%;"></colgroup><tr>'
+            f'<td style="padding:0 12.5px 0 0; vertical-align:top;">{columns_score[0]}</td>'
+            f'<td style="padding:0 0 0 12.5px; vertical-align:top;">{columns_score[1]}</td>'
+            '</tr></table>'
+        )
 
         if pred_type == 'clas':
             return score_dat,self.classification_metrics(data_score,suffix,suffix_title),data_score
 
-        # add corresponding images (left: Results, right: Results_boundary_high - clas has no
-        # boundary image, see above, so the right side stays blank)
-        # the saved PNGs keep their in-image title (matplotlib plt.text) - height 218 is
-        # deliberately LESS than what the full titled image needs at 270px width (~237px,
-        # aspect 0.878), so object-fit:cover (anchored bottom, see print_img_tag) crops
-        # exactly the title strip off the top and nothing else. 218 = the image's own
-        # plot-only height at 270px width (aspect 0.806, measured directly with the title
-        # excluded) - don't "fix" this by raising the height to fit the title in, that brings
-        # the title back; don't lower it either, that starts cropping into the plot itself
-        diff_height = 25 # account for different graph sizes in reg and clas
-        height = 218
-        if pred_type == 'clas':
-            height += diff_height
-        # Keep the interpolation plot on the left and place the extrapolation details and
-        # Section A callouts together in the right column.
+        # Exported plots omit headings; natural image height retains full axes and offsets.
         interp_tag,_ = self.get_score_image_tags(
-            suffix_title,height,pred_type,interp_width=285
+            suffix_title,None,pred_type,interp_width=300.7
         )
-        if interp_tag:
-            interp_tag = interp_tag.replace(
-                'style="', 'style="position:relative; left:-2px; ', 1
-            )
         # Each column must flow independently. Two shared flex rows reserve
-        # the taller column's height twice, pushing the metrics/radar/notes to
+        # the taller column's height twice, pushing the metrics/breakdown/notes to
         # another page when the introduction wraps (for example an N/A notice).
         module_file = f'{os.getcwd()}/PREDICT/PREDICT{self.model_suffix}_data.dat'
-        interp_radar,_ = self.save_radar_plots(data_score,suffix,pred_type)
-        interp_radar_tag = (
-            f'<img src="file:///{self._posix_uri(interp_radar)}" '
-            'style="display:block; flex:none; width:270px; height:auto; max-width:none; margin:0;"/>'
-            if interp_radar else ''
-        )
-        left_summary = f'''<div style="margin-left:-2px;">{get_metrics(module_file,suffix,'')}</div>
-        <div style="page-break-inside:avoid; margin-top:8px;">
-        {self.print_radar_subheadings()}
-        <div style="width:270px; margin-top:2px;">{interp_radar_tag}</div>
-        </div>'''
+        breakdown = self.interpolation_score_sections(data_score,suffix,pred_type)
         notes = self.section_a_callouts(data_score,suffix,pred_type,self.args.path_icons)
-        metrics_dat = f'''<table style="width:100%; table-layout:fixed; border-collapse:collapse; page-break-inside:avoid;">
-<tr><td style="width:50%; padding:0; vertical-align:top;">
-<p style="margin:0; text-decoration:underline;">Model metrics</p>
-<div style="margin-top:12px;">{interp_tag}</div>
-{left_summary}</td>
-<td style="width:50%; padding:0 0 0 25px; vertical-align:top;">
-<p style="padding-left:{BOUNDARY_INDENT}; margin:0; text-decoration:underline;">Score breakdown (see <a href="#section-b">Section B, right</a>)</p>
-<div style="margin-top:12px;">{boundary_sections}</div>
+        metrics_dat = f'''<table style="width:100%; table-layout:fixed; border-collapse:collapse; page-break-inside:avoid;"><colgroup><col style="width:50%;"><col style="width:50%;"></colgroup>
+<tr><td style="padding:0 12.5px 0 0; vertical-align:top;">
+{breakdown}
+<p style="margin:20.5pt 0 0; text-decoration:underline;">Model metrics</p>
+<div style="width:300.7px; margin-top:8pt;">
+<div style="line-height:0;">{interp_tag}</div>
+<div style="padding-top:5pt;">{get_metrics(module_file,suffix,'')}</div></div></td>
+<td style="padding:0 0 0 12.5px; vertical-align:top;">
+{boundary_sections}
 {notes}</td></tr></table>'''
 
         return score_dat,metrics_dat,data_score
 
 
     def classification_metrics(self,data_score,suffix,suffix_title):
-        """Keep classification's metrics, radar and notes together on page one.
-
-        Each column flows independently instead of sharing a second flex row
-        below the plot. Fixed table columns also preserve image dimensions in
-        WeasyPrint. Regression retains its existing layout in print_score().
-        """
-
-        interp_tag,_ = self.get_score_image_tags(suffix_title,243,'clas',interp_width=240)
-        if interp_tag:
-            interp_tag = interp_tag.replace('style="','style="position:relative; left:-2px; ',1)
+        """Keep classification's sub-scores, metrics and notes on page one."""
+        interp_tag,_ = self.get_score_image_tags(suffix_title,243,'clas',interp_width=300.7)
         module_file = f'{os.getcwd()}/PREDICT/PREDICT{self.model_suffix}_data.dat'
-        metrics = get_metrics(module_file,suffix,'').replace(
-            'margin-top: 10px;',
-            'margin:8px 0 0; font-size:11px; line-height:1.3; white-space:pre-wrap; text-align:left;',
-        )
-        interp_radar,_ = self.save_radar_plots(data_score,suffix,'clas')
-        radar_tag = (
-            f'<img src="file:///{self._posix_uri(interp_radar)}" '
-            'style="display:block; width:220px; min-width:220px; max-width:220px; height:auto; margin:0;"/>'
-            if interp_radar else ''
-        )
+        metrics = get_metrics(module_file,suffix,'')
+        breakdown = self.interpolation_score_sections(data_score,suffix,'clas')
         notes = self.section_a_callouts(data_score,suffix,'clas',self.args.path_icons)
-        return f'''<table style="width:100%; table-layout:fixed; border-collapse:collapse; page-break-inside:avoid;">
-<tr><td style="width:50%; padding:0; vertical-align:top;">
-<p style="margin:0; text-decoration:underline;">Model metrics</p>
-<div style="margin-top:8px;">{interp_tag}</div>
-<div style="margin-left:-2px;">{metrics}</div>
-<div style="page-break-inside:avoid; margin-top:8px;">
-{self.print_radar_subheadings()}
-<div style="width:220px; margin-top:2px;">{radar_tag}</div>
-</div></td>
-<td style="width:50%; padding:0 0 0 25px; vertical-align:top;">{notes}</td></tr>
+        return f'''<table style="width:100%; table-layout:fixed; border-collapse:collapse; page-break-inside:avoid;"><colgroup><col style="width:50%;"><col style="width:50%;"></colgroup>
+<tr><td style="padding:0 12.5px 0 0; vertical-align:top;">
+{breakdown}
+<p style="margin:20.5pt 0 0; text-decoration:underline;">Model metrics</p>
+<div style="width:300.7px; margin-top:8pt;">
+<div style="line-height:0;">{interp_tag}</div>
+<div style="padding-top:5pt;">{metrics}</div></div></td>
+<td style="padding:0 0 0 12.5px; vertical-align:top;">{notes}</td></tr>
 </table>'''
 
 
-    def boundary_score_sections(self,data_score,suffix):
-        """Build the three summed boundary score rows for Section A."""
+    def cumulative_score_section(self,data_score,suffix,area):
+        """Keep the indicative total subordinate to the component scores."""
+        key = 'interp_score' if area == 'interpolation' else 'extrap_score'
+        score = data_score.get(f'{key}_{suffix}')
+        available = score_protocol_available(data_score,suffix) and finite_metric(score)
+        value = f'{score:.1f} / 10' if available else 'N/A'
+        track = score_track_html(score,available=available,height=8)
+        return f'''<div data-score-area="{area}" style="border-top:1px solid #b6c8e2; margin-top:8px; padding-top:8px;">
+<table style="width:100%; border-collapse:collapse; font-size:10.5px; line-height:1.3; font-weight:bold;"><tr>
+<td style="padding:0;">Cumulative score</td>
+<td style="padding:0; text-align:right; white-space:nowrap; color:{"inherit" if available else "#64748b"};">{value}</td></tr></table>
+<div style="font-size:10px; font-weight:normal; line-height:1.3; white-space:nowrap; margin-top:3px;">Indicative; not for quantitative use</div>
+<div style="margin-top:5px;">{track}</div></div>'''
 
-        score_high = sum_scores(data_score, suffix, ('sorted_cv_high_score', 'spearman_score_high', 'degradation_score_high'))
-        score_low = sum_scores(data_score, suffix, ('sorted_cv_low_score', 'spearman_score_low', 'degradation_score_low'))
-        score_leverage = data_score.get(f'applicability_domain_score_{suffix}',0)
 
-        icon_dir = f'file:///{self._posix_uri(self.args.path_icons)}'
-        icon_style = 'width:25px; height:25px; margin-right:13px; vertical-align:middle;'
-        first_row_style = 'display:block; margin:0 0 14px 0;'
-        next_row_style = 'display:block; padding-top:5px; margin:0 0 14px 0;'
-        text_style = 'display:inline-block; width:232px; vertical-align:middle;'
-        first_text_style = f'{text_style} margin-top:3px;'
-        score_line_style = 'display:block; margin-top:4px;'
-        score_high_badge = round_checkml_score(score_high) if finite_metric(score_high) else 0
-        score_low_badge = round_checkml_score(score_low) if finite_metric(score_low) else 0
-        score_leverage_badge = round_checkml_score(score_leverage) if finite_metric(score_leverage) else 0
-        # same "N/A" + muted bar as the rest of the report when the score isn't calibrated for
-        # this run (non-standard CV/test/split, see print_score()) - there are no gray versions
-        # of the 0-4 bars, so the bars are faded instead
-        calibrated = score_protocol_available(data_score, suffix)
+    def interpolation_score_sections(self,data_score,suffix,pred_type):
+        """Server-style rows replacing the first-page interpolation radar."""
+        from html import escape
 
-        def score_label(value,max_score):
-            return f'{value:.1f} / {max_score}' if calibrated and finite_metric(value) else 'N/A'
-
-        def score_image(max_score,badge,value):
-            # The packaged score_w_4_1 asset is uppercase .JPG; keep the URI portable to
-            # case-sensitive filesystems as well as Windows.
-            extension = 'JPG' if max_score == 4 and badge == 1 else 'jpg'
-            image_width = 26 if max_score == 4 else 13
-            fade = '' if calibrated and finite_metric(value) else ' opacity:0.35;'
-            return (
-                f'<img src="{icon_dir}/score_w_{max_score}_{badge}.{extension}" '
-                f'alt="CheckML score" style="width:{image_width}%; vertical-align:middle;{fade}">'
+        calibrated = score_protocol_available(data_score,suffix)
+        diff_key = 'diff_scaled_rmse_score' if pred_type == 'reg' else 'diff_mcc_score'
+        components = (
+            ('1. Model vs flawed models','flawed_mod_score'),
+            ('2. CV predictions','cv_score_combined'),
+            ('3. Test set predictions','test_score_combined'),
+            ('4. Train vs validation gap','train_val_gap_score'),
+            ('5. CV vs test consistency',diff_key),
+            ('6. Prediction stability','cv_sd_score'),
+        )
+        rows = []
+        for label,key in components:
+            value = data_score.get(f'{key}_{suffix}')
+            available = calibrated and finite_metric(value)
+            penalty = key == 'flawed_mod_score'
+            fill,text_color = subscore_colors(value,2)
+            if not available:
+                value_text, text_color = 'N/A', '#64748b'
+            elif penalty:
+                value_text = f'{value:.1f} penalty' if value < 0 else 'no penalty'
+                text_color = '#9e3a3a' if value < 0 else '#4a5596'
+            else:
+                value_text = f'{value:.1f} / 2'
+            track = '' if penalty else (
+                '<div style="margin-top:3px;">' +
+                score_track_html(value,maximum=2,available=available,color=fill,height=7) + '</div>'
             )
-
-        image_high = score_image(4,score_high_badge,score_high)
-        image_low = score_image(4,score_low_badge,score_low)
-        image_leverage = score_image(2,score_leverage_badge,score_leverage)
-        rows = (
-            f'<span style="{first_row_style}"><img src="{icon_dir}/robust_y_high.png" alt="" style="{icon_style} margin-top:3px;">'
-            f'<span style="{first_text_style}"><strong>1. Extrapolation to higher y values</strong>'
-            f'<span style="{score_line_style}">{score_label(score_high,4)}&nbsp;&nbsp;{image_high}</span></span></span>'
-        )
-        rows += (
-            f'<span style="{next_row_style}"><img src="{icon_dir}/robust_y_low.png" alt="" style="{icon_style}">'
-            f'<span style="{text_style}"><strong>2. Extrapolation to lower y values</strong>'
-            f'<span style="{score_line_style}">{score_label(score_low,4)}&nbsp;&nbsp;{image_low}</span></span></span>'
-        )
-        rows += (
-            f'<span style="{next_row_style}"><img src="{icon_dir}/robust_x.png" alt="" style="{icon_style}">'
-            f'<span style="{text_style}"><strong>3. Descriptor-space extrapolation</strong>'
-            f'<span style="{score_line_style}">{score_label(score_leverage,2)}&nbsp;&nbsp;{image_leverage}</span></span></span>'
+            rows.append(f'''<div style="margin-top:6px; page-break-inside:avoid;">
+<table style="width:100%; border-collapse:collapse; font-size:10.5px; line-height:1.2;"><tr>
+<td style="padding:0; vertical-align:top;">{escape(label)}</td>
+<td style="padding:0 0 0 6px; width:62px; text-align:right; vertical-align:top; white-space:nowrap; font-weight:bold; color:{text_color};">{value_text}</td>
+</tr></table>{track}</div>''')
+        return (
+            '<div style="padding:9px 10px 10px; background:#f4f6fa; border:1px solid #b6c8e2; '
+            'border-radius:8px; page-break-inside:avoid;">'
+            '<div style="font-size:12px; font-weight:bold;">Sub-scores</div>'
+            + ''.join(rows) +
+            '<div style="margin-top:8px; font-size:10px;">See <a href="#section-b">Section B, left</a>.</div>' +
+            self.cumulative_score_section(data_score,suffix,'interpolation') + '</div>'
         )
 
-        # Offset the evaluations visually past the overlay rule. Relative positioning keeps
-        # their original layout width and leaves the two-column row geometry unchanged.
-        return f'<span style="position:relative; left:4px; display:inline-block; width:270px; vertical-align:top;">{rows}</span>'
+
+    def boundary_score_sections(self,data_score,suffix):
+        """Boundary sub-score tracks with icons centered beside each title and bar."""
+        from html import escape
+
+        calibrated = score_protocol_available(data_score,suffix)
+        score_high = sum_scores(data_score,suffix,('sorted_cv_high_score','spearman_score_high','degradation_score_high'))
+        score_low = sum_scores(data_score,suffix,('sorted_cv_low_score','spearman_score_low','degradation_score_low'))
+        score_leverage = data_score.get(f'applicability_domain_score_{suffix}')
+        icon_dir = f'file:///{self._posix_uri(self.args.path_icons)}'
+        rows = []
+        for label,value,maximum,icon in (
+            ('1. Extrapolation to higher y values',score_high,4,'robust_y_high.svg'),
+            ('2. Extrapolation to lower y values',score_low,4,'robust_y_low.svg'),
+            ('3. Descriptor-space extrapolation',score_leverage,2,'robust_x.svg'),
+        ):
+            available = calibrated and finite_metric(value)
+            value_text = f'{value:.1f} / {maximum}' if available else 'N/A'
+            fill,text_color = subscore_colors(value,maximum)
+            if not available:
+                text_color = '#64748b'
+            track = score_track_html(value,maximum=maximum,available=available,color=fill,height=7)
+            rows.append(f'''<table style="width:100%; border-collapse:collapse; margin-top:10px; page-break-inside:avoid;"><tr>
+<td style="width:36px; padding:0 10px 0 0; vertical-align:middle;">
+<img src="{icon_dir}/{icon}" alt="" style="display:block; width:25px; height:25px;"></td>
+<td style="padding:0; vertical-align:middle;">
+<table style="width:100%; border-collapse:collapse; font-size:10.5px; line-height:1.2;"><tr>
+<td style="padding:0; vertical-align:top;">{escape(label)}</td>
+<td style="padding:0 0 0 5px; width:45px; text-align:right; vertical-align:top; white-space:nowrap; font-weight:bold; color:{text_color};">{value_text}</td>
+</tr></table><div style="margin-top:4px;">{track}</div></td></tr></table>''')
+        return (
+            '<div style="padding:9px 10px 10px; background:#f4f6fa; border:1px solid #b6c8e2; '
+            'border-radius:8px; page-break-inside:avoid;">'
+            '<div style="font-size:12px; font-weight:bold;">Sub-scores</div>'
+            + ''.join(rows) +
+            '<div style="margin-top:8px; font-size:10px;">See <a href="#section-b">Section B, right</a>.</div>' +
+            self.cumulative_score_section(data_score,suffix,'boundary') + '</div>'
+        )
 
 
     @staticmethod
@@ -967,14 +954,14 @@ class report:
         if pred_type == 'reg':
             metric_name, baseline_key = 'CV RMSE', 'rmse'
             comparisons = (
-                ('cv', 'Interpolation'),
-                ('high', 'Extrapol. high y values'),
-                ('low', 'Extrapol. low y values'),
-                ('ad', 'Extrapol. descriptor-space'),
+                ('cv', 'Interpolation (1-6)'),
+                ('high', 'Extrapolation to higher y values (1)'),
+                ('low', 'Extrapolation to lower y values (2)'),
+                ('ad', 'Descriptor-space extrapolation (3)'),
             )
         else:
             metric_name, baseline_key = 'MCC', 'mcc'
-            comparisons = (('cv', 'Interpolation'),)
+            comparisons = (('cv', 'Interpolation (1-6)'),)
         missing = (data_score.get(f'{baseline_key}_full_{suffix}') is None
                    or any(data_score.get(f'full_cv_diff_{metric}_{suffix}') is None for metric, _ in comparisons))
         rows = []
@@ -1009,67 +996,58 @@ class report:
 
     @staticmethod
     def section_a_callouts(data_score,suffix,pred_type='reg',path_icons=None):
-        """Build the explanatory callouts shown beneath the right-column score details."""
-
+        """First-page diagnostics and score interpretation, aligned to the sub-score card."""
         icon_dir = Path(path_icons or Path(__file__).resolve().parent / 'report').resolve().as_uri()
 
-        # separate boxes (full thin border) to the right of the central column rule, instead
-        # of a thick left stripe that doubled as the rule
-        def card(title,content,margin_top=8):
-            return f'''<div style="box-sizing:border-box; background:#f2f2f2; border:1px solid #c8c8c8; border-radius:4px; padding:4px 8px 5px 8px; margin:{margin_top}px 0 5px 10px; color:#222222; page-break-inside:avoid;">
-<div style="font-size:10.5px; font-weight:bold; letter-spacing:0.3px; color:#000000;">{title}</div>
-<div style="font-size:10.5px; line-height:1.25;">{content}</div></div>'''
+        def card(title,content):
+            return f'''<div style="box-sizing:border-box; width:100%; background:#f2f2f2; border:1px solid #c8c8c8; border-radius:4px; padding:6px 8px; margin:13px 0 0; color:#222222; page-break-inside:avoid;">
+<div style="font-size:10.5px; font-weight:bold; letter-spacing:0.3px; line-height:1.35; margin-bottom:4px; color:#000000;">{title}</div>
+<div style="font-size:10.5px; line-height:1.35;">{content}</div></div>'''
         metric_name, missing, diag_rows = report.cv_test_diagnostic(data_score,suffix,pred_type)
-        # "Unclear"/"Warning": the flagged sub-score must not be used, AND the user has to check
-        # that aspect of the model with their own analyses (a flag is not an excuse to skip it)
         influence = (
-            'Effect of holding out 20% of the data as a test set '
-            f'({metric_name} with 80% vs. 100% of the data).'
-            f'<br><u>{metric_name} difference vs. full-data CV:</u>')
+            '<div style="margin:0 0 4px;">Effect of holding out 20% of the data as a test set '
+            f'({metric_name} with 80% vs. 100% of the data).</div>'
+            f'<div style="margin:0 0 4px;"><u>{metric_name} difference vs. full-data CV:</u></div>'
+        )
         if missing:
             influence = 'Rerun PREDICT to calculate the missing full-data or partition CV metrics.'
         for status, icon_file, foreground, label, value in diag_rows:
             icon = report.diagnostic_icon(icon_dir,icon_file)
             influence += (
-                f'<div style="color:{foreground}; '
-                f'padding:1px 4px; margin-top:2px;">{icon} <strong>{status}</strong>'
-                f' · {label}: {value}</div>'
+                f'<div style="color:{foreground}; padding:1px 4px; margin-top:2px;">'
+                f'{icon} <strong>{status}</strong> &middot; {label}: {value}</div>'
             )
-        # what to do with flagged rows, right after the results; the Pass/Unclear/Warning
-        # thresholds are in the linked documentation
         influence += (
-            '<div style="margin-top:4px;"><strong>Unclear:</strong> potentially unreliable, use sub-score with caution.'
-            '<br><strong>Warning:</strong> unreliable sub-score, do not use it.'
-            '<br>In both cases, further assess that aspect of your model using your own analyses. More '
+            '<div style="border-top:1px solid #c8c8c8; margin:6px 0 4px;"></div>'
+            '<div style="text-decoration:underline; margin-bottom:3px;">Interpretation</div>'
+        )
+        for icon_file,foreground,status,description in (
+            ('checkml_pass.svg','#236c32','Pass','this sub-score is reliable.'),
+            ('checkml_unclear.svg','#806000','Unclear','potentially unreliable, use it with caution.'),
+            ('checkml_warning.svg','#a02828','Warning','unreliable sub-score, do not use it.'),
+        ):
+            influence += (
+                f'<div style="margin-top:2px;">{report.diagnostic_icon(icon_dir,icon_file)} '
+                f'<strong style="color:{foreground};">{status}:</strong> {description}</div>'
+            )
+        influence += (
+            '<div style="margin-top:4px;">More '
             '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#cv-test-split-diagnostic">'
             'details here.</a></div>'
         )
         disclaimer = (
-            '<u>Scores reflect your model, not an exact copy</u>'
-            '<br>CheckML retrains your model with standardized (not user-defined) splits '
-            'and CV, so scores closely reflect, but do not exactly match, its performance. More '
-            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#protocols-followed-by-checkml">details here</a>.'
-            '<br><u>Scores are indicative</u>'
-            '<br>A low score does not make a model unusable: assess whether the limitation '
-            'matters for its intended use. More '
-            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#overview-and-considerations">details here</a>.'
-        )
-        # Regression's notes sit just below the boundary score rows. Classification
-        # has no such rows, and its taller plot can push this block to a new page;
-        # keep it in normal vertical flow so it clears the running page header.
-        top, margin_top = (0, 0)
-        # regression: continue Section A's central rule (same x and style, see
-        # print_score_section()) down to the bottom of the boxes. It starts above this block,
-        # overlapping the end of the upper rule so both read as a single line
-        rule = (
-            '<span aria-hidden="true" style="position:absolute; left:-8px; top:-95px; bottom:5px; '
-            'width:1.5px; background:#999999; border-radius:1px; pointer-events:none;"></span>'
-            if pred_type == 'reg' else ''
+            'Scores are guides to interpreting the evaluation, not quantitative performance metrics '
+            'or thresholds for accepting or rejecting models during peer-review.'
+            '<div style="margin-top:4px;">A low score does not make a model unusable: assess whether '
+            'the limitation matters for its intended use.</div>'
+            '<div style="margin-top:4px;">More '
+            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#overview-and-considerations">'
+            'details here.</a></div>'
         )
         return (
-            f'<div style="position:relative; top:{top}px; width:300px; margin-left:-10px; margin-top:{margin_top}px;">{rule}'
-            f'{card("CV-Test Split Diagnostic",influence,13)}'
-            f'{card("Considerations when using CheckML",disclaimer,13)}'
+            '<div style="width:100%; box-sizing:border-box;">'
+            f'{card("CV-Test Split Diagnostic",influence)}'
+            f'{card("Scores are indicative, not quantitative",disclaimer)}'
             '</div>'
         )
 
@@ -1090,7 +1068,7 @@ class report:
 
         interp_images = self._filter_by_model(interp_images)
         interp_image = interp_images[0] if interp_images else ''
-        interp_height = round(height * interp_width / 270)
+        interp_height = round(height * interp_width / 270) if height is not None else None
         left_tag = self.print_img_tag(interp_image,interp_height,width=interp_width)
 
         if pred_type == 'clas':
@@ -1122,7 +1100,7 @@ class report:
 
     def print_warnings(self,dat_files,pred_type,data_score,suffix):
         """
-        Analyzes warnings for the page-2 summary and returns the retained interpolation radar.
+        Analyzes warnings for the page-2 summary.
         """
 
         # load spacing, colors, and line and table formats
@@ -1166,6 +1144,9 @@ class report:
 
     def save_radar_plots(self,data_score,suffix,pred_type):
         '''
+        Legacy PNG exporter retained for callers that request radar images.
+        The PDF uses HTML sub-score panels instead.
+
         Saves the radar plots of the components behind the Interpolation and Boundary
         robustness scores (same values as Section B). The flawed-model tests are a penalty
         (<= 0) rather than a 0-2 component, so they're summarized in text instead (see
@@ -1233,8 +1214,9 @@ class report:
                 display_value if score_key == flawed_score_key else value
                 for (_,score_key,_),display_value,value in zip(components,display_values,values)
             ]
-            # each bar coloured by its own 0-2 value with the score-card palette: red (<0.5),
-            # orange (0.5-1), light blue (1-1.5), blue (>=1.5); grey when the score isn't
+            # Each bar uses the same muted accents as the score cards and diagnostics:
+            # rose (<0.5), sand (0.5-1), pale blue (1-1.5), periwinkle (>=1.5); grey when unavailable.
+            # Grey also applies when the score isn't
             # calibrated for this run (non-standard CV/test, see print_score())
             # flawed tests are colored differently: red (<=-1.5), orange (-1.5 to -1),
             # light blue (-1 to -0.5), blue (>-0.5)
@@ -1281,7 +1263,7 @@ class report:
             ax.bar(angles, values, width=slot*0.62,
                     color=[bar_colour(colour_value, score_key == flawed_score_key, finite_metric(data_score.get(score_key, 0)))
                           for (_,score_key,_),colour_value in zip(components,colour_values)],
-                   edgecolor='black', linewidth=0.5, zorder=2.5)
+                   edgecolor='#64748b', linewidth=0.5, zorder=2.5)
             # Radial dividers between sections: darker than the reference rings so each
             # section reads clearly, and the same weight as the outer circle so the
             # dividers and the circle look like one frame.
@@ -1300,7 +1282,7 @@ class report:
                 ax.text(angle, max(value - 0.18, 0.65), value_label, ha='center', va='center',
                         fontsize=value_font_size, color='#0f172a', zorder=6,
                         bbox=dict(boxstyle='round,pad=0.2', facecolor=color,
-                                  edgecolor='black', linewidth=0.4))
+                                  edgecolor='#64748b', linewidth=0.4))
             # component names around the circle, rotated along it (flipped on the bottom half
             # so they never read upside down); place each character along the arc so the
             # full label follows the circular edge instead of sitting on a straight baseline.
@@ -1334,7 +1316,7 @@ class report:
                 failed_tests = int(data_score.get(f'failed_tests_{suffix}',0) or 0)
                 unclear_tests = int(data_score.get(f'unclear_tests_{suffix}',0) or 0)
                 # Plain text (no coloured box), with only the penalty highlighted in red
-                text_color, penalty_color = '#1e293b', '#c0392b'
+                text_color, penalty_color = '#1e293b', '#9e3a3a'
                 if not finite_metric(flawed_score):
                     parts = [('1. Flawed models: penalty N/A', text_color, 'normal')]
                 elif flawed_score >= 0:
@@ -1394,26 +1376,24 @@ class report:
         'RF': 'RandomForest', 'GB': 'GradientBoosting', 'NN': 'MLP',
         'GP': 'GaussianProcess', 'ADAB': 'AdaBoost',
     }
-    # report palette used by the summary page (same colours as the VERIFY bar chart and the
-    # warning bullets used elsewhere in the report)
+    # Pastel summary cards coordinate with the first-page blue panels.
     SUMMARY_BLUE = '#1f77b4'
     SUMMARY_WARNING_STYLES = {
         # kind: (stripe colour, background tint, label colour)
-        'severe': ('#c56666', '#f7e6e6', '#9e3a3a'),
-        'moderate': ('#c5c57d', '#f5f5e6', '#6f6f2c'),
-        'none': ('#9ba5e3', '#eceefb', '#4a5596'),
+        'severe': ('#cf8c8c', '#f9ecec', '#9e3a3a'),
+        'moderate': ('#cece97', '#f7f7eb', '#6f6f2c'),
+        'none': ('#b6c8e2', '#f4f6fa', '#4a5596'),
     }
 
     def _summary_score_style(self,score):
         '''
-        Fill colour, text colour and rating of a 0-10 score - the same five tiers and colours
-        as the score bars of Section A (see checkml_score.py)
+        Continuous fill and readable text colors shared with Section A's score bars.
+        The final tuple field is retained for compatibility; no rating is displayed.
         '''
-        from robert._internal.checkml_score import checkml_score_tier, checkml_tier_color
+        from robert._internal.checkml_score import checkml_score_color
         if score is None:
             return '#9e9e9e','#666666','Not available'
-        tier = checkml_score_tier(max(0,min(10,score)))
-        return checkml_tier_color(tier,'hex'),checkml_tier_color(tier,'text_hex'),tier.title()
+        return checkml_score_color(score,'hex'),checkml_score_color(score,'text_hex'),''
 
 
     def _summary_model_label(self,params_df,pred_type):
@@ -1431,16 +1411,15 @@ class report:
 
     def print_summary_page(self,pred_type,data_score,warnings_dict,suffix,params_df):
         '''
-        Results summary page (page 2): same content as the CheckML web summary sheet - evaluation
-        setup, target distribution, hyperparameters, both scores and EVERY
-        warning (the Section A box on page 1 may truncate moderate warnings with "..."), with
-        each warning placed under the score it describes (Interpolation / Boundary robustness)
+        Page two: evaluation setup, hyperparameters, all warnings grouped by
+        Interpolation / Boundary robustness, and a publication checklist.
+        Scores and split diagnostics appear on page one.
         '''
 
         from html import escape
         from robert.utils import deserialize_model_params
 
-        navy, muted = self.SUMMARY_BLUE, '#555555'
+        navy, muted = '#000000', '#000000'
         y_name = str(params_df['y'][0]) if 'y' in params_df.columns else ''
         names_col = str(params_df['names'][0]) if 'names' in params_df.columns else ''
 
@@ -1467,24 +1446,6 @@ class report:
             set_counts = dataset['Set'].value_counts()
             set_txt = ' | '.join(f'{name}: {count:,}' for name,count in set_counts.items())
 
-        # target distribution (classification labels restored with the saved class mapping)
-        distribution = 'No target values available'
-        if y_name in dataset.columns:
-            if pred_type == 'clas':
-                class_map = {}
-                if 'class_mapping_reverse' in params_df.columns and pd.notna(params_df['class_mapping_reverse'][0]):
-                    try:
-                        class_map = {int(k): v for k,v in json.loads(params_df['class_mapping_reverse'][0]).items()}
-                    except (json.JSONDecodeError, TypeError, ValueError):
-                        class_map = {}
-                counts = dataset[y_name].map(lambda v: class_map.get(int(v), v) if pd.notna(v) else v).value_counts()
-                distribution = '; '.join(f'{label}: {count:,}' for label,count in counts.items())
-            else:
-                values = pd.to_numeric(dataset[y_name], errors='coerce').dropna()
-                if not values.empty:
-                    distribution = (f'n = {len(values):,}; range = {values.min():.4g} to {values.max():.4g}; '
-                                    f'mean = {values.mean():.4g}; SD = {values.std(ddof=0):.4g}')
-
         # hyperparameters actually used by the model
         hyper_rows = ''
         if 'params' in params_df.columns:
@@ -1497,37 +1458,17 @@ class report:
                     value_txt = str(value)
                     if len(value_txt) > 90:
                         value_txt = value_txt[:87] + '...'
-                    hyper_rows += f'<tr><td>{escape(str(name))}</td><td>{escape(value_txt)}</td></tr>'
+                    hyper_rows += (
+                        '<div style="display:flex; align-items:flex-start; margin-top:3px;">'
+                        '<span style="display:block; flex:0 0 40%; min-width:0; padding-right:12px; '
+                        f'box-sizing:border-box; overflow-wrap:anywhere;">{escape(str(name))}</span>'
+                        '<span style="display:block; flex:1; min-width:0; '
+                        f'overflow-wrap:anywhere;">{escape(value_txt)}</span></div>'
+                    )
 
-        # no written verdict ("decent model", "weak model"...): it flipped on tiny score changes
-        # (e.g. 6.9 vs 7.0), so the page relies on the scores and the warnings below instead
+        # Present all warnings without repeating the first-page scores or diagnostics.
         severe_list = warnings_dict[f'severe_warnings_{suffix}']
         moderate_list = warnings_dict[f'moderate_warnings_{suffix}']
-
-        # score cards (same tier colours as Section A's score bars)
-        def score_card(title,score,disabled=False):
-            if disabled:
-                return f'''<td style="width:50%; border:2px solid #b0b0b0; border-radius:9px; background:white; text-align:center; padding:10px 6px;">
-<div style="font-weight:bold; color:#222222; font-size:13px;">{title}</div>
-<div style="font-weight:bold; color:{muted}; font-size:12px; margin:22px 0;">Disabled for classification</div></td>'''
-            fill,text_col,rating = self._summary_score_style(score)
-            score_txt = f'{score:.1f}' if score is not None else 'N/A'
-            return f'''<td style="width:50%; border:2px solid {fill}; border-radius:9px; background:{fill}22; text-align:center; padding:8px 6px;">
-<div style="font-weight:bold; color:#222222; font-size:13px;">{title}</div>
-<div style="font-weight:bold; color:{text_col}; font-size:30px; line-height:1.2;">{score_txt}</div>
-<div style="font-size:9px; color:{muted};">out of 10</div>
-<div style="font-weight:bold; color:{text_col}; font-size:11px; letter-spacing:0.5px;">{rating.upper()}</div></td>'''
-
-        interp_score = data_score.get(f'interp_score_{suffix}')
-        extrap_score = data_score.get(f'extrap_score_{suffix}')
-        # same as Section A: no number or tier when the score isn't calibrated for this run
-        # (non-standard CV/test/split or user-defined test set, see print_score())
-        if not score_protocol_available(data_score, suffix):
-            interp_score = extrap_score = None
-        cards = score_card('Interpolation',interp_score)
-        cards += '<td style="width:12px; border:none;"></td>'
-        cards += score_card('Boundary robustness<br><span style="font-size:10px; font-weight:normal;">(related to extrapolation)</span>',
-                            extrap_score,disabled=pred_type != 'reg')
 
         # warnings, each one under the score it describes (all of them, never truncated)
         def warning_area(warning):
@@ -1554,14 +1495,16 @@ class report:
         def warning_cards(items,empty_txt):
             if not items:
                 stripe,bg,label_col = self.SUMMARY_WARNING_STYLES['none']
-                return f'''<div style="background:{bg}; border-left:4px solid {stripe}; border-radius:4px; padding:6px 8px; font-size:10px; color:{label_col};">{empty_txt}</div>'''
+                return f'''<div style="background:{bg}; border-left:4px solid {stripe}; border-radius:4px; padding:6px 8px; color:#000000; page-break-inside:avoid;">
+<div style="font-size:8px; font-weight:bold; letter-spacing:0.3px;">NO WARNINGS</div>
+<div style="font-size:10px; line-height:1.3;">{escape(empty_txt)}</div></div>'''
             cards_html = ''
             for kind,warning,style_key in items:
                 stripe,bg,label_col = self.SUMMARY_WARNING_STYLES[style_key]
                 # Keep the section pointers so readers can find the diagnostic
                 # behind each warning, including the boundary sub-sections.
-                cards_html += f'''<div style="background:{bg}; border-left:4px solid {stripe}; border-radius:4px; padding:4px 8px 5px 8px; margin-bottom:5px; color:#222222; page-break-inside:avoid;">
-<div style="font-size:8px; font-weight:bold; letter-spacing:0.3px; color:{label_col};">{kind.upper()}</div>
+                cards_html += f'''<div style="background:{bg}; border-left:4px solid {stripe}; border-radius:4px; padding:4px 8px 5px 8px; margin-bottom:5px; color:#000000; page-break-inside:avoid;">
+<div style="font-size:8px; font-weight:bold; letter-spacing:0.3px; color:#000000;">{kind.upper()}</div>
 <div style="font-size:10px; line-height:1.3;">{escape(warning)}</div></div>'''
             return cards_html
 
@@ -1571,77 +1514,58 @@ class report:
         else:
             bound_col_html = f'<div style="font-size:10px; color:{muted};">Boundary robustness is not evaluated for classification.</div>'
 
-        section_title = lambda txt: f'<p style="font-weight:bold; color:{navy}; font-size:14px; margin:12px 0 5px 0;">{txt}</p>'
+        section_title = lambda txt: f'<p style="font-weight:bold; color:{navy}; font-size:14px; margin:22px 0 8px 0;">{txt}</p>'
         problem_txt = 'Regression' if pred_type == 'reg' else 'Classification'
 
-        # CV-Test Split Diagnostic: this model's results (same as Section A) next to what each
-        # status means for the sub-scores
-        # (same fallback as section_a_callouts(): the packaged icons when args has no path_icons)
-        path_icons = getattr(self.args, 'path_icons', None) or Path(__file__).resolve().parent / 'report'
-        icon_dir = f'file:///{self._posix_uri(path_icons)}'
-        metric_name, diag_missing, diag_rows = self.cv_test_diagnostic(data_score,suffix,pred_type)
-        if diag_missing:
-            diag_results = f'<div style="color:{muted};">Rerun PREDICT to calculate the missing full-data or partition CV metrics.</div>'
-        else:
-            diag_results = f'<div style="color:{muted}; margin-bottom:2px;">{metric_name} difference vs. full-data CV:</div>'
-            for status, icon_file, foreground, label, value in diag_rows:
-                diag_results += (f'<div style="color:{foreground}; margin-top:1px;">{self.diagnostic_icon(icon_dir,icon_file)} '
-                                 f'<strong>{status}</strong> · {label}: {value}</div>')
-        legend_rows = (
-            ('checkml_pass.svg', '#236c32', 'Pass', 'this sub-score is reliable.'),
-            ('checkml_unclear.svg', '#806000', 'Unclear', 'potentially unreliable sub-score, use it with caution '
-             'and further assess that aspect of your model with your own analyses.'),
-            ('checkml_warning.svg', '#a02828', 'Warning', 'unreliable sub-score, do not use it and assess that '
-             'aspect of your model with your own analyses.'),
+        # Match the evaluation card, using aligned text columns without table borders.
+        hyper_content = (
+            '<div style="display:flex; font-weight:bold; border-bottom:1px solid #b6c8e2; padding-bottom:4px; margin-bottom:4px;">'
+            '<span style="display:block; flex:0 0 40%; padding-right:12px; box-sizing:border-box;">Parameter</span>'
+            '<span style="display:block; flex:1;">Value</span></div>' + hyper_rows
+        ) if hyper_rows else 'No hyperparameters were recorded.'
+        hyper_html = (
+            section_title('Model hyperparameters') +
+            '<div style="background:#f4f6fa; border-left:4px solid #b6c8e2; border-radius:4px; '
+            f'padding:7px 10px; font-size:11px; line-height:1.45;">{hyper_content}</div>'
         )
-        diag_legend = ''.join(
-            f'<div style="margin-bottom:2px;">{self.diagnostic_icon(icon_dir,icon_file)} '
-            f'<strong style="color:{foreground};">{status}:</strong> {text}</div>'
-            for icon_file, foreground, status, text in legend_rows)
-        diag_html = f'''
-{section_title('CV-Test Split Diagnostic')}
-<table style="width:100%; border-collapse:collapse; page-break-inside:avoid;"><tr>
-<td style="width:42%; vertical-align:top; padding:5px 8px; background:#f2f2f2; border:1px solid #c8c8c8; border-radius:4px; font-size:10px; line-height:1.3;">{diag_results}</td>
-<td style="width:12px; border:none;"></td>
-<td style="vertical-align:top; padding:2px 0; font-size:10px; line-height:1.3;">{diag_legend}
-<div style="color:{muted};">Effect of holding out 20% of the data as a test set. More
-<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#cv-test-split-diagnostic" style="color:{navy};">details here</a>.</div></td>
-</tr></table>'''
-
-        # model hyperparameters, right after the evaluation setup they belong to
-        hyper_html = ''
-        if hyper_rows:
-            # Leave room for the warning guidance on page 2 when classifiers have many parameters.
-            hyper_line_style = ' line-height:1.2;' if pred_type == 'clas' else ''
-            hyper_html = f'''
-{section_title('Model hyperparameters')}
-<table style="width:100%; border-collapse:collapse; font-size:9.5px;{hyper_line_style}">
-<tr style="background:{navy}; color:white;"><th style="text-align:left; padding:3px 6px; width:40%;">Parameter</th><th style="text-align:left; padding:3px 6px;">Value</th></tr>
-{hyper_rows.replace('<td>', '<td style="border:1px solid #c8c8c8; padding:2px 6px;">')}
-</table>'''
         dataset_name = os.path.basename(str(getattr(self.args,'csv_name','')))
+        pdf_name = Path(getattr(self,'report_pdf_name',PDF_NAMES.get(suffix,'CheckML_report.pdf'))).name
+        methods_name = Path(pdf_name).stem + '_methods.docx'
+        publication_files = [
+            ('This PDF report', pdf_name),
+            ('The Word document with methods', methods_name),
+            ('The input CSV dataset used', dataset_name or 'Not available'),
+        ]
+        for filename in dict.fromkeys(getattr(self, 'report_reproduction_files', [])):
+            label = 'The model hyperparameters file' if Path(filename).suffix.lower() == '.csv' else 'The model file'
+            publication_files.append((label, Path(filename).name))
+        publication_files_html = ''.join(
+            f'<li style="margin:0 0 {"0" if index == len(publication_files)-1 else "5pt"};">'
+            f'{escape(label)} (original name: <strong>{escape(filename)}</strong>)</li>'
+            for index, (label, filename) in enumerate(publication_files)
+        )
+        bullet = '<span aria-hidden="true" style="flex:0 0 6px; font-size:15px; line-height:15.95px;">&bull;</span>'
+        checklist = f'''{section_title('Checklist for publishing this model')}
+<ul style="list-style:none; margin:8px 0 0; padding:0; font-size:11px; line-height:1.45; color:#000000;">
+<li style="display:flex; align-items:flex-start; gap:7px; margin:0 0 10px; page-break-inside:avoid;">{bullet}
+<div style="flex:1; min-width:0;">Complete the Word document generated along with this PDF (original name: <strong>{escape(methods_name)}</strong>).</div></li>
+<li style="display:flex; align-items:flex-start; gap:7px; margin:0 0 10px; page-break-inside:avoid;">{bullet}
+<div style="flex:1; min-width:0;">Along with the Supporting Information of the publication, upload these as separate files:
+<ul style="list-style-type:circle; margin:8pt 0 0; padding-left:14px;">
+{publication_files_html}
+</ul></div></li>
+</ul>'''
 
         summary = f'''
-<div style="page-break-inside:avoid;">
-<div style="background:{navy}; color:white; border-radius:9px; padding:10px 14px; margin-top:4px;">
-<div style="font-size:19px; font-weight:bold;">Results summary</div>
-<div style="font-size:10px;">All scores and warnings of this report at a glance. Details of each item are in the sections that follow.</div>
-</div>
-
+<div style="page-break-before:always; color:#000000;">
 {section_title('Evaluation setup')}
-<div style="background:#eef4fa; border-left:4px solid {navy}; border-radius:4px; padding:7px 14px; font-size:11px; line-height:1.6;">
+<div style="background:#f4f6fa; border-left:4px solid #b6c8e2; border-radius:4px; padding:7px 10px; font-size:11px; line-height:1.45;">
 <b>Dataset:</b> {escape(dataset_name) or 'Not available'}<br>
 <b>Datapoints:</b> {len(dataset):,}{f' ({escape(set_txt)})' if set_txt else ''} | <b>Descriptors:</b> {len(descriptors):,}<br>
 <b>Target:</b> {escape(y_name) or 'Not available'} | <b>Name / ID:</b> {escape(names_col) or 'Not available'} | <b>Problem type:</b> {problem_txt}<br>
 <b>Model:</b> {escape(self._summary_model_label(params_df,pred_type))}
 </div>
 {hyper_html}
-{section_title('Target distribution')}
-<div style="border:1px solid #c8c8c8; border-radius:4px; padding:5px 10px; font-size:11px; color:{muted};">{escape(distribution)}</div>
-
-{section_title('Scores')}
-<table style="width:100%; border-collapse:separate; border-spacing:0;"><tr>{cards}</tr></table>
-
 {section_title('Warnings')}
 <table style="width:100%; border-collapse:collapse;"><tr>
 <td style="width:50%; vertical-align:top; padding-right:6px;">
@@ -1651,9 +1575,9 @@ class report:
 </tr></table>
 <p style="margin:20px 0 0; font-size:10px; line-height:1.4; color:{muted};">
 For more information about the warnings and suggestions to fix them, please check the
-<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings" style="color:{navy};">CheckML documentation</a>.
+<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings" style="color:#0000ee; text-decoration:underline;">CheckML documentation</a>.
 </p>
-{diag_html}
+{checklist}
 </div>'''
 
         summary += '<p style="page-break-after: always;"></p>'
@@ -1708,6 +1632,11 @@ For more information about the warnings and suggestions to fix them, please chec
                 # degradation range, which still gets a small penalty (see get_verify_scores())
                 moderate.append('Some tests are close to the thresholds (Section B.1)')
 
+        # A constant baseline failure is severe diagnostic evidence of limited
+        # predictive skill, independently of the scored flawed-model tests.
+        if warnings_dict.get(f'ymean_baseline_{suffix}') == 'failed':
+            severe.append('No meaningful improvement over the constant baseline (Section B.1)')
+
         # train-vs-validation and CV-vs-test gaps at 0/2 both point to the same underlying
         # problem an inexperienced user is unlikely to recognize from the number alone: the
         # model looks fine on the data it was fit to, but that doesn't carry over - i.e.
@@ -1747,11 +1676,11 @@ For more information about the warnings and suggestions to fix them, please chec
         if warnings_dict.get(f'low_relevance_descp_{suffix}', False):
             moderate.append('Low-relevance descriptor(s) detected, try removing them (Section D)')
 
-        # bimodal y-values and/or a failed VERIFY cluster test both hint the response might
-        # really be two distinct groups rather than one continuous variable - classification
-        # could describe the data better than regression here (regression only: the cluster
-        # test is N/A for classification, and "bimodal" only means something for a continuous y)
-        if pred_type == 'reg' and (warnings_dict.get(f'bimodal_y_{suffix}', False) or warnings_dict.get(f'cluster_test_failed_{suffix}', False)):
+        # Classification advice needs an observed response gap. A competitive
+        # descriptor-cluster baseline does not establish two response groups: it
+        # can also match an uninformative model on Gaussian or uniform noise.
+        # Its existing flawed-model warning/penalty is handled independently.
+        if pred_type == 'reg' and warnings_dict.get(f'bimodal_y_{suffix}', False):
             moderate.append('Response may have two separate groups, classification might fit better (Section C)')
 
         # Boundary robustness / extrapolation (regression only - not defined for classification)
@@ -1842,13 +1771,15 @@ For more information about the warnings and suggestions to fix them, please chec
         (then VERIFY's baseline comparison is used instead)
         '''
 
-        from robert.verify import _is_linear_model, linear_baseline_code
+        from robert.verify import _is_baseline_model, linear_baseline_code
 
         base_code,_ = linear_baseline_code(pred_type)
         base_txt = 'MVL' if pred_type == 'reg' else 'logistic regression'
         model_name = str(getattr(self, 'report_model_name', '') or '')
-        if not model_name or _is_linear_model(model_name):
+        if not model_name:
             return None
+        if _is_baseline_model(model_name, pred_type):
+            return ''
 
         # --all_models: compare the final CheckML scores
         scores = getattr(self, 'model_scores', {}).get(suffix, {})
@@ -1986,7 +1917,7 @@ For more information about the warnings and suggestions to fix them, please chec
 
         # VERIFY's cluster test (regression only - N/A for classification, see
         # cluster_test() in verify.py) is the 4th of 4 fixed-order flawed-model tests
-        # (y_mean, y_shuffle, onehot, cluster) printed right after the "Original {metric}
+        # (unscored y_mean, then y_shuffle, onehot, cluster) printed after "Original {metric}
         # (" line, including legacy MAE/R2 logs - same relative position used in
         # report_utils.py (dat_verify[i+4])
         for suf_key in ('No PFI','PFI'):
@@ -2019,14 +1950,19 @@ For more information about the warnings and suggestions to fix them, please chec
         # logged after the Sorted CV line: SIMILAR / MVL_BETTER trigger a warning
         for suf_key in ('No PFI','PFI'):
             warnings_dict[f'mvl_baseline_{suf_key}'] = None
+            warnings_dict[f'ymean_baseline_{suf_key}'] = None
         active_suffix = None
         for line in (dat_verify or []):
             if '------- ' in line and '(No PFI)' in line:
                 active_suffix = 'No PFI'
             elif '------- ' in line and 'with PFI' in line:
                 active_suffix = 'PFI'
+            # Keep baseline statuses separate, including archived y_mean logs.
+            constant = re.search(r'\by_mean:\s*(FAILED|UNCLEAR|PASSED)\b', line)
+            if active_suffix and constant:
+                warnings_dict[f'ymean_baseline_{active_suffix}'] = constant[1].lower()
             # "MVL baseline" (regression) or "Logistic baseline" (classification)
-            if active_suffix and 'baseline (not scored):' in line:
+            if active_suffix and re.search(r'(?:MVL|Logistic) baseline \(not scored\):', line):
                 status = line.split('baseline (not scored):')[1].split(',')[0].strip().lower()
                 warnings_dict[f'mvl_baseline_{active_suffix}'] = status
 
@@ -2097,15 +2033,7 @@ For more information about the warnings and suggestions to fix them, please chec
 
             bound_rows = []
 
-        # The saved PNGs keep their in-image title (matplotlib plt.text) - every height
-        # below is deliberately the image's OWN plot-only height at 270px width (title
-        # excluded), which is LESS than what the full titled image needs, so
-        # object-fit:cover (anchored bottom, see print_img_tag) crops exactly the title strip
-        # off the top of each one and nothing else. Each image type has a very slightly
-        # different aspect ratio (VERIFY_tests' bar chart especially, and Williams has one
-        # fewer legend entry than the others), so this only works if every declared height
-        # matches its own image type - reusing one height for images with a different actual
-        # aspect ratio brings back a visible (partial or full) title, or crops into the plot
+        # Images flow at their natural aspect ratio; no fixed-height title cropping.
         verify_height = 228 if pred_type == 'reg' else 232
 
         if pred_type == 'reg':
@@ -2296,10 +2224,10 @@ For more information about the warnings and suggestions to fix them, please chec
         distrib_dat += self.print_img('y_distribution',-5,height,'PREDICT',suffix_title)
 
         # split the sentence into 1 column size and add spacing line by line
-        y_distrib_sentence = format_lines(warnings_dict[f'y_dist_info_{suffix}'],max_width=55,one_column=True,spacing='')
+        y_distrib_sentence = final_analysis_html(warnings_dict[f'y_dist_info_{suffix}'])
 
         column_y_distrib = f"""
-        <p style='margin-top:25px; margin-bottom:-6px'><span style="font-weight:bold;">y distribution analysis</span></p>
+        <p style='margin-top:25px; margin-bottom:0'><span style="font-weight:bold;">y distribution analysis</span></p>
         {y_distrib_sentence}
         <p style='margin-bottom:-15px'></p>
         """
@@ -2377,10 +2305,10 @@ For more information about the warnings and suggestions to fix them, please chec
         # split the sentence into 1 column size and add spacing line by line - shown once, in
         # the left column's position (same content regardless of suffix, so repeating it on
         # the right was pure duplication)
-        pearson_sentence = format_lines(warnings_dict[f'pearson_info_{suffix}'],max_width=55,one_column=True,spacing='')
+        pearson_sentence = final_analysis_html(warnings_dict[f'pearson_info_{suffix}'])
 
         column_pearson = f"""
-        <p style='margin-top:-10px; margin-bottom:-6px'><span style="font-weight:bold;">Correlation analysis</span></p>
+        <p style='margin-top:-10px; margin-bottom:0'><span style="font-weight:bold;">Correlation analysis</span></p>
         {pearson_sentence}
         """
 
@@ -2573,13 +2501,22 @@ For more information about the warnings and suggestions to fix them, please chec
         if self.args.csv_name == '' or self.args.csv_test == '':
             self = get_csv_names(self,command_line)
 
+        reproduction_files, reproduction_note = [], ''
+        if eval_only:
+            from checkml._report_reproduction import checkml_reproduction
+            command_line, reproduction_files, reproduction_note = checkml_reproduction(self,command_line)
+        self.report_reproduction_files = reproduction_files
+        self.report_run_context = dict(command=command_line.strip(), python=python_version,
+                                       seconds=total_time, os=f'{platform.system()} {platform.version()}')
+
         repro_dat,citation_dat = '',''
 
         # version, date and citation - the main ROBERT paper and the low-data-regimes one each
         # get their own row (still 2 lines total, same as before) instead of one long paragraph
-        citation_dat += f"""<p style="text-align: justify; margin-top: -9px;"><br>{version_n_date}</p>
+        header_version = version_n_date.replace(f'ROBERT v {robert_version}',f'CheckML v {checkml_version}',1)
+        citation_dat += f"""<p style="text-align: justify; margin-top: -9px;"><br>{header_version}</p>
         <p style="text-align: justify; margin-top: -10px; margin-bottom: 0px;"><span style="font-weight:bold;">Please cite ROBERT:</span> {citation_main}</p>"""
-        citation_dat += f"""<p style="text-align: justify; margin-top: 0px; margin-bottom: 5px;"><span style="font-weight:bold;">and CheckML score:</span> {citation_second}</p>"""
+        citation_dat += f"""<p style="text-align: justify; margin-top: 0px; margin-bottom: 5px; padding-bottom:5pt;"><span style="font-weight:bold;">and CheckML score:</span> {citation_second}</p>"""
 
         # QDESCP's own validation paper - only relevant when AQME generated the descriptors
         # (command_line already has the full terminal command at this point, so the
@@ -2612,14 +2549,24 @@ For more information about the warnings and suggestions to fix them, please chec
         reduced_line = f'<p style="text-align: justify; margin-top: -5px;">' # reduces line separation separation
         space = ('&nbsp;')*4
 
-        # just in case the command lines are so long
-        command_line = format_lines(command_line,cmd_line=True)
+        # Preserve standalone CLI values exactly; long commands wrap as selectable text.
+        if eval_only:
+            from html import escape
+            command_line = (f'<pre style="white-space:pre-wrap; overflow-wrap:anywhere; text-align:left;">'
+                            f'{escape(command_line)}</pre>') if command_line else ''
+        else:
+            command_line = format_lines(command_line,cmd_line=True)
 
         # reproducibility section, starts with the icon of reproducibility
         repro_dat += f"""{first_line}<br><strong>1. Download these files <i>(the authors should have uploaded the files as supporting information!)</i>:</strong></p>"""
         repro_dat += f"""{reduced_line}{space}- CSV database ({self.args.csv_name})</p>"""
         if self.args.csv_test != '':
             repro_dat += f"""{reduced_line}{space}- External test set ({self.args.csv_test})</p>"""
+
+        if reproduction_files:
+            from html import escape
+            for filename in reproduction_files:
+                repro_dat += f'{reduced_line}{space}- Model configuration ({escape(filename)})</p>'
 
         if aqme_workflow:
             try:
@@ -2704,10 +2651,18 @@ For more information about the warnings and suggestions to fix them, please chec
         if self.args.csv_test != '':
             character_line += 's'
 
-        repro_dat += f"""{first_line}<br><strong>3. Run ROBERT using this command line in the folder with the CSV database{character_line}:</strong></p>{reduced_line}{command_line}</p>"""
+        run_label = 'CheckML' if eval_only else 'ROBERT'
+        repro_dat += f"""{first_line}<br><strong>3. Run {run_label} using this command line in the folder with the CSV database{character_line}:</strong></p>"""
+        if reproduction_note:
+            from html import escape
+            repro_dat += (f'<p style="white-space:normal; text-align:left; margin:4px 0 8px;">'
+                          f'{escape(reproduction_note)}</p>')
+        repro_dat += command_line
 
         # I use a very reduced line in this title because the formatted command_line comes with an extra blank line
-        if aqme_workflow:
+        if eval_only:
+            repro_dat += '<p style="white-space:normal; text-align:left; margin:14px 0 8px;"><strong>4. Execution time, Python version and OS:</strong></p>'
+        elif aqme_workflow:
             repro_dat += f"""<p style="text-align: justify; margin-top: -44px;"><br><strong>4. Execution time, Python version and OS:</strong></p>"""
         else:
             repro_dat += f"""<p style="text-align: justify; margin-top: -37px;"><br><strong>4. Execution time, Python version and OS:</strong></p>"""
@@ -3048,17 +3003,19 @@ For more information about the warnings and suggestions to fix them, please chec
 
         return str(path).replace('\\', '/')
 
-    def print_img_tag(self,image_path,height,width=270):
-        """
-        Generates an <img> tag at the requested width and height. The inline min/max widths
-        override report.css's generic PFI image limit, which otherwise shrinks plots inside
-        the new half-page columns and makes object-fit crop their sides.
-        """
+    def print_img_tag(self,image_path,height=None,width=270):
+        """Embed the full plot at its natural aspect ratio.
 
+        The retained height argument keeps existing callers compatible; it no longer
+        crops the image. Plot exports omit headings while retaining axes and offsets.
+        """
         if not image_path:
             return ''
-
-        return f'<img src="file:///{self._posix_uri(image_path)}" style="margin: 0; width: {width}px; min-width: {width}px; max-width: {width}px; height: {height}px; object-fit: cover; object-position: 0 100%;"/>'
+        return (
+            f'<img src="file:///{self._posix_uri(image_path)}" '
+            f'style="display:inline-block; margin:0; width:{width}px; min-width:{width}px; '
+            f'max-width:{width}px; height:auto;"/>'
+        )
 
 
     def print_img_row_indent(self,left_tag,right_tag,margin_top,right_offset=0,left_width=270):

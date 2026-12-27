@@ -1,0 +1,49 @@
+{
+  "plots": {
+    "distribution": "assets/sections_cde/distribution.png",
+    "shap": "assets/sections_cde/shap.png",
+    "pfi": "assets/sections_cde/pfi.png",
+    "correlations": "assets/sections_cde/correlations.png",
+    "outliers": "assets/sections_cde/outliers.png"
+  },
+  "interval_counts": [5, 7, 3, 6],
+  "equation": {
+    "intercept": {"standardized": "-1.055", "original": "6.629"},
+    "terms": [
+      {"descriptor": "Dipole module",   "standardized": "-0.045", "original": "-0.03706"},
+      {"descriptor": "G of H-bonds H2O", "standardized": "-0.818", "original": "-0.8884"},
+      {"descriptor": "G solv. in H2O",   "standardized": "-0.648", "original": "-0.2847"},
+      {"descriptor": "IP",              "standardized": "-0.595", "original": "-0.6572"},
+      {"descriptor": "Polarizability",  "standardized": "-1.307", "original": "-0.05753"},
+      {"descriptor": "Softness",        "standardized": "0.106",  "original": "6.605"}
+    ]
+  },
+  "strongest_pair": {
+    "descriptors": ["Dipole module", "G solv. in H2O"],
+    "r": -0.82,
+    "r_squared": 0.67
+  },
+  "outliers": {
+    "filter": "Standard descriptor filter (no PFI)",
+    "limit": 10,
+    "cv":   {"count": 1, "points": [{"id": "19", "error_sd": 3.6}]},
+    "test": {"count": 1, "points": [{"id": "16", "error_sd": 2.9}]}
+  },
+  "notes": {
+    "C": {
+      "severity": "Moderate",
+      "title": "Slightly uneven y distribution",
+      "text": "Q3 contains 3 points and Q2 contains 7. A uniform distribution would put about 25% of points in each interval."
+    },
+    "D": {
+      "severity": "Moderate",
+      "title": "Moderately correlated descriptors",
+      "text": "Dipole module and G solv. in H2O tend to vary in opposite directions. Interpret their importance together."
+    },
+    "E": {
+      "severity": "Moderate",
+      "title": "More than 5% of points are outliers",
+      "text": "Compare the observed and predicted solubilities for points 19 and 16 to explain the large errors."
+    }
+  }
+}

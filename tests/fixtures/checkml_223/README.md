@@ -101,15 +101,21 @@ total or scored subscore.
   diagnostics preserve it (`4b5b87a`); the thresholds and scores are unchanged.
 - Two additive raw fields are derived directly from the original output during
   comparison: `flawed_metric` is RMSE/MCC, and `cv_sd_test = cv_4sd / 4` for
-  regression. These fields are checked, rather than broadly ignoring new keys.
+  regression. These fields are checked, rather than broadly ignoring new keys. New seed/split metadata and the expanded diagnostic display names are also mapped explicitly. Unscored MVL warnings for the regularized linear cases are recorded as diagnostic changes.
 
-`scoring_policy_changes.json` separately records the already approved zero-CV-MCC
-rule (`25d7eb0`). It affects only the new `clas_no_signal` case: each of its three
-applicable flawed tests receives −2, changing the flawed subscore from 0 to −6
-and the displayed interpolation total from 6 to 0. Assertions calculate this
-explicit policy expectation from the original pip scores and check the new
-warning and metadata. The frozen pip result continues to contain 6.0; none of the
-original seven references or score expectations changes.
+`scoring_policy_changes.json` records the approved zero-CV-MCC rule. With the
+constant baseline now unscored, `clas_no_signal` has two applicable flawed tests
+(y-shuffle and onehot): the penalty is -4 and the interpolation total is 2.
+
+`constant_baseline_policy_changes.json` records the later removal of the y-mean
+penalty and its flawed-test failure/unclear counts. Only four frozen cases need
+adjustments: underfit_svr (-6 penalty, total 0), reg_correlated_noise (-4.7, total 1),
+reg_binary_interactions (-4, total 0.2), and clas_no_signal (-4, total 2).
+A failed constant comparison adds its own severe warning; an unclear comparison
+does not. Totals are reconstructed from the original five positive components
+and the revised penalty before flooring at zero, rather than adding a difference
+to an already floored total. All predictive and boundary metrics remain checked.
+The original pip `expected.json`, input files, and hashes remain unchanged.
 
 `original_seven_sha256.json` anchors the original seven
 reference payloads, and an independent test checks those canonical hashes.

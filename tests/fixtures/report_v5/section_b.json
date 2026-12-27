@@ -1,0 +1,51 @@
+{
+  "documentation": "https://robert.readthedocs.io/en/latest/CheckML/score.html",
+  "baseline_warning": "The model likely has serious flaws.",
+  "cv_protocol": "10 × 5-fold CV",
+  "cv_scaled_rmse_pct": 31.82,
+  "test_scaled_rmse_pct": 45.45,
+  "validation_to_train_rmse": 3.89,
+  "test_to_cv_scaled_rmse": 1.43,
+  "folds": [
+    {
+      "which": "high",
+      "score_parts": [0.0, 0.0, 1.0],
+      "scaled_rmse_pct": 29.55,
+      "beyond_training_pct": 25,
+      "spearman": -0.8,
+      "prediction_sd_ratio": 2.23,
+      "range_ratio": 2.09,
+      "degradation": 1.35
+    },
+    {
+      "which": "low",
+      "score_parts": [0.0, 1.0, 1.0],
+      "scaled_rmse_pct": 22.27,
+      "beyond_training_pct": 25,
+      "spearman": 0.6,
+      "prediction_sd_ratio": 1.54,
+      "range_ratio": 1.45,
+      "degradation": 0.89
+    }
+  ],
+  "stability": {
+    "test_4sd": 5.2,
+    "test_y_range_pct": 118,
+    "cv_4sd": 1.9,
+    "cv_y_range_pct": 44,
+    "rmse_cv_pct": 32.45,
+    "symmetric_rmse_ratio": 1.56,
+    "spearman_low_half": -0.02,
+    "spearman_high_half": -0.13
+  },
+  "leverage_scaled_rmse_pct": 68.18,
+  "plots": {
+    "baselines": "assets/section_b/baselines.png",
+    "high": "assets/section_b/high.png",
+    "low": "assets/section_b/low.png",
+    "test": "assets/section_b/test.png",
+    "train": "assets/section_b/train.png",
+    "domain": "assets/section_b/domain.png",
+    "williams": "assets/section_b/williams.png"
+  }
+}

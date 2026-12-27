@@ -1,0 +1,37 @@
+{
+  "heading": "Evaluation details",
+  "training_label": "Training (CV)",
+  "problem": "Regression",
+  "target_field": "solubility",
+  "id_field": "code_name",
+  "estimator": "LinearRegression",
+  "hyperparameters": {},
+  "groups": [
+    {
+      "label": "Interpolation",
+      "warnings": [
+        {"severity": "Severe", "message": "Failing required tests", "section": "B.1"},
+        {"severity": "Severe", "message": "Overfitting observed between train and validation", "section": "B.4"},
+        {"severity": "Moderate", "message": "Weak CV predictions", "section": "B.2"},
+        {"severity": "Moderate", "message": "Weak test-set predictions", "section": "B.3"},
+        {"severity": "Moderate", "message": "Imprecise predictions", "section": "B.6"},
+        {"severity": "Moderate", "message": "Predictions do not rank the points in the lower half of the y range", "section": "B.6"},
+        {"severity": "Moderate", "message": "Predictions do not rank the points in the upper half of the y range", "section": "B.6"},
+        {"severity": "Moderate", "message": "Response may have two separate groups, classification might fit better", "section": "C"},
+        {"severity": "Moderate", "message": "Slightly uneven y distribution", "section": "C"},
+        {"severity": "Moderate", "message": "Moderately correlated features", "section": "D"},
+        {"severity": "Moderate", "message": "More than 5% of points are outliers, check and explain them", "section": "E"}
+      ]
+    },
+    {
+      "label": "Boundary robustness",
+      "warnings": [
+        {"severity": "Moderate", "message": "Difficult to extrapolate new predictions in the upper zone", "section": "B.1"},
+        {"severity": "Moderate", "message": "Poor extrapolation to descriptors very different from training", "section": "B.3"}
+      ]
+    }
+  ],
+  "warnings_url": "https://robert.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings",
+  "report_name": "CheckML_report.pdf",
+  "methods_name": "CheckML_report_methods.docx"
+}

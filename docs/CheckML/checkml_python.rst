@@ -37,11 +37,18 @@ generated beside the PDF):
 Step 3. Open the PDF report
 ---------------------------
 
-When the call finishes, open ``CheckML_report_No_PFI.pdf`` in your working
+When the call finishes, open ``CheckML_report.pdf`` in your working
 directory. The ``CHECKML``, ``CURATE``, ``GENERATE``, ``VERIFY``, and ``PREDICT``
 folders contain the supporting data, logs, and figures.
 
-A matching ``CheckML_report_No_PFI_methods.docx`` is generated beside the PDF.
+The complete PDF uses the CheckML v5 layout, from scores and diagnostics through
+reproducibility and model-use guidance. Unavailable values remain ``N/A``;
+plots retain their full aspect ratio and single-plot pages use the same maximum
+plot size as two-column pages. Long warnings, configurations, descriptor lists
+and commands continue on additional pages without dropping entries. Page
+numbers and section links account for these continuations.
+
+A matching ``CheckML_report_methods.docx`` is generated beside the PDF.
 It contains editable Supporting Information text, the recorded evaluation
 protocol and settings, scores, subscores and warnings. Complete every highlighted
 ``[COMPLETE: ...]`` field about feature generation, selection, tuning and data
@@ -60,6 +67,29 @@ distinct from evaluation CV and does not imply nested feature selection.
 For upstream data generated elsewhere or without matching provenance, the
 selection history remains an author-completed field.
 
+With matching CURATE history, **Final feature selection** and **Data used for
+feature selection** are completed automatically, including the actual split
+strategy and seed. CURATE and GENERATE share the EVEN splitting protocol;
+GENERATE reuses the saved ``Set`` assignments from CURATE. A supplied ``Set``
+partition is identified separately from a newly generated split.
+The **Initial feature pool** author prompt remains above the CURATE description
+unless matching AQME provenance supplies its version and executed commands.
+New AQME runs save these details in a ``*.aqme_methods.json`` sidecar, which is
+bound to the generated descriptor CSV and carried into CURATE's provenance.
+
+In ROBERT workflows, each PDF has its own matching ``NAME_methods.docx`` in the
+same folder, including all eight reports in ``REPORT_models`` and the best-model
+copy in the working directory. GENERATE saves development-search settings with
+each model so the tuning section can be filled automatically, including the
+search space, budget, seed, CV protocol and any recorded PFI retuning.
+Sections populated from CURATE or GENERATE use the yellow-highlighted title
+``— recorded automatically``.
+
+The Word report presents the CV-Test Split Diagnostic and warnings as separate
+sections before dataset availability. Unclear/Warning diagnostics and each
+warning have a highlighted ``COMPLETE:`` prompt asking authors to assess their
+effect on the intended use of the model. Regression CV metrics use ``Q² (CV)``.
+
 An optional ``SMILES`` column is handled automatically throughout the workflow.
 For classification, add ``type="clas"`` to ``checkml(...)`` and provide a
 classifier as described below.
@@ -70,7 +100,7 @@ classifier as described below.
                                    |
                     Complete evaluation and analyses
                                    |
-                       CheckML_report_No_PFI.pdf
+                       CheckML_report.pdf
 
 Other algorithms: supply the model and its hyperparameters
 ----------------------------------------------------------

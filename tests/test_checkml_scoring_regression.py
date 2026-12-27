@@ -5,6 +5,7 @@ README and regenerate.py for the isolated pip-wheel reference procedure.
 """
 
 import copy
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
@@ -76,6 +77,16 @@ def _legacy_assessment(payload, case_id):
             result['score_available'] and result['model_type'] == 'reg' and result['score_boundary'] is not None)
         raw['score_protocol_available'] = raw['score_available']
         raw['flawed_metric'] = 'rmse' if result['model_type'] == 'reg' else 'mcc'
+        # Explicit additive metadata from these fixed-model CSV evaluations;
+        # the saved-model defaults use seed 0 and the automatic task split.
+        raw['seed'] = 0
+        raw['partition_type'] = 'even' if result['model_type'] == 'reg' else 'stratified'
+        names = {'Interpolation': 'Interpolation (1-6)',
+                 'Extrapol. high y values': 'Extrapolation to higher y values (1)',
+                 'Extrapol. low y values': 'Extrapolation to lower y values (2)',
+                 'Extrapol. descriptor-space': 'Descriptor-space extrapolation (3)'}
+        for row in result['cv_test']:
+            row['check'] = names.get(row['check'], row['check'])
         if result['model_type'] == 'reg':
             # The old JSON stores four times this SD. No new-version value is
             # used to supply an expected metric, score, threshold or warning.
@@ -117,7 +128,7 @@ def _legacy_assessment(payload, case_id):
     if policy:
         value = payload['No PFI']
         assert value['model_type'] == 'clas' and value['raw']['r2_cv'] == 0.
-        assert policy['applicable_tests'] == ['y_mean', 'y_shuffle', 'onehot']
+        assert policy['applicable_tests'] == ['y_shuffle', 'onehot']
         penalty = -2. * len(policy['applicable_tests'])
         assert policy['expected_flawed'] == penalty
         assert value['subscores']['flawed'] == value['raw']['flawed_mod_score'] == policy['original_flawed']
@@ -128,7 +139,42 @@ def _legacy_assessment(payload, case_id):
         value['score_interpolation'] = value['raw']['interp_score'] = total
         value['raw']['flawed_zero_mcc'] = True
         value['warnings']['severe'].insert(0, 'CV MCC is zero (Section B.1)')
+    # This later policy removes the constant-baseline term and its diagnostic
+    # counts. The old pip payload remains frozen, including previously floored totals.
+    constant_policy = _read_json(FIXTURES / 'constant_baseline_policy_changes.json')['cases'].get(case_id)
+    if constant_policy:
+        value = payload['No PFI']
+        raw = value['raw']
+        penalty = value['subscores']['flawed'] - constant_policy['removed_penalty']
+        penalty = float(Decimal(str(penalty)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP))
+        value['subscores']['flawed'] = raw['flawed_mod_score'] = penalty
+        raw['failed_tests'] -= constant_policy['removed_failed']
+        raw['unclear_tests'] -= constant_policy['removed_unclear']
+        # Reconstruct the unfloored total: adding to a previously floored zero
+        # would overstate the increase for weak models.
+        total = penalty + sum(value['subscores'][key] for key in ('cv', 'test', 'train_val_gap', 'cv_vs_test', 'stability'))
+        total = max(0., float(Decimal(str(total)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP)))
+        value['score_interpolation'] = raw['interp_score'] = total
+        if constant_policy['baseline_failed']:
+            warnings = value['warnings']['severe']
+            preceding = [i for i, message in enumerate(warnings) if message in (
+                'Failing required tests (Section B.1)', 'CV MCC is zero (Section B.1)')]
+            position = max(preceding, default=-1) + 1
+            warnings.insert(position, 'No meaningful improvement over the constant baseline (Section B.1)')
     return payload
+
+
+def test_constant_baseline_policy_is_explicit_and_does_not_replace_frozen_results():
+    reference = _read_json(FIXTURES / 'expected.json')
+    untouched = copy.deepcopy(reference)
+    expected = {'underfit_svr': (-6., 0.), 'reg_correlated_noise': (-4.7, 1.),
+                'reg_binary_interactions': (-4., .2), 'clas_no_signal': (-4., 2.)}
+    for case_id, (penalty, total) in expected.items():
+        revised = _legacy_assessment(reference[case_id], case_id)['No PFI']
+        assert revised['subscores']['flawed'] == penalty
+        assert revised['score_interpolation'] == total
+        assert revised['score_boundary'] == reference[case_id]['No PFI']['score_boundary']
+    assert reference == untouched
 
 
 @pytest.fixture(scope='module', params=list(CASES), ids=list(CASES))

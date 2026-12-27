@@ -15,7 +15,7 @@ is **ROBERT 2.4.0**. Earlier CheckML functionality was distributed inside ROBERT
 
 ## Installation
 
-Use Python 3.12 or 3.13 in a fresh environment:
+Use Python 3.14 in a fresh environment compatible with the ROBERT backend:
 
 ```shell
 pip install checkml
@@ -23,7 +23,7 @@ checkml --version
 checkml -h
 ```
 
-For a ready-made conda environment with native PDF libraries, use
+For an optional ready-made conda environment, use
 [environment/env_checkml.yaml](environment/env_checkml.yaml):
 
 ```shell
@@ -36,14 +36,9 @@ To use a downloaded copy, run `conda env create -f env_checkml.yaml` in its fold
 See the [installation guide](https://checkml.readthedocs.io/en/latest/installation.html)
 for the optional desktop interface and manual setup.
 
-On Linux, PDF generation also needs system libraries, for example on Ubuntu:
-
-```shell
-sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
-```
-
-For native PDF dependencies on Windows/macOS, follow the
-[installation guide](https://checkml.readthedocs.io/en/latest/installation.html).
+PDF generation uses pip-installed ReportLab/PyMuPDF and bundled report fonts on
+Linux, macOS and Windows. No separate Pango, GLib or GTK installation is needed.
+Historical releases using WeasyPrint retain their original native requirements.
 The optional desktop interface is installed with `pip install 'checkml[desktop]'`;
 running `checkml` without arguments opens it. The CLI/API installation does not
 install Qt, RDKit, Bayesian Optimization, Excel readers or desktop integrations.

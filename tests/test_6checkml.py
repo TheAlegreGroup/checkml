@@ -23,7 +23,7 @@ from robert.utils import deserialize_model_params
 path_main = os.getcwd()
 
 folders_to_reset = ['CURATE', 'GENERATE', 'VERIFY', 'PREDICT', 'CHECKML']
-files_to_reset = ['report_debug_No_PFI.txt', 'report_debug_PFI.txt', 'CheckML_report_No_PFI.pdf', 'CheckML_report_PFI.pdf']
+files_to_reset = ['report_debug_No_PFI.txt', 'report_debug_PFI.txt', 'CheckML_report.pdf', 'CheckML_report_PFI.pdf']
 
 
 def _clean_checkml_run():
@@ -75,7 +75,7 @@ def test_CHECKML():
     assert len(glob.glob(os.path.join(path_main, "PREDICT", "*.dat"))) == 1
 
     # REPORT completed and produced the (No PFI only) PDF
-    assert os.path.exists(os.path.join(path_main, "CheckML_report_No_PFI.pdf"))
+    assert os.path.exists(os.path.join(path_main, "CheckML_report.pdf"))
     assert not os.path.exists(os.path.join(path_main, "CheckML_report_PFI.pdf"))
 
     # sanity check that the debug report log doesn't contain an unhandled traceback
@@ -120,7 +120,7 @@ def test_CHECKML_module():
     assert len(glob.glob(os.path.join(path_main, "PREDICT", "*.dat"))) == 1
 
     # REPORT completed and produced the (No PFI only) PDF
-    assert os.path.exists(os.path.join(path_main, "CheckML_report_No_PFI.pdf"))
+    assert os.path.exists(os.path.join(path_main, "CheckML_report.pdf"))
     assert not os.path.exists(os.path.join(path_main, "CheckML_report_PFI.pdf"))
 
     debug_report = os.path.join(path_main, "report_debug_No_PFI.txt")
@@ -175,7 +175,7 @@ def test_CHECKML_module():
         assert scores[f"full_cv_diff_{side}_No PFI"] == pytest.approx(
             abs(scores[f"rmse_{side}_cv_No PFI"]/scores["rmse_full_No PFI"] - 1)*100
         )
-    with pymupdf.open(os.path.join(path_main, "CheckML_report_No_PFI.pdf")) as pdf:
+    with pymupdf.open(os.path.join(path_main, "CheckML_report.pdf")) as pdf:
         first_page = pdf[0].get_text()
         assert first_page.count("Score breakdown") == 2
         assert "CV-Test Split Diagnostic" in first_page
@@ -310,7 +310,7 @@ def test_CHECKML_classification():
         assert "Rerun PREDICT" not in debug_content
         import pymupdf
 
-        with pymupdf.open(os.path.join(path_main, "CheckML_report_No_PFI.pdf")) as pdf:
+        with pymupdf.open(os.path.join(path_main, "CheckML_report.pdf")) as pdf:
             first_page = pdf[0].get_text()
             for text in ("Model metrics", "10x 5-fold CV : Accur.", "Test : Accur.",
                          "Score breakdown (see Section B, left)", "CV-Test Split Diagnostic",
@@ -444,7 +444,7 @@ def test_CHECKML_text_descriptor_column(capsys):
         # SMILES alone: excluded automatically, runs normally
         checkml(y="Target_values", names="Name", csv_name=smiles_path)
         assert os.path.exists(os.path.join(path_main, "GENERATE", "Best_model", "No_PFI", "MVL.csv"))
-        assert os.path.exists(os.path.join(path_main, "CheckML_report_No_PFI.pdf"))
+        assert os.path.exists(os.path.join(path_main, "CheckML_report.pdf"))
 
         # any other text column stops the run
         _clean_checkml_run()
@@ -766,7 +766,7 @@ def test_CHECKML_onehot_test_disabled_with_binary_descriptors(extra_descriptor):
             assert "N/A" not in onehot_line and "% difference." in onehot_line
 
         # REPORT reads the flawed-model tests (skipping the N/A line) and finishes the PDF
-        assert os.path.exists(os.path.join(path_main, "CheckML_report_No_PFI.pdf"))
+        assert os.path.exists(os.path.join(path_main, "CheckML_report.pdf"))
         with open(os.path.join(path_main, "report_debug_No_PFI.txt"), encoding="utf-8") as debug_file:
             assert '1. Model vs "flawed" models' in debug_file.read()
     finally:

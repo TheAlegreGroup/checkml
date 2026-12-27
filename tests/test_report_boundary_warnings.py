@@ -55,6 +55,39 @@ def _warning_reference_tables():
     return reference.split('      .. list-table::')[1:]
 
 
+@pytest.mark.parametrize('pred_type', ['reg', 'clas'])
+@pytest.mark.parametrize('status', ['FAILED', 'UNCLEAR', 'PASSED'])
+def test_constant_baseline_warning_is_severe_and_independent_of_the_flawed_score(warning_context, pred_type, status):
+    renderer, scores, warnings = warning_context(model='RF')
+    warnings['ymean_baseline_No PFI'] = status.lower()
+    before = scores.copy()
+    renderer.analyze_warnings(scores, 'No PFI', warnings, pred_type)
+    message = 'No meaningful improvement over the constant baseline (Section B.1)'
+    assert (message in warnings['severe_warnings_No PFI']) == (status == 'FAILED')
+    assert message not in warnings['moderate_warnings_No PFI']
+    assert scores == before
+    assert scores['flawed_mod_score_No PFI'] == 0
+    if status == 'FAILED':
+        interpolation, boundary = _summary_columns(renderer, scores, warnings, 'No PFI', pred_type)
+        assert message in interpolation
+        assert message not in boundary
+
+
+def test_archived_constant_and_linear_baseline_statuses_are_kept_separate(warning_context):
+    renderer, _, _ = warning_context()
+    Path('PREDICT').mkdir()
+    Path('PREDICT/PREDICT_data.dat').write_text('', encoding='utf-8')
+    lines = ['------- (No PFI) -------\n', 'x y_mean: FAILED, RMSE = 1.0, 0% difference.\n',
+             '- MVL baseline (not scored): SIMILAR, RMSE = 1.0\n',
+             '------- with PFI filter -------\n', 'o y_mean: PASSED, RMSE = 3.0, 200% difference.\n',
+             'o MVL baseline (not scored): MODEL_BETTER, RMSE = 2.0\n']
+    warnings = renderer.get_warning_lines('reg', lines)
+    assert warnings['ymean_baseline_No PFI'] == 'failed'
+    assert warnings['ymean_baseline_PFI'] == 'passed'
+    assert warnings['mvl_baseline_No PFI'] == 'similar'
+    assert warnings['mvl_baseline_PFI'] == 'model_better'
+
+
 @pytest.mark.parametrize('table_index', [0, 1])
 def test_documentation_warnings_follow_severity_and_section_order(table_index):
     section_order = ['', 'B.1', 'B.2', 'B.3', 'B.4', 'B.5', 'B.6', 'C', 'D', 'E', 'F', 'G', 'H']
@@ -227,3 +260,66 @@ def test_classification_does_not_generate_boundary_warnings(warning_context):
     renderer.analyze_warnings(scores, 'No PFI', warnings, 'clas')
     assert warnings['moderate_warnings_No PFI'] == []
     assert warnings['severe_warnings_No PFI'] == []
+
+
+RESPONSE_GROUP_WARNING = 'Response may have two separate groups, classification might fit better (Section C)'
+
+
+def _response_gap_diagnostic(values, prediction_type='reg'):
+    from robert.utils import distribution_plot
+    owner = SimpleNamespace(
+        args=SimpleNamespace(output_mode='scores', log=SimpleNamespace(write=lambda message: None)),
+        _diagnostics_current={},
+    )
+    boundary = int(len(values) * .8)
+    distribution_plot(owner, {'y_train': pd.Series(values[:boundary]), 'y_test': pd.Series(values[boundary:])},
+                      'PREDICT/MVL_No_PFI', {'type': prediction_type, 'y': 'target'})
+    return owner._diagnostics_current
+
+
+@pytest.mark.parametrize('suffix', ['No PFI', 'PFI'])
+@pytest.mark.parametrize('distribution,seed', [('normal', 11), ('normal', 42), ('uniform', 17)])
+def test_random_continuous_targets_do_not_get_classification_advice_from_cluster_failure(
+        warning_context, suffix, distribution, seed):
+    import copy
+    import numpy as np
+    random = np.random.default_rng(seed)
+    values = getattr(random, distribution)(size=100)
+    diagnostics = _response_gap_diagnostic(values)
+    assert diagnostics['bimodal_y'] is False
+    renderer, scores, warnings = warning_context(suffix)
+    scores[f'flawed_mod_score_{suffix}'] = -2.
+    scores[f'failed_tests_{suffix}'] = 1
+    frozen_scores = copy.deepcopy(scores)
+    warnings[f'bimodal_y_{suffix}'] = diagnostics['bimodal_y']
+    warnings[f'cluster_test_failed_{suffix}'] = True
+    updated = renderer.analyze_warnings(scores, suffix, warnings, 'reg')
+    assert RESPONSE_GROUP_WARNING not in updated[f'moderate_warnings_{suffix}']
+    assert 'Failing required tests (Section B.1)' in updated[f'severe_warnings_{suffix}']
+    assert updated[f'cluster_test_failed_{suffix}'] is True
+    assert scores == frozen_scores
+
+
+@pytest.mark.parametrize('suffix', ['No PFI', 'PFI'])
+@pytest.mark.parametrize('failed_cluster', [False, True])
+def test_clear_response_gap_retains_the_advice_independently_of_cluster_result(
+        warning_context, suffix, failed_cluster):
+    import numpy as np
+    random = np.random.default_rng(42)
+    values = np.concatenate([random.normal(-5, .2, 50), random.normal(5, .2, 50)])
+    diagnostics = _response_gap_diagnostic(values)
+    assert diagnostics['bimodal_y'] is True
+    renderer, scores, warnings = warning_context(suffix)
+    warnings[f'bimodal_y_{suffix}'] = diagnostics['bimodal_y']
+    warnings[f'cluster_test_failed_{suffix}'] = failed_cluster
+    updated = renderer.analyze_warnings(scores, suffix, warnings, 'reg')
+    assert updated[f'moderate_warnings_{suffix}'].count(RESPONSE_GROUP_WARNING) == 1
+
+
+@pytest.mark.parametrize('suffix', ['No PFI', 'PFI'])
+def test_classification_never_receives_regression_response_gap_advice(warning_context, suffix):
+    renderer, scores, warnings = warning_context(suffix)
+    warnings[f'bimodal_y_{suffix}'] = True
+    warnings[f'cluster_test_failed_{suffix}'] = True
+    updated = renderer.analyze_warnings(scores, suffix, warnings, 'clas')
+    assert RESPONSE_GROUP_WARNING not in updated[f'moderate_warnings_{suffix}']

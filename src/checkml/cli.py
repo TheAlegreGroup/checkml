@@ -24,6 +24,8 @@ Usage: checkml --csv_name final.csv --names Name --y Target_values [options]
   --names COLUMN       Name/ID column
   --y COLUMN           Target column
   --type reg|clas      Regression (default) or classification
+  --model MODEL        One model: NN, RF, GB, GP, ADAB, RIDGE, LOGISTIC or MVL;
+                       an exact scikit-learn class name is also accepted
   --model_params PATH  CSV defining a scikit-learn class and hyperparameters
   --model_file PATH    Trusted joblib/pickle estimator (may execute code)
   --seed INT           Evaluation seed (default 0)
@@ -34,7 +36,8 @@ Usage: checkml --csv_name final.csv --names Name --y Target_values [options]
   --version            Print the independent CheckML version
 
 Default estimator: MVL. Output: PDF and editable Word methods reports.
-Standard scores require the calibrated evaluation protocol.
+Standard scores require seed 0, 10x 5-fold CV, and the standard automatic split.
+Custom evaluation settings retain analyses and warnings; scores are N/A.
 Python API: from checkml import checkml; checkml(csv_name=..., names=..., y=...)
 Documentation: https://checkml.readthedocs.io/
 No arguments: desktop interface (install 'checkml[desktop]').""")

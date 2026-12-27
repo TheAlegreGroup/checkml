@@ -6,13 +6,13 @@ build-backend = "setuptools.build_meta"
 name = "checkml"
 dynamic = ["version"]
 description = "Independent diagnostics and publication-ready reports for existing machine-learning models"
-readme = "README.md"
-requires-python = ">=3.12,<3.14"
+readme = {text = "Documentation in Read The Docs: https://checkml.readthedocs.io", content-type = "text/markdown"}
+requires-python = ">=3.12,<3.15"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{name = "The Alegre Group", email = "jv.alegre@csic.es"}]
 dependencies = ["robert==2.4.0"]
-classifiers = ["Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
+classifiers = ["Programming Language :: Python :: 3.12", "Programming Language :: Python :: 3.13", "Programming Language :: Python :: 3.14", "Topic :: Scientific/Engineering :: Artificial Intelligence"]
 
 [project.optional-dependencies]
 desktop = ["robert[desktop]==2.4.0"]

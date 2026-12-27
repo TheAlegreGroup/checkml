@@ -1,0 +1,71 @@
+{
+  "run": {
+    "python": "3.14.10",
+    "operating_system": "Windows 10.0.26300",
+    "seconds": "3.51",
+    "processor_count": null,
+    "install": "pip install checkml=={version}",
+    "evaluate": "checkml --csv_name \"{file}\" --y \"{target_field}\" --names \"{id_field}\""
+  },
+  "options": {
+    "kfold": 5,
+    "repeat_kfolds": 10,
+    "type": "reg",
+    "seed": 0,
+    "split": "even",
+    "error_type": "rmse"
+  },
+  "abbreviations": {
+    "ACC": "Accuracy",
+    "ADAB": "AdaBoost",
+    "CLAS": "Classification",
+    "CSV": "Comma-separated values",
+    "CV": "Cross-validation",
+    "F1 score": "Balanced F-score",
+    "GB": "Gradient boosting",
+    "GP": "Gaussian process",
+    "ID": "Identifier",
+    "KN": "k-nearest neighbors",
+    "LOGISTIC": "Logistic regression",
+    "MAE": "Mean absolute error",
+    "MCC": "Matthews correlation coefficient",
+    "ML": "Machine learning",
+    "MVL": "Multivariate linear models",
+    "NN": "Neural network",
+    "PFI": "Permutation feature importance",
+    "REG": "Regression",
+    "RF": "Random forest",
+    "RIDGE": "Ridge regression",
+    "RMSE": "Root mean square error",
+    "RND": "Random",
+    "SD": "Standard deviation",
+    "SHAP": "Shapley additive explanations"
+  },
+  "advice": [
+    {
+      "title": "Improve data coverage",
+      "subtitle": "Distribution of y",
+      "description": "For more even coverage of the solubility range, consider adding measurements in Q3. This interval contains only 3 of the 21 points.",
+      "section": "C"
+    },
+    {
+      "title": "Review the descriptors",
+      "subtitle": "Feature importance",
+      "description": "Use SHAP and PFI to guide your choices. Test whether adding, replacing or removing descriptors improves predictions.",
+      "section": "D"
+    }
+  ],
+  "prediction": {
+    "command": "robert --predict --csv_test FILENAME.csv",
+    "folder": "PREDICT/csv_test",
+    "outputs": [
+      ["Standard filter (no PFI)", "FILENAME_MODEL_No_PFI.csv"],
+      ["PFI filter", "FILENAME_MODEL_PFI.csv"]
+    ]
+  },
+  "links": {
+    "command": "https://robert.readthedocs.io/en/latest/CheckML/checkml_command_line.html",
+    "settings": "https://robert.readthedocs.io/en/latest/CheckML/repro.html#transparency-section",
+    "predict": "https://robert.readthedocs.io/en/latest/Modules/predict.html"
+  }
+}

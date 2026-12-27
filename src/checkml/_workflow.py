@@ -41,7 +41,8 @@ GENERAL
         1. 'reg' (Regressor)
         2. 'clas' (Classifier)
     seed : int, default=0
-        Random seed used in the ML predictor models and other protocols.
+        Random seed used in the ML predictor models and other protocols. A seed
+        other than the calibrated value 0 suppresses scores, while keeping analyses.
     destination : str, default=None,
         Directory to create the output file(s).
 
@@ -278,7 +279,7 @@ class checkml:
             options['ignore'].append('Set')
         verify(**options)
         predict(**options)
-        print('o  Starting REPORT module', flush=True)
+        print('o  Starting CheckML module', flush=True)
         done = report(**options)
         self._keep_results(getattr(done, 'results', {}))
 

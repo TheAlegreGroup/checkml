@@ -8,7 +8,10 @@ from urllib.parse import unquote
 
 import pymupdf
 import pytest
-from weasyprint import HTML
+try:
+    from weasyprint import HTML
+except (ImportError, OSError):
+    pytest.skip('Optional legacy HTML renderer is unavailable.', allow_module_level=True)
 
 from checkml.report import report
 from robert import report_utils as scoring

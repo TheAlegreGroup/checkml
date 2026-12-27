@@ -19,8 +19,6 @@ CheckML score
 
    &nbsp;
 
-.. _score-ranges:
-
 .. tab-set::
    :class: checkml-main-tabs
 
@@ -39,6 +37,32 @@ CheckML score
       overfitting, generalization, prediction stability, and behavior at the boundaries of the modeled chemical space
       (related to extrapolation), providing quality scores and diagnostic alerts that highlight potential weaknesses.
       These analyses are compiled into standardized PDF reports to make evaluations transparent and easier to review.
+
+      Standalone CheckML writes ``CheckML_report.pdf`` and ``CheckML_report_methods.docx``.
+      ROBERT workflows retain their ``No_PFI`` and ``PFI`` report filenames.
+
+      Interpolation and Boundary robustness are independent scores on a 0 to 10 scale.
+      Classification reports provide only the Interpolation score. Scores are displayed
+      to one decimal place, without qualitative rating labels: for example, **6.7 / 10**
+      below the sub-scores on the first PDF page and **6.7 out of 10** on the web server. The second PDF page
+      presents the evaluation setup, model hyperparameters and warnings without
+      repeating the scores or split diagnostics. A publication checklist asks authors
+      to complete the highlighted parts of the generated Word document and upload
+      the PDF report, Word methods document and input CSV as separate files with the
+      Supporting Information. The checklist identifies the original filenames.
+      Each score's warnings section shows a **No warnings** box when that score has
+      no detected warnings. The total score bars fill
+      proportionally to the unrounded decimal score, with a continuous, muted color
+      scale. Black outlines and grey vertical markers indicate the integer positions
+      on the unfilled portion of the score bars; the colored fill covers markers
+      below the score. On the first PDF page, the component sub-scores come first.
+      Each panel ends with an understated **Cumulative score**, an indication that it
+      is not intended for quantitative use, and its proportional bar. The column
+      headings contain no total score or prominent score bar. Model metrics follow
+      the interpolation panel. Boundary sub-scores retain
+      their icons beside the titles and proportional bars. Section B uses the same
+      adaptive bars at a compact size for its individual sub-scores. Interpret each score
+      alongside its underlying metrics and diagnostic alerts.
 
       To act on the findings, see :doc:`checkml_improve`: follow the warning
       recommendations or use ROBERT to screen alternative models with your
@@ -64,13 +88,21 @@ CheckML score
         Complete the feature-generation, selection and tuning section of the
         generated Word methods report before reporting the results. See
         :doc:`checkml_data_leakage` for illustrated workflows and reporting guidance.
+      * **Non-standard evaluation settings do not receive scores.** The standard protocol
+        uses random seed 0, 10-times repeated 5-fold CV, and the automatic EVEN
+        (regression) or STRATIFIED (classification) partition. Changing the evaluation
+        seed, CV folds or repetitions, or partition method keeps the analyses and
+        warnings but displays all calibrated scores and sub-scores as grey ``N/A``.
+        The report states the user-defined setting and its standard counterpart.
       * **User-defined train/test splits do not receive a score.** The CheckML score requires the standardized
         splitting and CV procedure described in the **Protocols followed by CheckML** tab to keep evaluations
         comparable. A user-defined test set can still be analyzed, but the report will not include a score
         (see the **Model evaluation with user-defined data partitions** tab).
       * **CheckML scores are indicative.** Scores are guides rather than rigid thresholds of model quality
         or usefulness; their interpretation depends on the intended application. Review the underlying metrics
-        and diagnostic alerts alongside the scores. Before interpreting a report, read the protocol and scoring
+        and diagnostic alerts alongside the scores. Scores should not be used as quantitative
+        performance metrics or thresholds for accepting or rejecting models during peer-review.
+        Before interpreting a report, read the protocol and scoring
         details in this documentation carefully.
       * **Undefined metrics affect only their dependent scores.** If a required
         metric is NaN or infinite, its sub-score and parent totals show **N/A**.
@@ -117,8 +149,8 @@ CheckML score
       Importantly, alternative CV strategies have been explored in the literature, including
       5x 2-fold, 2x 5-fold, and 1x 10-fold CV, among many others. Although alternative CV strategies
       may also be valid, we selected 10x 5-fold CV because it is a well-established approach widely
-      used in the ML community and is the default repeated CV strategy recommended
-      by scikit-learn. Benchmarking across low-data regimes also showed that 10x 5-fold CV
+      used in the ML community. CheckML explicitly sets 10 repetitions and 5 folds
+      rather than relying on scikit-learn defaults. Benchmarking across low-data regimes also showed that 10x 5-fold CV
       remains informative across a broad range of dataset sizes (16–4200 data points,
       see the CheckML publication).
 
@@ -185,7 +217,7 @@ CheckML score
          "molecule_3", "0.98", "0.46", "1.7", "Training"
 
       The PDF report of that run includes all the analyses (metrics, plots, warnings), but **no CheckML
-      score**: the score bars are grayed out and marked as not available, because the score is calibrated
+      score**: empty neutral score bars are shown alongside **N/A**, because the score is calibrated
       for the standardized split. The same applies to the command-line ``--split`` option of ROBERT's
       CHECKML module: any value other than the default (``auto``, i.e. EVEN for regression and STRATIFIED
       for classification) gives a report without a score.
@@ -229,7 +261,7 @@ CheckML score
            - **Severe.** The flawed-model score is negative and at least
              one applicable VERIFY test is marked FAILED. A trivial or deliberately degraded model
              competes too closely with the original, weakening evidence that meaningful relationships were learned.
-           - Inspect the failed y-mean, y-shuffle, onehot, or cluster test. Check leakage, descriptor
+           - Inspect the failed y-shuffle, onehot, or cluster test. Check leakage, descriptor
              informativeness, and response quality; address the underlying issue and repeat VERIFY.
          * - CV MCC is zero (Section B.1)
            - Classification
@@ -239,6 +271,18 @@ CheckML score
            - Inspect class-specific predictions and the confusion matrices. Check whether
              the model only predicts the majority class, and improve predictive ability before
              interpreting consistency or stability scores as evidence of model quality.
+         * - No meaningful improvement over the constant baseline (Section B.1)
+           - Regression and classification
+           - **Severe.** The unscored y-mean/majority comparison is FAILED. In regression,
+             the constant baseline RMSE is at most 15% above the model CV RMSE; in classification,
+             the model CV MCC is zero or negative against the majority baseline's MCC of zero.
+             The model has insufficient advantage over constant predictions. This can reflect
+             weak descriptors, underfitting, noisy responses or insufficient representative data;
+             the comparison alone does not identify which cause applies. It adds no scoring penalty.
+           - Check response quality, descriptor informativeness, class-specific predictions and data coverage.
+             Review model choice and tuning within CV, improve the data or features where justified,
+             and repeat the evaluation. Establish useful improvement over the constant baseline
+             before relying on model predictions.
          * - Overfitting observed between train and validation (Section B.4)
            - Regression and classification
            - **Severe.** The train/validation comparison scores 0/2.
@@ -338,9 +382,11 @@ CheckML score
              the use of the model to the zone where it ranks the points correctly.
          * - Response may have two separate groups, classification might fit better (Section C)
            - Regression
-           - **Moderate.** A large response gap separates two sizeable groups, or
-             VERIFY's cluster test fails. Good apparent regression performance may mainly reflect group
-             membership instead of a relationship describing variation within groups.
+           - **Moderate.** An observed response gap exceeds 25% of the response range
+             and separates two sizeable groups (this check requires at least eight points).
+             This is an exploratory sampling-gap flag, not proof of discrete classes.
+             A failed VERIFY cluster-baseline comparison alone does not trigger this warning;
+             an uninformative model can also fail that comparison on continuous random targets.
            - Inspect the response distribution and within-group predictions. Consider classification
              when scientifically meaningful discrete groups match the intended application; otherwise
              improve within-group coverage and investigate the source of the gap.
@@ -568,7 +614,8 @@ CheckML score
 
             Where a table shows linear interpolation, scores change gradually between the listed thresholds rather
             than jumping between integer values. Component scores and section totals are displayed to one decimal
-            place. Score bars and colors still use the nearest integer.
+            place. The total score bars use the unrounded decimal score for their fill length
+            and a continuous, muted color scale.
 
             .. warning::
                In this context, a published model may still be useful for its intended application even when weak scores or
@@ -591,20 +638,23 @@ CheckML score
 
                .. tab-item:: 1. Model vs "flawed" models
 
-                  The tests conducted within the VERIFY module are regarded as score indicators:
+                  VERIFY shows three scored flawed-model tests and two unscored baseline comparisons:
 
-                  *  y-mean test: Calculates the accuracy of the model when all the predicted y values are fixed to the mean of the measured y values (straight line when plotting measured vs predicted y values).
+                  *  y-mean baseline (not scored): Predicts the mean response of the CV dataset for every observation. In classification, it predicts the majority class instead. Its pass/unclear/fail status is retained, but it never contributes a scoring penalty or a flawed-test failure count.
                   *  y-shuffle test: Calculates the accuracy of the model after shuffling randomly all the measured y values.
                   *  onehot test: Calculates the accuracy of the model after replacing descriptors with 0s and 1s. Continuous descriptors are split at their median (values at or above the median become 1; lower values become 0). The test is skipped if any descriptor has exactly two unique values or if all descriptors become constant after binarization.
                   *  cluster test (regression only): Calculates the accuracy of a trivial baseline that splits the descriptors (X) into two groups with k-means and predicts each point using its own group's average y value. This flags datasets that are really just two separated point clouds, where a model can look deceptively good while only having learned "which group is this point in." This baseline's own prediction (a cluster's mean y) isn't a valid class label, so it doesn't carry over to classification as-is - it's shown as N/A there instead of being scored.
 
-                  The y-mean and y-shuffle tests are valuable in identifying overfitted and underfitted models.
+                  The y-shuffle test checks whether performance survives destruction of the response-descriptor relationship.
+                  The y-mean baseline checks for meaningful improvement over constant predictions; failure alone
+                  does not distinguish overfitting from underfitting or a lack of useful descriptor signal.
                   The one-hot test identifies models that are insensitive to specific values but instead focus
                   on the presence of such values (i.e., reaction datasets filled with 0s where compounds are not used).
-                  The cluster test identifies models that succeed only by exploiting a coarse split in descriptor space
-                  rather than a genuine structure-property relationship.
+                  The cluster test checks whether a coarse split in descriptor space predicts about as well as
+                  the evaluated model. A failed comparison can also reflect an uninformative model or random
+                  targets; it does not by itself establish two response groups or justify classification advice.
 
-                  Section 1 only subtracts points: each applicable test can incur up to a 2-point penalty, for a total range of -8 to 0 in regression and -6 to 0 in classification. The cluster test is not applicable to classification, and other tests marked N/A are skipped.
+                  Section 1 only subtracts points: each applicable scored test (y-shuffle, onehot, cluster) can incur up to a 2-point penalty, for a total range of -6 to 0 in regression and -4 to 0 in classification. The cluster test is not applicable to classification, and tests marked N/A are skipped. The y-mean/majority and MVL/Logistic baselines are never included in these penalties.
 
                   For each applicable test, ROBERT converts the relative degradation from the original CV result
                   into a penalty. Degradation means an increase in RMSE for regression, or a decrease in MCC for
@@ -623,7 +673,7 @@ CheckML score
                   **Zero-MCC rule for classification:** when the original CV MCC is exactly zero,
                   each applicable flawed-model test receives **-2 points, regardless of the test result**.
                   The baseline metric and test status are still reported, but the scoring penalty is fixed.
-                  This gives -6 when y-mean, y-shuffle and onehot all apply, or -4 when onehot is N/A;
+                  This gives -4 when y-shuffle and onehot both apply, or -2 when onehot is N/A;
                   the cluster test remains N/A for classification. This rule treats zero CV MCC as
                   insufficient evidence of predictive skill, rather than trying to divide by zero
                   to calculate relative degradation. It is an intentional change from published ROBERT 2.2.3.
@@ -631,8 +681,25 @@ CheckML score
                   For other metrics with a zero original CV score, the test status is still reported
                   but no relative penalty can be calculated.
 
-                  The following examples show how the degradation is measured (the % above each bar is the
-                  relative change of each "flawed" model with respect to the original CV result):
+                  **Unscored baseline comparisons.** The y-mean baseline is retained for interpretation, rather than
+                  given a second penalty for poor predictive accuracy already captured by RMSE and Q\ :sup:`2`.
+                  Its diagnostic fails when its error is at most 15% above the model error, is unclear above 15%
+                  through 30%, and passes above 30%. For the majority-class baseline (MCC = 0), positive model MCC
+                  passes; zero or negative model MCC fails. A failed comparison produces the severe warning
+                  **No meaningful improvement over the constant baseline**, independently of the flawed-model score.
+
+                  The **MVL baseline** uses LinearRegression for regression; the **Logistic baseline** uses
+                  LogisticRegression for classification. Both are evaluated with the same descriptors, CV folds
+                  and seed as the model. They assess whether the selected model offers an advantage over a
+                  simple linear alternative. A 15% metric tolerance distinguishes better, similar and worse
+                  performance. Similar or better linear-baseline performance can produce the existing
+                  model-complexity warning, but never a scoring penalty. When the evaluated estimator is the
+                  linear baseline itself, the comparison status is N/A and its measured bar remains visible.
+
+                  In the updated graphs, y-shuffle, onehot and cluster appear to the left of the dotted divider.
+                  The constant and linear baselines appear together on the right, under **Baselines (not scored)**.
+                  Percentages above scored bars show the metric change relative to the original CV result;
+                  the gray band at the linear baseline shows the model metric plus/minus the 15% tolerance:
 
                   .. figure:: images/reg_verify.jpg
                      :width: 400
@@ -888,7 +955,7 @@ CheckML score
             **How well the model holds up at the edges of y ranges and on the most descriptor-wise unusual points (related to extrapolation).**
 
             Not defined for classification: none of the sub-metrics below have a well-defined discrete-label
-            equivalent yet, so classification reports show only the Interpolation score (see the **Score ranges** tab).
+            equivalent yet, so classification reports show only the Interpolation score.
 
             For regression, ROBERT sorts the dataset by its target value and runs **two independent 80/20 splits**
             of it — not one three-way split. The "Low" split holds out the bottom 20% of points as its test fold and
@@ -1061,67 +1128,5 @@ CheckML score
                   0 to 2         10% < scaled RMSE < 30% (linear interpolation; 1 at 20%)
                   0              ≥ 30%
                   ============== ======================================================================
-
-         .. tab-item:: Score ranges
-
-            For regression, each of the two scores (Interpolation and Boundary robustness) is rated independently on
-            the same five-tier scale below — a model can, for example, be a "very strong" interpolator while only
-            "moderate" at the boundary. For classification, only Interpolation is rated (see above).
-
-            The numeric scores are displayed to one decimal place. The score bar and color use the score rounded
-            half up to the nearest integer:
-
-            ============== =====================
-            Rounded score  Tier
-            ============== =====================
-            0-2            Very weak
-            3-4            Weak
-            5-6            Moderate
-            7-8            Strong
-            9-10           Very strong
-            ============== =====================
-
-            Some of the most common reasons for getting low scores are:
-
-            * Unbalanced datasets (i.e., too many points in a region, too few in others)
-            * Including too few datapoints
-            * Including too few descriptors
-            * Overfitted and underfitted models
-
-            Different causes that might be affecting your score are included in the CheckML score section of the PDF report.
-
-            **Very weak models:** very unreliable models.
-
-            .. figure:: images/score_veryweak.jpg
-               :width: 400
-               :align: center
-
-
-            **Weak models:** unreliable models.
-
-            .. figure:: images/score_weak.jpg
-               :width: 400
-               :align: center
-
-
-            **Moderate models:** somewhat reliable models.
-
-            .. figure:: images/score_moderate.jpg
-               :width: 400
-               :align: center
-
-
-            **Strong models:** reliable models.
-
-            .. figure:: images/score_strong.jpg
-               :width: 400
-               :align: center
-
-
-            **Very strong models:** highly reliable models.
-
-            .. figure:: images/score_verystrong.jpg
-               :width: 400
-               :align: center
 
 .. robert-score-end

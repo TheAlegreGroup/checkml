@@ -79,13 +79,14 @@ def test_report_renders_unavailable_score_and_badges(tmp_path, monkeypatch, kind
     renderer.args = SimpleNamespace(path_icons=Path(report_utils.__file__).parent / 'report')
     renderer.model_suffix = ''
     renderer.spacing_PFI = ''
-    html, _, scores = renderer.print_score(logs, kind, 'No PFI', 'No_PFI')
+    html, panels, scores = renderer.print_score(logs, kind, 'No PFI', 'No_PFI')
     assert 'Score not available' in html
     assert 'nonfinite or undefined' in html
-    assert 'Score  N/A' in html
-    assert 'score_gray_0.jpg' in html
+    assert 'Cumulative score' in panels and 'N/A' in panels
+    assert 'aria-label="Score not available"' in panels
+    assert 'score_gray_' not in html
     label, image = report_utils.score_badge_2(renderer, scores, 'No PFI', np.nan)
-    assert label == 'N/A' and image.endswith('gray_0.jpg')
+    assert label == 'N/A' and 'aria-label="Score not available"' in image
 
 
 @pytest.mark.parametrize('bad', [np.nan, np.inf, -np.inf, None])
@@ -224,7 +225,8 @@ def test_unavailable_metrics_only_propagate_to_dependent_scores(needle, old, new
     renderer = report.__new__(report)
     renderer.args = SimpleNamespace(path_icons=Path(report_utils.__file__).parent / 'report')
     markup = renderer.boundary_score_sections(scores, 'No PFI')
-    assert markup.count('N/A') == len(affected - {'interp_score', 'extrap_score'})
+    component_markup = markup.split('<div data-score-area="boundary"', 1)[0]
+    assert component_markup.count('N/A') == len(affected - {'interp_score', 'extrap_score'})
     # An unrelated missing metric never grays a valid Section B component.
     label, image = report_utils.score_badge_2(renderer, scores, 'No PFI', 2.)
     assert label == '2.0 / 2' and 'gray' not in image

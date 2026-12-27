@@ -6,7 +6,7 @@
 Step 1. Activate the environment and open a working directory
 -------------------------------------------------------------
 
-Install CheckML and the PDF dependencies as described in
+Install CheckML as described in
 :doc:`CheckML installation guide <../installation>`. Activate that environment in an Anaconda Prompt
 (Windows) or terminal (macOS/Linux). For the environment named ``checkml``:
 
@@ -70,6 +70,20 @@ and call ``checkml(...)`` with keyword arguments; see :doc:`checkml_python`.
 Step 3. Use other algorithms with their hyperparameters
 -------------------------------------------------------
 
+To use a model with its scikit-learn defaults, select one algorithm directly:
+
+.. code-block:: shell
+
+   checkml --csv_name "input.csv" --names Label --y "NddG≠" --model NN
+
+Brackets are optional: ``--model NN`` and ``--model "[NN]"`` select the same
+model. Supported shortcuts are ``MVL``, ``NN``, ``RF``, ``GB``, ``GP``, ``ADAB``,
+``RIDGE`` and ``LOGISTIC``; exact scikit-learn class names are also accepted.
+For classification, add ``--type clas`` and choose a classifier-compatible model.
+This evaluates the selected estimator without a hyperparameter search.
+Unrecognized options, invalid model names and multiple-model selections fail
+with an error instead of silently evaluating MVL.
+
 For a random forest, pass the separate ``rf_params.csv`` file containing the
 estimator and its settings:
 
@@ -101,10 +115,34 @@ and pass ``--type clas``:
 Step 4. Open the report
 -----------------------
 
-After the command completes, open ``CheckML_report_No_PFI.pdf`` and its matching
-``CheckML_report_No_PFI_methods.docx`` in your working directory. Complete the
+After the command completes, open ``CheckML_report.pdf`` and its matching
+``CheckML_report_methods.docx`` in your working directory. Complete the
 Word report's author fields before using its sections in Supporting Information.
+
+Section G uses the recorded CheckML command and retains model and evaluation
+options needed to repeat the run. If no command was recorded (for example, for
+a Python API call), the report reconstructs it from the archived settings and
+lists any model configuration files that must accompany the input CSV.
 The module folders contain the evaluation data, logs, and figures:
+When a custom hyperparameter CSV or saved model file is used, it is also listed
+in the publication checklist. CheckML copies an accessible file beside the report
+and uses its local filename in the reproduction command, so the file can be
+shared and downloaded with the PDF, methods document, and input dataset.
+Custom cross-validation folds or repetitions, any random seed other than the
+standard ``--seed 0``, and non-standard test splits retain the analyses but show
+calibrated scores and sub-scores as ``N/A``. The standard protocol uses 10-times
+repeated 5-fold CV and an EVEN partition for regression or STRATIFIED partition
+for classification (selected automatically by ``--split auto``). The report
+explains which user-defined setting differs from the standard protocol.
+
+The flawed-model chart always includes a separately calculated, unscored linear
+baseline on its right: MVL for regression or logistic regression for classification.
+This comparison is also included for linear models and models screened by ROBERT.
+The baseline never contributes to the flawed-test penalty. When the evaluated
+model is MVL itself, its measured baseline bar is grey, labeled ``N/A``, and
+produces no baseline-comparison warning. Other estimators can receive warnings
+when their performance is comparable to or worse than the MVL baseline.
+
 
 .. code-block:: text
 
@@ -116,5 +154,5 @@ The module folders contain the evaluation data, logs, and figures:
    |-- GENERATE/
    |-- VERIFY/
    |-- PREDICT/
-   |-- CheckML_report_No_PFI.pdf       <- Open this report
-   `-- CheckML_report_No_PFI_methods.docx
+   |-- CheckML_report.pdf       <- Open this report
+   `-- CheckML_report_methods.docx
