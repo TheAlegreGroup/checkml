@@ -14,7 +14,7 @@ except (ImportError, OSError):
     pytest.skip('Optional legacy HTML renderer is unavailable.', allow_module_level=True)
 
 from checkml.report import report
-from robert import report_utils as scoring
+from checkml import report_utils as scoring
 
 
 class ScoringLinks(HTMLParser):
