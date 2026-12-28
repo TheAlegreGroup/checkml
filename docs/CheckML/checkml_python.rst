@@ -28,11 +28,32 @@ generated beside the PDF):
 
    from checkml import checkml
 
-   checkml(
+   evaluation = checkml(
        csv_name="checkml_example.csv",
        names="Name",
        y="Target_values",
    )
+   print(evaluation.score_interpolation)
+   print(evaluation.warnings)
+
+Use ``csv_test="new_data.csv"`` in the same call to predict new rows with the
+selected estimator. ``csv_name`` contains the evaluated data and target;
+``csv_test`` contains the original descriptor columns, with an optional target.
+
+To train/select models first, the corresponding ROBERT API is:
+
+.. code-block:: python
+
+   from robert import robert
+
+   run = robert(csv_name="training.csv", names="Name", y="Target_values")
+   predictions = run.predict(csv_test="new_data.csv")
+   evaluation = run.checkml_
+   print(evaluation.score_interpolation, evaluation.warnings)
+
+``run.checkml_`` is created automatically from the full ROBERT evaluation,
+without another model search or CheckML run. It exposes the same scores,
+subscores, split diagnostics and warnings as the standalone CheckML object.
 
 Step 3. Open the PDF report
 ---------------------------

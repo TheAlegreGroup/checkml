@@ -96,3 +96,18 @@ active after the repository is connected to those services.
 
 MIT; see [LICENSE](LICENSE). The original ROBERT copyright notice is retained
 for transferred source files.
+
+
+## CSV-based ROBERT integration
+
+```python
+from robert import robert
+
+run = robert(csv_name="training.csv", names="Name", y="Target")
+predictions = run.predict(csv_test="new_data.csv")
+evaluation = run.checkml_
+```
+
+The full ROBERT workflow creates the CheckML evaluation object automatically.
+Standalone CheckML uses the same CSV roles: `csv_name` for evaluation and
+`csv_test` for new prediction data.

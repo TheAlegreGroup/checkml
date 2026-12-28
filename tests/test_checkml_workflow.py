@@ -133,3 +133,11 @@ def test_invalid_input_stops_before_downstream_analyses(workflow, monkeypatch):
     with pytest.raises(ValueError, match="Invalid dataset"):
         workflow.checkml(csv_name="invalid.csv")
     assert workflow.calls == []
+
+
+
+def test_python_csv_test_is_forwarded_to_all_evaluation_stages(workflow):
+    workflow.checkml(csv_name='example.csv', csv_test='new_data.csv', names='Name', y='Target_values')
+    assert [name for name, _ in workflow.calls] == ['prepare', 'curate', 'verify', 'predict', 'report']
+    for _, options in workflow.calls:
+        assert options['csv_test'] == 'new_data.csv'

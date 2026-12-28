@@ -292,17 +292,40 @@ class checkml:
         from robert._internal.checkml_results import write
         from robert._version import ROBERT_VERSION
         from checkml._version import __version__
-        self.checkml_version = __version__
-        self.results = next(iter(by_model.values()), {})
-        main = self.results.get('No PFI') or next(iter(self.results.values()), None)
-        for attribute in ('score_interpolation', 'score_boundary', 'score_available',
-                          'score_interpolation_available', 'score_boundary_available',
-                          'subscores', 'cv_test', 'warnings', 'pdf'):
-            setattr(self, attribute, getattr(main, attribute, None))
+        self.workdir_ = Path.cwd().resolve()
+        self._assign_results(by_model)
         if self.results:
             write(self.results)
             Path('CHECKML/software_versions.json').write_text(
                 json.dumps({'checkml': __version__, 'robert': ROBERT_VERSION}, indent=2), encoding='utf-8')
+
+    @classmethod
+    def from_results(cls, by_model, *, model_name=None, variant='No PFI', workdir=None):
+        """Expose an existing ROBERT evaluation without fitting or writing again."""
+        instance = cls.__new__(cls)
+        instance.workdir_ = Path(workdir).resolve() if workdir is not None else None
+        instance._assign_results(by_model, model_name=model_name, variant=variant)
+        return instance
+
+    def _assign_results(self, by_model, *, model_name=None, variant='No PFI'):
+        from checkml._version import __version__
+        self.checkml_version = __version__
+        self.model_results = by_model
+        selected = by_model.get(model_name) if model_name is not None else None
+        if selected is None and model_name is not None:
+            selected = next((variants for variants in by_model.values()
+                if any(getattr(result, 'model', None) == model_name for result in variants.values())), None)
+        if selected is None:
+            if model_name is not None and by_model:
+                raise ValueError(f'No CheckML results match model {model_name!r}.')
+            selected = next(iter(by_model.values()), {})
+        self.results = selected
+        self.variant = variant if variant in self.results else next(iter(self.results), variant)
+        main = self.results.get(self.variant)
+        for attribute in ('score_interpolation', 'score_boundary', 'score_available',
+                          'score_interpolation_available', 'score_boundary_available',
+                          'subscores', 'cv_test', 'warnings', 'pdf'):
+            setattr(self, attribute, getattr(main, attribute, None))
 
     def clean_eval(self):
         '''
