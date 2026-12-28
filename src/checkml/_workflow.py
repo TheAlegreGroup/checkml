@@ -11,9 +11,8 @@ GENERAL
         data with its standard protocol (EVEN split for regression, STRATIFIED for
         classification, 20% test set). Optionally, include a 'Set' column with the value 'Test'
         on the rows that should be held out as the test set (any other value, e.g. 'Training',
-        is used for CV) to analyze your own split. In that case, and also when using a
-        non-standard 'split' option, the PDF report contains all the analyses but no CheckML
-        score, since the score is calibrated for the standard split.
+        is used for CV) to analyze your own split. Scores and warnings are retained with
+        a yellow notice explaining that the scores may not be calibrated for that partition.
     y : str, default=''
         Name of the column containing the response variable in the input CSV file (i.e. 'solubility').
     names : str, default=''
@@ -42,7 +41,7 @@ GENERAL
         2. 'clas' (Classifier)
     seed : int, default=0
         Random seed used in the ML predictor models and other protocols. A seed
-        other than the calibrated value 0 suppresses scores, while keeping analyses.
+        other than the standard value 0 retains scores with a yellow calibration notice.
     destination : str, default=None,
         Directory to create the output file(s).
 
@@ -129,7 +128,7 @@ class checkml:
     Results (after the run, see checkml_results.py)
     -------
     score_interpolation, score_boundary : float or None
-        The CheckML scores (0-10, one decimal; None when the split isn't the calibrated one)
+        The CheckML scores (0-10, one decimal; None when required metrics are unavailable)
     subscores : Subscores
         Each sub-score of the PDF's radar plots (i.e. subscores.flawed, subscores.cv)
     cv_test : list of dict
@@ -339,11 +338,10 @@ class checkml:
 
     def resolve_eval_model(self):
         '''
-        Decide which model CHECKML will evaluate, and its hyperparameters. Priority order
-        (most specific/explicit first): an already-fitted model object (model_obj, Python API
-        only) -> a fitted model saved with joblib/pickle (model_file) -> a CSV naming a
-        scikit-learn class and its hyperparameters (model_params) -> the legacy eval_model
-        option (default 'MVL').
+        Resolve the model and hyperparameters from at most one explicit source:
+        model_obj (Python API), model_file (joblib/pickle), or model_params (CSV).
+        Multiple explicit sources stop the run with a corrective warning. If none
+        is supplied, use the legacy eval_model option (default 'MVL').
 
         A fitted model's own get_params() is read directly, so the user never has to retype
         hyperparameters by hand - only its class and hyperparameters are kept, since
@@ -354,6 +352,20 @@ class checkml:
         VERIFY/PREDICT load models the same way regardless of where the name came from) and
         returns the resolved hyperparameters dict.
         '''
+
+        sources = [name for name, supplied in (
+            ('model_obj', self.args.model_obj is not None),
+            ('model_file', bool(self.args.model_file)),
+            ('model_params', bool(self.args.model_params)),
+        ) if supplied]
+        if len(sources) > 1:
+            message = (
+                'Please provide only one of model_obj, model_file, or model_params. '
+                f'Conflicting options: {", ".join(sources)}. '
+                'Remove the extra options and try again.'
+            )
+            self.args.log.write('\nx  WARNING! ' + message)
+            raise RobertError(message)
 
         # deep=False: only the estimator's own constructor arguments - the default deep=True
         # also returns nested keys (i.e. 'kernel__k1' of a GP kernel or 'estimator__max_depth'
@@ -510,9 +522,10 @@ class checkml:
             return None
 
         test_points = csv_df.index[test_mask].tolist()
-        # (this sentence is detected by REPORT to hide the score, see print_score() in report.py)
+        # REPORT uses this recorded sentence to add the custom-partition notice.
         self.args.log.write(f"\no  Using the 'Set' column from the input CSV to select the test set ({len(test_points)} points) instead of an automatic split.")
-        self.args.log.write("\nx  WARNING! With a user-defined test set, the PDF report includes all the analyses but NOT the CheckML score, which is calibrated for CheckML's standard split. Remove the 'Set' column from the CSV to obtain a score.")
+        from checkml._split_protocol import user_set_notice
+        self.args.log.write('\nx  WARNING! ' + user_set_notice(self.args.type))
         return test_points
 
     def save_generate(self,csv_df,Xy_data):

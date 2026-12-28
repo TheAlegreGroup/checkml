@@ -9,9 +9,9 @@ the service is running**. Download your results promptly.
 
 This is a public service: **do not upload confidential or unpublished data you
 are not allowed to share**. For those, use the
-:doc:`offline options <checkml_evaluation>` to run CheckML entirely on your
+offline options to run CheckML entirely on your
 computer:
 
-* :doc:`2. Offline executable (desktop interface) <checkml_desktop>`
-* :doc:`3. Python - scripts and Jupyter notebooks (offline) <checkml_python>`
-* :doc:`4. Command line (offline) <checkml_command_line>`
+* :doc:`checkml_desktop`
+* :doc:`checkml_python`
+* :doc:`checkml_command_line`

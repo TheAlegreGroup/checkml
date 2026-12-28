@@ -16,7 +16,7 @@ from robert._internal._provenance import (
 )
 from checkml._version import __version__
 
-DOCUMENTATION = "https://checkml.readthedocs.io/en/latest/CheckML/score.html"
+DOCUMENTATION = "https://checkml.readthedocs.io/en/latest/CheckML/protocols.html"
 CURATE_DOCUMENTATION = "https://robert.readthedocs.io/en/latest/Modules/curate.html"
 LEAKAGE_ACKNOWLEDGEMENT = (
     "After the evaluation, I will complete the Word report (Results → Downloads) and "
@@ -459,8 +459,11 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
         "STRATIFIED split for classification, with a nominal 20% test fraction (subject to minimum "
         "test size), and 10-times repeated 5-fold CV on the remaining pool. The settings and counts "
         "above describe this run; unavailable or non-standard scores must not be reported as "
-        "calibrated scores. A supplied Set column defines the evaluation partition instead and "
-        "disables calibrated scores. Descriptor selection is not rerun by standalone CheckML.")
+        "calibrated scores. A supplied Set column defines the evaluation partition instead. "
+        "User-defined Set partitions, CV settings or evaluation seeds retain normal scores and "
+        "warnings, with a calibration notice. A clear chemical-ML rationale, leakage checks and "
+        "independent assessment of critical split dependence may help support interpretation. "
+        "Descriptor selection is not rerun by standalone CheckML.")
     if parameters.get("kfold") and parameters.get("repeat_kfolds"):
         document.add_paragraph(
             f"For this evaluation, the recorded CV configuration was {parameters['repeat_kfolds']}-times "

@@ -14,6 +14,12 @@ from reportlab.pdfgen import canvas
 from checkml import _frontpage_primitives as r
 from checkml._frontpage_primitives import W, H, L, R, RIGHT, COL, PAD, BODY, BOLD, width, ROOT, ASSETS
 
+CHECKLIST_TITLE = 'Suggested checklist for publishing this model'
+CHECKLIST_SUGGESTIONS = (
+    'Completing the DOCX report ensures that the study includes sections commonly required in chemical ML studies.',
+    'Uploading these files with the publication’s Supporting Information enhances transparency and reproducibility.',
+)
+
 FULL = RIGHT - L
 CARD_TOP = 128
 CHECK_TOP = 668
@@ -71,6 +77,19 @@ def merge_details(first, details):
     return data
 
 
+def checklist_intro():
+    """Measure the two suggestions once for native and reference PDF layouts."""
+    entries, baseline = [], 34.
+    for number, text in enumerate(CHECKLIST_SUGGESTIONS):
+        if number:
+            baseline += 3
+        for index, line in enumerate(wrap_words(text, FULL-37, 9.25, BODY, -.08)):
+            entries.append((baseline, line, index == 0))
+            baseline += 11.8
+    extra = max(0., entries[-1][0] + 10.5 - 57.5)
+    return entries, extra
+
+
 class DetailsLayout:
     def measure(self):
         self.layouts = []
@@ -100,7 +119,7 @@ class DetailsLayout:
             self.layouts.append((g["label"], entries))
         nblocks = len(self.layouts)
         slots = (
-            (self.d.get('_check_top', CHECK_TOP) - 18)
+            (self.d.get('_check_top', CHECK_TOP-checklist_intro()[1]) - 18)
             - self.top
             - TABLE_HEAD * nblocks
             - GROUP_GAP * max(0, nblocks - 1)
@@ -272,48 +291,30 @@ class DetailsLayout:
         )
 
     def checklist(self):
-        y = CHECK_TOP
+        intro, extra = checklist_intro()
+        y = self.d.get('_check_top', CHECK_TOP-extra)
         a = L + 31
-        self.box(L, y, FULL, 774 - y, "info", 7)
+        self.box(L, y, FULL, 57.5+extra, "info", 7)
         self.symbol(L + 17, y + 16, "info", 1.25)
-        self.text(
-            a, y + 19.5, "Checklist for publishing this model", 10.2, BOLD, "ink", tracking=-0.18
-        )
-        self.text(
-            a,
-            y + 34.0,
-            "Complete the Word document generated with this report.",
-            9.25,
-            BODY,
-            "text",
-            tracking=-0.08,
-            limit=FULL - 42,
-        )
-        self.text(
-            a,
-            y + 47,
-            "Upload all three files separately with the publication’s Supporting Information.",
-            9.25,
-            BODY,
-            "text",
-            tracking=-0.08,
-            limit=FULL - 42,
-        )
-        self.line(a, y + 57.5, RIGHT - 13, sw=0.7)
+        self.text(a, y+19.5, CHECKLIST_TITLE, 10.2, BOLD, 'ink', tracking=-.18)
+        for offset, line, bullet in intro:
+            if bullet:
+                self.text(L+17, y+offset, '•', 9.25, BODY, 'text', 'center')
+            self.text(L+25, y+offset, line, 9.25, BODY, 'text', tracking=-.08, limit=FULL-37)
         for x, key, caption, file, avail in [
-            (a, "report", "PDF report", self.d["report_name"], 135),
-            (L + 202, "methods", "Methods document", self.d["methods_name"], 175),
-            (L + 407, "data", "Input dataset", self.d["file"], 95),
+            (L+17, "report", "PDF report", self.d["report_name"], 135),
+            (L + 188, "methods", "Methods document", self.d["methods_name"], 175),
+            (L + 393, "data", "Input dataset", self.d["file"], 95),
         ]:
             self.check_widget(
                 x,
-                y + 71.1,
+                y + 71.1 + extra,
                 "include_" + key,
                 "Include " + file + " as a separate file with the Supporting Information",
             )
             self.controls.append((key, file))
-            self.text(x + 16, y + 74.5, caption, 9.0, BOLD, "ink", tracking=-0.08, limit=avail)
-            self.text(x + 16, y + 88.7, file, 8.65, BODY, "secondary", tracking=-0.08, limit=avail)
+            self.text(x + 16, y + 74.5 + extra, caption, 9.0, BOLD, "ink", tracking=-0.08, limit=avail)
+            self.text(x + 16, y + 88.7 + extra, file, 8.65, BODY, "secondary", tracking=-0.08, limit=avail)
 
     def folio(self):
         self.line(L, 788, RIGHT)

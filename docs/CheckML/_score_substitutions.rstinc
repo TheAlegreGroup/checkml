@@ -1,0 +1,15 @@
+.. |br| raw:: html
+
+   <br />
+
+.. |u| raw:: html
+
+   <u>
+
+.. |/u| raw:: html
+
+   </u>
+
+.. |space| raw:: html
+
+   &nbsp;

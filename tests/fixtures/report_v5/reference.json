@@ -64,8 +64,8 @@
     ]
   },
   "links": {
-    "command": "https://robert.readthedocs.io/en/latest/CheckML/checkml_command_line.html",
-    "settings": "https://robert.readthedocs.io/en/latest/CheckML/repro.html#transparency-section",
+    "command": "https://checkml.readthedocs.io/en/latest/CheckML/checkml_command_line.html",
+    "settings": "https://checkml.readthedocs.io/en/latest/CheckML/repro.html#transparency-section",
     "predict": "https://robert.readthedocs.io/en/latest/Modules/predict.html"
   }
 }

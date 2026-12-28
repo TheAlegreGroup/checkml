@@ -58,7 +58,7 @@ def test_complete_ten_page_layout_headings_forms_navigation_and_requested_wrap(e
         assert len(doc) == 10
         first = doc[0].get_text()
         assert 'SECTION A\nCheckML scores' in first
-        assert 'Scores are guides to interpreting the evaluation. A low score does not make a model unusable: assess whether\nthe limitation matters for its intended use.' in first
+        assert 'Scores guide interpretation of the evaluation; they are not intended as quantitative measures of model quality.\nA low score does not make a model unusable: assess whether the limitation matters for its intended use.' in first
         assert 'SECTION A\nEvaluation details' in doc[1].get_text()
         for page in (doc[2], doc[3]):
             assert 'SECTION B\n' in page.get_text()

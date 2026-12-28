@@ -50,8 +50,9 @@ def _summary_columns(renderer, scores, warnings, suffix, pred_type='reg'):
 
 
 def _warning_reference_tables():
-    document = (Path(__file__).resolve().parents[1] / 'docs/CheckML/score.rst').read_text(encoding='utf-8')
-    reference = document.split('   .. tab-item:: List of warnings\n', 1)[1].split('   .. tab-item:: ', 1)[0]
+    document = (Path(__file__).resolve().parents[1] / 'docs/CheckML/warnings.rst').read_text(encoding='utf-8')
+    # Keep the existing table assertions independent of the page's nesting depth.
+    reference = '\n'.join('      ' + line for line in document.splitlines())
     return reference.split('      .. list-table::')[1:]
 
 
@@ -86,6 +87,40 @@ def test_archived_constant_and_linear_baseline_statuses_are_kept_separate(warnin
     assert warnings['ymean_baseline_PFI'] == 'passed'
     assert warnings['mvl_baseline_No PFI'] == 'similar'
     assert warnings['mvl_baseline_PFI'] == 'model_better'
+
+
+@pytest.mark.parametrize('pred_type', ['reg', 'clas'])
+@pytest.mark.parametrize('suffix', ['No PFI', 'PFI'])
+@pytest.mark.parametrize('status', ['FAILED', 'UNCLEAR', 'PASSED', 'N/A', None])
+def test_xshuffle_warning_is_severe_unscored_and_in_the_pdf_summary(warning_context, pred_type, suffix, status):
+    renderer, scores, warnings = warning_context(suffix, model='MVL')
+    warnings[f'xshuffle_baseline_{suffix}'] = status.lower() if status else None
+    before = scores.copy()
+    renderer.analyze_warnings(scores, suffix, warnings, pred_type)
+    message = 'No meaningful improvement over the X-shuffle baseline (Section B.1)'
+    assert warnings[f'severe_warnings_{suffix}'] == ([message] if status == 'FAILED' else [])
+    assert message not in warnings[f'moderate_warnings_{suffix}']
+    assert scores == before
+    assert scores[f'flawed_mod_score_{suffix}'] == 0
+    if status == 'FAILED':
+        interpolation, boundary = _summary_columns(renderer, scores, warnings, suffix, pred_type)
+        assert message in interpolation
+        assert message not in boundary
+
+
+def test_xshuffle_log_statuses_do_not_cross_model_variants(warning_context):
+    renderer, _, _ = warning_context()
+    Path('PREDICT').mkdir()
+    Path('PREDICT/PREDICT_data.dat').write_text('', encoding='utf-8')
+    lines = ['------- (No PFI) -------',
+             '- X-shuffle baseline (not scored): FAILED, RMSE = 1.1, SD = 0.1 (5 seeds).',
+             '------- with PFI filter -------',
+             '- X-shuffle baseline (not scored): PASSED, RMSE = 3.1, SD = 0.2 (5 seeds).']
+    warnings = renderer.get_warning_lines('reg', lines)
+    assert warnings['xshuffle_baseline_No PFI'] == 'failed'
+    assert warnings['xshuffle_baseline_PFI'] == 'passed'
+    assert warnings['ymean_baseline_No PFI'] is None
+    assert warnings['mvl_baseline_No PFI'] is None
 
 
 @pytest.mark.parametrize('table_index', [0, 1])

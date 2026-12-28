@@ -241,10 +241,11 @@ def test_CHECKML_custom_sklearn_model_and_user_split():
         # warning banner in Section A is disabled on request (see print_warnings() in report.py)
         assert "SCORES MAY BE OPTIMISTIC" not in debug_content
 
-        # the user forced the test set (15 points instead of ROBERT's systematic ~20% split),
-        # so the score isn't calibrated for this run and must NOT be calculated
-        assert "Score not available" in debug_content
-        assert "the Set column defines a user-selected test set" in debug_content
+        # A custom Set partition keeps scores and carries a calibration notice.
+        assert "Score not available" not in debug_content
+        import fitz
+        with fitz.open('CheckML_report.pdf') as pdf:
+            assert 'User-defined Set split' in pdf[0].get_text()
     finally:
         for path in (combined_path, model_params_path):
             if os.path.exists(path):
@@ -332,9 +333,10 @@ def test_CHECKML_classification():
         # RandomForestClassifier's hyperparameters came from the user, same optimistic-scores risk as
         # the regression case above, but the banner is disabled on request (see above)
         assert "SCORES MAY BE OPTIMISTIC" not in debug_content
-        # same for the user-forced test set (15 points): no calibrated score
-        assert "Score not available" in debug_content
-        assert "the Set column defines a user-selected test set" in debug_content
+        assert "Score not available" not in debug_content
+        import fitz
+        with fitz.open('CheckML_report.pdf') as pdf:
+            assert 'User-defined Set split' in pdf[0].get_text()
     finally:
         for path in (combined_path, model_params_path):
             if os.path.exists(path):
@@ -342,11 +344,9 @@ def test_CHECKML_classification():
         _clean_checkml_run()
 
 
-def test_CHECKML_user_set_of_standard_size_has_no_score():
+def test_CHECKML_user_set_of_standard_size_keeps_scores():
     """
-    A test set chosen by the user through the 'Set' column never gets a score, not even when it
-    happens to have the standard ~20% size (7 of the 37 points) that would otherwise pass the
-    test-set size check - it isn't ROBERT's own systematic split the score was calibrated for.
+    A Set partition of the standard size retains scores with a calibration notice.
     """
     _clean_checkml_run()
 
@@ -366,8 +366,10 @@ def test_CHECKML_user_set_of_standard_size_has_no_score():
 
         with open(os.path.join(path_main, "report_debug_No_PFI.txt"), "r", encoding="utf-8") as f:
             debug_content = f.read()
-        assert "Score not available" in debug_content
-        assert "the Set column defines a user-selected test set" in debug_content
+        assert "Score not available" not in debug_content
+        import fitz
+        with fitz.open('CheckML_report.pdf') as pdf:
+            assert 'User-defined Set split' in pdf[0].get_text()
     finally:
         if os.path.exists(combined_path):
             os.remove(combined_path)

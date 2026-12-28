@@ -29,9 +29,11 @@ MARK_RADIUS = 2.55
 MARK_STROKE = 0.55
 FRAME_STROKE = 0.6
 PANEL_TOP = 128
-PANEL_HEIGHT = 292
-LOWER_TITLE = 450
-TABLE_BOTTOM = 699.5
+PANEL_HEIGHT = 276
+LOWER_TITLE = 432
+TABLE_BOTTOM = LOWER_TITLE + 267.5
+# Keep the custom-evaluation body scale independent of section spacing.
+BODY_BOTTOM = 699.5
 BODY = "CheckML-Inter"
 BOLD = "CheckML-Inter-Bold"
 ITALIC = "CheckML-Inter-Italic"
@@ -61,15 +63,15 @@ COLORS = dict(
     Pass="#0B6C5B",
     unavailable="#5E6C83",
 )
-ROW_GUIDANCE = {"Warning": "Do not use", "Unclear": "Use with caution", "Pass": "Reliable"}
+ROW_GUIDANCE = {"Warning": "Unreliable", "Unclear": "Semi-reliable", "Pass": "Reliable"}
 ACTIONS = {
-    "Warning": "Do not use this sub-score.",
-    "Unclear": "Use this sub-score with caution.",
+    "Warning": "Unreliable sub-score.",
+    "Unclear": "Semi-reliable sub-score.",
     "Pass": "",
 }
 GROUP_ACTIONS = {
-    "Warning": "Do not use any of the interpolation sub-scores.",
-    "Unclear": "Use all six interpolation sub-scores with caution.",
+    "Warning": "Unreliable interpolation sub-scores.",
+    "Unclear": "Semi-reliable interpolation sub-scores.",
     "Pass": "",
 }
 
@@ -387,16 +389,6 @@ class Page:
         self.label(a, y + 261, "Total")
         self.fraction(b, y + 261, section)
         self.summary_rows.append((key, y + 261))
-        self.text(
-            a,
-            y + 277,
-            "Indicative; not for quantitative use in peer review",
-            8.65,
-            BODY,
-            "secondary",
-            tracking=-0.08,
-            limit=BAR_W,
-        )
 
     def mark(self, x, y, kind):
         # The table key uses the circular markers in the original ROBERT legend.
@@ -486,16 +478,16 @@ class Page:
     def metrics(self):
         self.text(L, LOWER_TITLE, "Model metrics", 13.4, BOLD, "ink", tracking=-0.38)
         if self.d["plot"]["type"] in ("preview", "image"):
-            self.place_image(L, 457, COL, 175)
+            self.place_image(L, (LOWER_TITLE + 7), COL, 193)
         else:
-            self.plot(L + 33, 466, COL - 38, 138)
-        self.box(L, 638, COL, 18.5, "subhead", 3.2)
+            self.plot(L + 33, (LOWER_TITLE + 16), COL - 38, 156)
+        self.box(L, (LOWER_TITLE + 206), COL, 18.5, "subhead", 3.2)
         columns = [(L + 7, "Set"), (L + 147, "Fit"), (L + 198, "MAE"), (L + COL - 7, "RMSE")]
         for i, (xx, label) in enumerate(columns):
-            self.text(xx, 650.2, label, 8.4, BOLD, "secondary", "right" if i else "left")
+            self.text(xx, (LOWER_TITLE + 218.2), label, 8.4, BOLD, "secondary", "right" if i else "left")
         for i, k in enumerate(["cv", "test"]):
             data = self.d[k]
-            y = 671 + i * 21
+            y = (LOWER_TITLE + 239) + i * 21
             self.mark(L + 10, y - 3.1, k)
             self.text(L + 19, y, data["label"], 8.75, BODY, "ink", tracking=-0.08, limit=75)
             for col, entry in zip(
@@ -535,11 +527,11 @@ class Page:
                 close=True,
             )
 
-    def document_link(self):
+    def document_link(self, bottom=TABLE_BOTTOM):
         url = self.d.get("links", {}).get("diagnostic")
         if not url:
             return
-        y = TABLE_BOTTOM - 8
+        y = bottom - 8
         x = R + 7
         self.book(x + 6, y - 3.2)
         end = self.text(
@@ -555,7 +547,7 @@ class Page:
         n = self.d["cv_points"] + self.d["test_points"]
         self.text(
             R,
-            468,
+            (LOWER_TITLE + 18),
             f"Change in CV RMSE after holding out {self.d['test_points']} test points,",
             9.15,
             BODY,
@@ -565,7 +557,7 @@ class Page:
         )
         self.text(
             R,
-            481,
+            (LOWER_TITLE + 31),
             f"compared with CV on all {n} points.",
             9.15,
             BODY,
@@ -573,16 +565,19 @@ class Page:
             tracking=-0.075,
             limit=COL,
         )
-        self.box(R, 493, COL, 19, "subhead", 3.2)
-        self.text(R + 7, 505.7, "Assessment", 8.4, BOLD, "secondary")
-        self.right(R + COL - 103, 505.7, "Δ RMSE", 8.4, BOLD, "secondary")
-        self.text(RIGHT - 85, 505.7, "Reliability", 8.4, BOLD, "secondary")
-        bottom = TABLE_BOTTOM - (31.5 if self.d.get("links", {}).get("diagnostic") else 0)
+        self.box(R, (LOWER_TITLE + 43), COL, 19, "subhead", 3.2)
+        self.text(R + 7, (LOWER_TITLE + 55.7), "Assessment", 8.4, BOLD, "secondary")
+        self.right(R + COL - 103, (LOWER_TITLE + 55.7), "Δ RMSE", 8.4, BOLD, "secondary")
+        self.text(RIGHT - 85, (LOWER_TITLE + 55.7), "Reliability", 8.4, BOLD, "secondary")
+        link_space = 31.5 if self.d.get('links', {}).get('diagnostic') else 0
+        table_top = LOWER_TITLE + 62
+        # Keep short diagnostic tables compact, including classification.
+        pitch = min(44, (TABLE_BOTTOM - link_space - table_top) / len(self.d['split']))
+        bottom = table_top + pitch * len(self.d['split'])
         self.diagnostic_bottom = bottom
-        pitch = (bottom - 512) / len(self.d["split"])
         for i, row in enumerate(self.d["split"]):
-            self.anchor_row(i, 512 + i * pitch)
-            mid = 512 + (i + 0.5) * pitch
+            self.anchor_row(i, (LOWER_TITLE + 62) + i * pitch)
+            mid = (LOWER_TITLE + 62) + (i + 0.5) * pitch
             y = mid + 3.4
             label = row["label"] + (" (1-6)" if i == 0 else "")
             self.text(R + 7, y, label, 9.3, BODY, "ink", tracking=-0.08, limit=104)
@@ -603,7 +598,7 @@ class Page:
                 RIGHT - 70.5, y + 7, ROW_GUIDANCE[status], 8.3, BODY, "secondary", tracking=-0.105
             )
             self.line(R, mid + pitch / 2, RIGHT)
-        self.document_link()
+        self.document_link(bottom + link_space)
 
     def footer(self):
         self.box(L, 718, RIGHT - L, 56, "info", 7)
@@ -612,7 +607,7 @@ class Page:
         self.text(
             L + 31,
             752,
-            "Scores are guides to interpreting the evaluation. A low score does not make a model unusable: assess whether",
+            "Scores guide interpretation of the evaluation; they are not intended as quantitative measures of model quality.",
             9,
             BODY,
             "text",
@@ -622,7 +617,7 @@ class Page:
         self.text(
             L + 31,
             765,
-            "the limitation matters for its intended use.",
+            "A low score does not make a model unusable: assess whether the limitation matters for its intended use.",
             9,
             BODY,
             "text",

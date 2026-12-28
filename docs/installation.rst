@@ -1,15 +1,23 @@
 Installation
 ============
 
-Use Python 3.14 in a fresh environment compatible with the ROBERT backend::
+Use Python 3.14 in a fresh environment:
 
-   pip install checkml
-   checkml --version
-   checkml -h
+.. code-block:: shell
 
-CheckML 0.1 requires ROBERT 2.4.0. Only its minimal scientific/reporting
-dependencies are installed; training, chemistry and desktop packages are optional.
-To open the desktop interface, install ``pip install 'checkml[desktop]'``.
+   conda create -n checkml -y python=3.14
+   conda activate checkml
+   python -m pip install checkml
+
+The environment provides terminal and Python API evaluation. To add the optional
+desktop interface after activating it, run:
+
+.. code-block:: shell
+
+   python -m pip install "checkml[desktop]"
+   checkml
+
+If you are new to Python environments, follow :doc:`users_no_python`.
 
 Conda environment file (optional)
 ----------------------------------
@@ -22,48 +30,23 @@ in the folder containing the downloaded file, then run:
 
    conda env create -f env_checkml.yaml
    conda activate checkml
-   checkml --version
-   checkml -h
-
-From a CheckML source checkout, use
-``conda env create -f environment/env_checkml.yaml`` instead.
-The file installs Python 3.14 and CheckML. PDF rendering libraries and report
-fonts are supplied through pip. The pip section installs only ``checkml``;
-ROBERT and its shared scientific dependencies are resolved automatically.
 
 The environment provides terminal and Python API evaluation. To add the optional
 desktop interface after activating it, run:
 
 .. code-block:: shell
 
-   pip install "checkml[desktop]"
+   python -m pip install "checkml[desktop]"
    checkml
 
-PDF rendering on Windows, macOS and Linux
------------------------------------------
+Update the program
+------------------
 
-The standard pip installation includes ReportLab, PyMuPDF and the fonts used by
-the report. Current CheckML and ROBERT workflows use the same PDF renderer;
-no separate ``conda install -c conda-forge pango glib`` command or GTK installation
-is needed. The optional desktop interface and AQME chemistry integrations have
-their own installation requirements.
-
-Historical releases that render HTML with WeasyPrint still need their original
-Pango/GLib libraries. Install those releases in separate environments when
-reproducing older evaluations.
-
-Python and terminal use
------------------------
-
-.. code-block:: python
-
-   from checkml import checkml
-   evaluation = checkml(csv_name="final.csv", names="Name", y="Target_values")
+With your CheckML environment active, run:
 
 .. code-block:: shell
 
-   checkml --csv_name final.csv --names Name --y Target_values
+   python -m pip install --upgrade checkml
 
-``python -m checkml`` remains available. Import the Python API with
-``from checkml import checkml``. The ROBERT CLI command ``robert --checkml``
-also delegates to this installed package.
+For the optional desktop interface, use
+``python -m pip install --upgrade "checkml[desktop]"`` instead.

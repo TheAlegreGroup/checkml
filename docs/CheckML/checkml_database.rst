@@ -70,10 +70,11 @@ can have a substantial impact on model evaluation, particularly for small datase
 .. note::
   Optionally, you can analyze your own test set by adding a column named ``Set`` with the
   value ``Test`` in the test rows (any other value, e.g. ``Training``, is used for CV). The
-  resulting report includes all the analyses but **no CheckML score**. CSV files produced by
-  ROBERT (e.g. ``*_db.csv``) already contain this column, so remove it if you want a score.
-  See :ref:`the CheckML score section <robert-score-start>` (tab *Model evaluation with
-  user-defined data partitions*) for details.
+  resulting report retains normal scores and warnings, with a yellow notice explaining
+  that the scores may not be calibrated for this partition. CSV files produced by
+  ROBERT (e.g. ``*_db.csv``) already contain this column; you can remove it if you prefer
+  CheckML's standard automatic partition.
+  See :doc:`user_partitions` for details.
 
 The input database provided to CheckML should therefore contain all data points
 used to train, validate, and test the original model. For example:
@@ -85,4 +86,4 @@ used to train, validate, and test the original model. For example:
    "80 training + 20 test","All 100 data points"
    "80 training + 20 validation + 20 test","All 120 data points"
 
-For more information, see the :ref:`CheckML score section <robert-score-start>`.
+For more information, see :doc:`overview` and :doc:`protocols`.

@@ -3,7 +3,7 @@ Improving model quality and scores
 
 Start with the warnings in your CheckML PDF. Whenever possible, address the
 underlying issues before evaluating the model again. The
-`List of warnings <score.html#list-of-warnings>`_ explains each warning and
+`List of warnings <warnings.html>`_ explains each warning and
 recommends actions, such as checking data quality, collecting more representative
 data, or reducing model complexity.
 
@@ -111,6 +111,6 @@ the interpolation score.
 ROBERT may find a better model, but higher scores are not guaranteed. Some
 warnings require better or more representative data rather than another
 algorithm. Follow the
-`warning recommendations <score.html#list-of-warnings>`_ when deciding what to
+`warning recommendations <warnings.html>`_ when deciding what to
 change next, and avoid repeatedly tuning choices against the held-out test
 results.

@@ -145,12 +145,14 @@ def test_build_without_a_score():
     assert r.score_interpolation is None and r.score_boundary is None
 
 
-def test_a_user_defined_split_gives_no_score(tmp_path, monkeypatch):
+def test_a_user_defined_split_keeps_scores_with_calibration_notice(tmp_path, monkeypatch):
     df = pd.concat([pd.read_csv(path_tests / f) for f in ("CheckML_train.csv", "CheckML_valid.csv")])
     df["Set"] = ["Test" if i % 5 == 0 else "Training" for i in range(len(df))]
     df.to_csv(tmp_path / "data.csv", index=False)
     monkeypatch.chdir(tmp_path)
     r = checkml(csv_name="data.csv", names="Name", y="Target_values")
-    assert r.score_available is False
-    assert r.score_interpolation is None and r.score_boundary is None
-    assert r.results["No PFI"].score_unavailable_reason == "user_set"
+    assert r.score_available is True
+    assert r.score_interpolation is not None and r.score_boundary is not None
+    assert r.results["No PFI"].score_unavailable_reason is None
+    assert r.results["No PFI"].raw['user_defined_set'] is True
+    assert r.results["No PFI"].raw['score_calibrated'] is False

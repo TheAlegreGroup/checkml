@@ -8,7 +8,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from robert import generate_utils, report_utils
+from robert import generate_utils
+from checkml import report_utils
 from robert import utils
 from robert._internal._errors import RobertError
 from robert._internal.checkml_results import build
@@ -86,7 +87,7 @@ def test_report_renders_unavailable_score_and_badges(tmp_path, monkeypatch, kind
     assert 'aria-label="Score not available"' in panels
     assert 'score_gray_' not in html
     label, image = report_utils.score_badge_2(renderer, scores, 'No PFI', np.nan)
-    assert label == 'N/A' and 'aria-label="Score not available"' in image
+    assert 'N/A' in label and 'aria-label="Score not available"' in image
 
 
 @pytest.mark.parametrize('bad', [np.nan, np.inf, -np.inf, None])
@@ -266,12 +267,13 @@ def test_two_independent_failures_preserve_other_boundary_regions():
 
 def test_undefined_flawed_model_penalty_only_hides_its_interpolation_parent():
     logs = _complete_regression_logs()
-    logs['VERIFY'][2] = 'o test: PASSED, nan% difference.\n'
+    # Row 2 is the unscored constant baseline; row 3 is the scored y-shuffle test.
+    logs['VERIFY'][3] = 'o test: PASSED, nan% difference.\n'
     scores = report_utils.calc_score(logs, 'No PFI', 'reg', {})
     assert scores['interp_score_No PFI'] is None
     assert scores['extrap_score_No PFI'] == 10.
     markup = report_utils.adv_flawed('No PFI', scores, '', 'reg')
-    assert '(N/A)' in markup
+    assert 'N/A' in markup
     assert 'nan / 0' not in markup
 
 
@@ -285,14 +287,15 @@ def test_unavailable_unscored_diagnostic_does_not_hide_scores():
     assert 'r2_full' in scores['unavailable_metrics_No PFI']
 
 
-def test_nonstandard_protocol_still_disables_all_scores():
+def test_nonstandard_cv_keeps_scores_with_calibration_metadata():
     logs = _complete_regression_logs()
     logs['PREDICT'] = [line.replace('10x 5-fold CV', '1x 5-fold CV') for line in logs['PREDICT']]
     scores = report_utils.calc_score(logs, 'No PFI', 'reg', {})
-    assert not scores['score_protocol_available_No PFI']
+    assert scores['score_protocol_available_No PFI']
+    assert scores['score_calibrated_No PFI'] is False
     result = build(scores, {}, 'No PFI', 'reg')
-    assert result.score_interpolation is None and result.score_boundary is None
-    assert not result.score_interpolation_available and not result.score_boundary_available
+    assert result.score_interpolation is not None and result.score_boundary is not None
+    assert result.score_interpolation_available and result.score_boundary_available
 
 
 @pytest.mark.parametrize('bad_axis', ['interpolation', 'boundary'])

@@ -95,15 +95,15 @@ Its robustness checks and scores do not certify the absence of earlier leakage.
    and disclose the original selection procedure and data splits.
 
 An originally untouched test set can be examined separately using a ``Set``
-column, as described in :doc:`score` under **Model evaluation with user-defined
-data partitions**. This mode provides analyses without calibrated CheckML scores.
+column, as described in :doc:`user_partitions`. This mode provides analyses
+with normal scores and a yellow notice that they may not be calibrated for that partition.
 For an assessment of the complete development procedure, use appropriately
 nested validation or genuinely untouched external data.
 
 When feature selection was performed with ROBERT
 ------------------------------------------------
 
-In the workflow described in `../Modules/curate <https://robert.readthedocs.io/en/latest/Modules/curate.html>`_, CURATE reserves the test
+In the workflow described in the `ROBERT CURATE guide <https://robert.readthedocs.io/en/latest/Modules/curate.html>`_, CURATE reserves the test
 set before fitting preprocessing and selecting descriptors on the training/CV
 pool. When RFECV is used, its default feature-selection protocol is **10-times
 repeated 5-fold CV**; consult the recorded settings for the actual run.

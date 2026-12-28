@@ -120,7 +120,7 @@
   "links": {
     "interpolation": null,
     "boundary": null,
-    "diagnostic": "https://robert.readthedocs.io/en/latest/CheckML/score.html#cv-test-split-diagnostic",
+    "diagnostic": "https://checkml.readthedocs.io/en/latest/CheckML/cv_test_split.html",
     "interpretation": null
   }
 }

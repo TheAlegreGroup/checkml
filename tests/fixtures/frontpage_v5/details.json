@@ -31,7 +31,7 @@
       ]
     }
   ],
-  "warnings_url": "https://robert.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings",
+  "warnings_url": "https://checkml.readthedocs.io/en/latest/CheckML/warnings.html",
   "report_name": "CheckML_report.pdf",
   "methods_name": "CheckML_report_methods.docx"
 }

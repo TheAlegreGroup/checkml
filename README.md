@@ -12,7 +12,7 @@ Full documentation with installation instructions, technical details and example
 
 The online interface is available at [checkml.org](https://www.checkml.org).
 
-## Recommended installation
+## Recommended installation (for offline use)
 
 For a pip installation in an environment with Python 3.14:
 
@@ -52,30 +52,30 @@ CheckML is freely available under an [MIT](https://opensource.org/licenses/MIT) 
 
 The program was a coordinated effort including insightful discussions with **Matthew Sigman** (University of Utah) and **Abigail Doyle** (UCLA).
 
-We really THANK all the testers for their feedback and for participating in the reproducibility tests, including:
+We really THANK all the testers for their feedback and for participating in the development tests, including:
 
 * **Jamie A. Cadge** (2026, University of Bath)
 * **Wojtek Treyde** (2026, University of Oxford)
 * **J. Pablo Martínez** (2026, University of Warsaw)
 * **Daniel E. Trujillo-Gonzalez** (2026, University of Warsaw)
-* **Rawan Alshehri** (2026, King Abdullah University of Science and Technology)
-* **Ziyun Zhang** (2026, King Abdullah University of Science and Technology)
+* **Rawan Alshehri** (2026, KAUST)
+* **Ziyun Zhang** (2026, KAUST)
 * **Lucía Morán-González** (2026, University of Oslo)
 * **Alexandra P. Platt** (2026, Colorado State University)
 * **Ruben Laplaza** (2026, IIQ-CSIC, Universidad de Sevilla)
 * **Lukas M. Sigmund** (2026, AstraZeneca, Gothenburg)
 * **Jules Schleinitz** (2026, California Institute of Technology)
 * **Arslan Ahmad** (2026, Universitat de Girona)
-* **Basile Parmelli** (2026, Chimie ParisTech, PSL University, CNRS)
-* **Javier Alfonso-Ramos** (2026, Chimie ParisTech, PSL University, CNRS)
+* **Basile Parmelli** (2026, PSL University)
+* **Javier Alfonso-Ramos** (2026, PSL University)
 * **Albert Poater** (2026, Universitat de Girona)
-* **Thijs Stuyver** (2026, Chimie ParisTech, PSL University, CNRS)
+* **Thijs Stuyver** (2026, PSL University)
 * **David Balcells** (2026, University of Oslo)
 * **Anat Milo** (2026, Ben-Gurion University of the Negev)
 * **Fernanda Duarte** (2026, University of Oxford)
 * **Sarah E. Reisman** (2026, California Institute of Technology)
 * **Robert S. Paton** (2026, Colorado State University)
-* **Luigi Cavallo** (2026, King Abdullah University of Science and Technology)
+* **Luigi Cavallo** (2026, KAUST)
 
 ## How to cite CheckML
 

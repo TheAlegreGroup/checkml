@@ -1,5 +1,5 @@
 {
-  "documentation": "https://robert.readthedocs.io/en/latest/CheckML/score.html",
+  "documentation": "https://checkml.readthedocs.io/en/latest/CheckML/overview.html",
   "baseline_warning": "The model likely has serious flaws.",
   "cv_protocol": "10 × 5-fold CV",
   "cv_scaled_rmse_pct": 31.82,

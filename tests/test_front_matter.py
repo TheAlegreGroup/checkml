@@ -59,7 +59,7 @@ def test_entire_plot_is_fitted_without_changing_aspect_ratio(example, tmp_path, 
         embedded = next(item for item in doc[0].get_images() if (item[2], item[3]) == shape)
         rect = doc[0].get_image_rects(embedded[0])[0]
         assert rect.width / rect.height == pytest.approx(shape[0] / shape[1], rel=1e-5)
-        assert rect.width <= 260 and rect.height <= 175.1
+        assert rect.width <= 260 and rect.height <= 193.1
         assert_inside_pages(doc)
 
 

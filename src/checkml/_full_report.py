@@ -516,7 +516,7 @@ def from_report(front, owner, scores, warnings, kind, suffix, suffix_title, para
                    if owner.matches_suffix(str(path), suffix_title) and not any(word in path.name for word in exclude)]
         selected = owner._filter_by_model(choices)
         return selected[0] if selected else ''
-    analysis = dict(documentation='https://checkml.readthedocs.io/en/latest/CheckML/score.html',
+    analysis = dict(documentation='https://checkml.readthedocs.io/en/latest/CheckML/overview.html',
                     baseline_warning=('No meaningful gain over the constant baseline.'
                                       if warnings.get(f'ymean_baseline_{suffix}') == 'failed' else
                                       'The model likely has serious flaws.'

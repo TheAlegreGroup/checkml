@@ -40,9 +40,45 @@ class ScorePage(p.Page):
         original = self.d
         self.d = dict(original, overline='Section A', heading='CheckML scores')
         try:
-            super().draw()
+            if not self.d.get('evaluation_notice'):
+                super().draw()
+            else:
+                self.header()
+                top = self.evaluation_banner()
+                # Only this optional variant uses a compact, proportionate body.
+                scale = (706 - top) / (p.BODY_BOTTOM - p.PANEL_TOP)
+                self._compact_body = (scale, (1-scale)*p.W/2, top)
+                self.c.saveState()
+                try:
+                    self.c.translate((1-scale)*p.W/2, p.H*(1-scale)+scale*p.PANEL_TOP-top)
+                    self.c.scale(scale, scale)
+                    self.score_panel(p.L, 'interpolation')
+                    self.score_panel(p.R, 'boundary')
+                    self.metrics()
+                    self.diagnostics()
+                finally:
+                    self.c.restoreState()
+                    self._compact_body = None
+                self.footer()
         finally:
             self.d = original
+
+    def evaluation_banner(self):
+        notice = self.d['evaluation_notice']
+        text = notice['text']
+        lines = d.wrap_words(text, p.RIGHT-p.L-28, 8.2, p.BODY, 0)
+        top, height = 120, 25 + 10*len(lines)
+        self.box(p.L, top, p.RIGHT-p.L, height, '#FFF8DC', 6, '#E7C65E', .65)
+        x, y, amber = p.L+13, top+12, '#9A6700'
+        self.path([(x-4.4,y+3.55),(x,y-4.05),(x+4.4,y+3.55)], amber, 1, close=True)
+        self.path([(x,y-.95),(x,y+.7)], amber, .95)
+        self.dot(x,y+2,.55,amber)
+        self.text(p.L+25, top+15, notice['title'], 9.5, p.BOLD, amber)
+        for index, line in enumerate(lines):
+            self.text(p.L+12, top+29+10*index, line, 8.2, p.BODY, 'text')
+        self.c.linkURL('https://checkml.readthedocs.io/en/latest/CheckML/user_partitions.html',
+                       (p.L, p.H-top-height, p.RIGHT, p.H-top), thickness=0)
+        return top+height+9
 
     def text(self, x, y, s, size=9.5, face=p.BODY, color='text', align='left', tracking=0, limit=None):
         s = str(s).replace('\r', ' ').replace('\n', ' ')
@@ -90,11 +126,31 @@ class ScorePage(p.Page):
             super().symbol(x, y, status, s)
 
     def link(self, key, left, baseline, right):
+        geometry = getattr(self, '_compact_body', None)
+        if geometry:
+            scale, offset, top = geometry
+            left, right = offset+scale*left, offset+scale*right
+            baseline = top + scale*(baseline-p.PANEL_TOP)
         if key in ('interpolation', 'boundary'):
             self.c.linkURL('checkml-section-b:' + key,
                            (left, p.H - baseline - 2, right, p.H - baseline + 9), thickness=0)
         else:
             super().link(key, left, baseline, right)
+
+    def link_warning(self, row, left, baseline, right):
+        if not getattr(self, '_compact_body', None):
+            return super().link_warning(row, left, baseline, right)
+        description = (p.GROUP_ACTIONS if row == 0 else p.ACTIONS)['Warning']
+        self.c.linkRect(description, f'split-check-{row}',
+                        (left, p.H-baseline-3, right+2, p.H-baseline+10), relative=1, thickness=0)
+
+    def anchor_row(self, row, top):
+        geometry = getattr(self, '_compact_body', None)
+        if not geometry:
+            return super().anchor_row(row, top)
+        scale, offset, body_top = geometry
+        self.c.bookmarkPage(f'split-check-{row}', fit='XYZ', left=offset+scale*(p.R-5),
+                            top=p.H-body_top-scale*(top-p.PANEL_TOP)+4, zoom=0)
 
     def score_panel(self, x, key):
         if key == 'boundary' and self.d.get('classification'):
@@ -109,7 +165,7 @@ class ScorePage(p.Page):
         super().score_panel(x, key)
         if self.d.get('_availability_note'):
             # Keep the detailed reason in the setup card; this is a compact cue.
-            self.text(x + p.PAD, p.PANEL_TOP + 289, 'N/A: see evaluation availability on page 2.',
+            self.text(x + p.PAD, p.PANEL_TOP + p.PANEL_HEIGHT - 3, 'N/A: see evaluation availability on page 2.',
                       7.3, p.BODY, 'muted', limit=p.BAR_W)
 
     def place_image(self, left, top, max_width, max_height):
@@ -124,13 +180,13 @@ class ScorePage(p.Page):
         if not self.d.get('classification'):
             return super().metrics()
         self.text(p.L, p.LOWER_TITLE, 'Model metrics', 13.4, p.BOLD, 'ink', tracking=-.38)
-        self.place_image(p.L, 457, p.COL, 175)
-        self.box(p.L, 638, p.COL, 18.5, 'subhead', 3.2)
+        self.place_image(p.L, (p.LOWER_TITLE + 7), p.COL, 193)
+        self.box(p.L, (p.LOWER_TITLE + 206), p.COL, 18.5, 'subhead', 3.2)
         columns = [(p.L + 7, 'Set'), (p.L + 147, 'MCC'), (p.L + 198, 'Accuracy'), (p.L + p.COL - 7, 'F1')]
         for i, (x, label) in enumerate(columns):
-            self.text(x, 650.2, label, 8.4, p.BOLD, 'secondary', 'right' if i else 'left')
+            self.text(x, (p.LOWER_TITLE + 218.2), label, 8.4, p.BOLD, 'secondary', 'right' if i else 'left')
         for i, key in enumerate(('cv', 'test')):
-            y = 671 + i * 21
+            y = (p.LOWER_TITLE + 239) + i * 21
             row = self.d[key]
             self.mark(p.L + 10, y - 3.1, key)
             self.text(p.L + 19, y, row['label'], 8.75, p.BODY, 'ink', limit=75)
@@ -141,19 +197,23 @@ class ScorePage(p.Page):
     def diagnostics(self):
         self.text(p.R, p.LOWER_TITLE, 'CV-test split diagnostic', 13.4, p.BOLD, 'ink', tracking=-.38)
         name = 'MCC' if self.d.get('classification') else 'RMSE'
-        self.text(p.R, 468, f"Change in CV {name} after holding out {self.d['test_points']} test points,",
+        self.text(p.R, (p.LOWER_TITLE + 18), f"Change in CV {name} after holding out {self.d['test_points']} test points,",
                   9.15, p.BODY, 'text', tracking=-.075, limit=p.COL)
-        self.text(p.R, 481, f"compared with CV on all {self.d['cv_points'] + self.d['test_points']} points.",
+        self.text(p.R, (p.LOWER_TITLE + 31), f"compared with CV on all {self.d['cv_points'] + self.d['test_points']} points.",
                   9.15, p.BODY, 'text', tracking=-.075, limit=p.COL)
-        self.box(p.R, 493, p.COL, 19, 'subhead', 3.2)
-        self.text(p.R + 7, 505.7, 'Assessment', 8.4, p.BOLD, 'secondary')
-        self.right(p.R + p.COL - 103, 505.7, 'Δ ' + name, 8.4, p.BOLD, 'secondary')
-        self.text(p.RIGHT - 85, 505.7, 'Reliability', 8.4, p.BOLD, 'secondary')
-        bottom = p.TABLE_BOTTOM - (31.5 if self.d.get('links', {}).get('diagnostic') else 0)
-        pitch = (bottom - 512) / len(self.d['split'])
+        self.box(p.R, (p.LOWER_TITLE + 43), p.COL, 19, 'subhead', 3.2)
+        self.text(p.R + 7, (p.LOWER_TITLE + 55.7), 'Assessment', 8.4, p.BOLD, 'secondary')
+        self.right(p.R + p.COL - 103, (p.LOWER_TITLE + 55.7), 'Δ ' + name, 8.4, p.BOLD, 'secondary')
+        self.text(p.RIGHT - 85, (p.LOWER_TITLE + 55.7), 'Reliability', 8.4, p.BOLD, 'secondary')
+        link_space = 31.5 if self.d.get('links', {}).get('diagnostic') else 0
+        table_top = p.LOWER_TITLE + 62
+        # Keep short diagnostic tables compact, including classification.
+        pitch = min(44, (p.TABLE_BOTTOM - link_space - table_top) / len(self.d['split']))
+        bottom = table_top + pitch * len(self.d['split'])
+        self.diagnostic_bottom = bottom
         for i, row in enumerate(self.d['split']):
-            self.anchor_row(i, 512 + i * pitch)
-            mid = 512 + (i + .5) * pitch
+            self.anchor_row(i, (p.LOWER_TITLE + 62) + i * pitch)
+            mid = (p.LOWER_TITLE + 62) + (i + .5) * pitch
             y = mid + 3.4
             label = row['label'] + (' (1-6)' if i == 0 else '')
             self.text(p.R + 7, y, label, 9.3, p.BODY, 'ink', tracking=-.08, limit=104)
@@ -167,19 +227,19 @@ class ScorePage(p.Page):
             self.text(p.RIGHT - 70.5, y + 7, p.ROW_GUIDANCE.get(status, 'Unavailable'),
                       8.3, p.BODY, 'secondary', tracking=-.105, limit=74)
             self.line(p.R, mid + pitch / 2, p.RIGHT)
-        self.document_link()
+        self.document_link(bottom + link_space)
 
 
 def _checklist_layout(data):
-    specs = [(p.L + 31, 'report', 'PDF report', data['report_name'], 135),
-             (p.L + 202, 'methods', 'Methods document', data['methods_name'], 175),
-             (p.L + 407, 'data', 'Input dataset', data['file'], 95)]
+    specs = [(p.L + 17, 'report', 'PDF report', data['report_name'], 135),
+             (p.L + 188, 'methods', 'Methods document', data['methods_name'], 175),
+             (p.L + 393, 'data', 'Input dataset', data['file'], 95)]
     lines = [d.wrap_words(filename, available, 8.65, p.BODY, -.08)
              for _, _, _, filename, available in specs]
     extra = []
     for filename in data.get('reproduction_files', []):
         extra.extend(d.wrap_words('Required model file: ' + filename, d.FULL - 44, 8.2, p.BODY, 0))
-    height = max(106, 79 + max(map(len, lines)) * 11.3 + len(extra) * 11 + 10)
+    height = max(106, 79 + max(map(len, lines)) * 11.3 + len(extra) * 11 + 10) + d.checklist_intro()[1]
     return specs, lines, extra, max(320, 774 - height)
 
 
@@ -229,19 +289,20 @@ class DetailsPage(d.DetailsLayout, ScorePage):
         if self.d.get('_continues'):
             self.text(p.L, top - 5, 'Warnings and parameters continue on the next page.', 7.7, p.BODY, 'muted', limit=d.FULL)
         a = p.L + 31
-        self.box(p.L, top, d.FULL, 774 - top, 'info', 7)
+        self.box(p.L, top, d.FULL, 57.5+d.checklist_intro()[1], 'info', 7)
         self.symbol(p.L + 17, top + 16, 'info', 1.25)
-        self.text(a, top + 19.5, 'Checklist for publishing this model', 10.2, p.BOLD, 'ink', tracking=-.18)
-        self.text(a, top + 34, 'Complete the Word document generated with this report.', 9.25, p.BODY, 'text', limit=d.FULL - 42)
-        self.text(a, top + 47, 'Upload the files separately with the publication’s Supporting Information.',
-                  9.25, p.BODY, 'text', limit=d.FULL - 42)
-        self.line(a, top + 57.5, p.RIGHT - 13, sw=.7)
+        intro, intro_extra = d.checklist_intro()
+        self.text(a, top+19.5, d.CHECKLIST_TITLE, 10.2, p.BOLD, 'ink', tracking=-.18)
+        for offset, line, bullet in intro:
+            if bullet:
+                self.text(p.L+17, top+offset, '•', 9.25, p.BODY, 'text', 'center')
+            self.text(p.L+25, top+offset, line, 9.25, p.BODY, 'text', tracking=-.08, limit=d.FULL-37)
         for (x, key, caption, filename, available), wrapped in zip(specs, lines):
-            self.check_widget(x, top + 71.1, 'include_' + key + f'_{self.d["page"]}', 'Include ' + filename)
-            self.text(x + 16, top + 74.5, caption, 9, p.BOLD, 'ink', limit=available)
+            self.check_widget(x, top + 71.1 + intro_extra, 'include_' + key + f'_{self.d["page"]}', 'Include ' + filename)
+            self.text(x + 16, top + 74.5 + intro_extra, caption, 9, p.BOLD, 'ink', limit=available)
             for i, line in enumerate(wrapped):
-                self.text(x + 16, top + 88.7 + 11.3 * i, line, 8.65, p.BODY, 'secondary', limit=available)
-        y = top + 88.7 + max(map(len, lines)) * 11.3
+                self.text(x + 16, top + 88.7 + intro_extra + 11.3 * i, line, 8.65, p.BODY, 'secondary', limit=available)
+        y = top + 88.7 + intro_extra + max(map(len, lines)) * 11.3
         for line in extra:
             self.text(a, y, line, 8.2, p.BODY, 'text', limit=d.FULL - 44)
             y += 11
@@ -407,7 +468,11 @@ def from_report(owner, scores, warnings, kind, suffix, suffix_title, params, log
                 split=split, plot=dict(type='image', image=plot), classification=kind == 'clas',
                 robert_doi='10.1002/wcms.1733', checkml_reference='Citation pending',
                 links=dict(interpolation='section-b', boundary='section-b',
-                           diagnostic='https://checkml.readthedocs.io/en/latest/CheckML/score.html#cv-test-split-diagnostic'))
+                           diagnostic='https://checkml.readthedocs.io/en/latest/CheckML/cv_test_split.html'))
+    from checkml._split_protocol import evaluation_notice
+    notice = evaluation_notice(scores, suffix, kind)
+    if notice:
+        data['evaluation_notice'] = notice
     data['interpolation'] = dict(title='Interpolation', subtitle='Predictions within the training range',
         score=score('interp_score'), maximum=10, penalty_label='Comparison with flawed models',
         penalty=score('flawed_mod_score'), items=[dict(label=name, score=score(key), maximum=2) for key, name in (
@@ -456,7 +521,7 @@ def from_report(owner, scores, warnings, kind, suffix, suffix_title, params, log
     details = dict(problem='Classification' if kind == 'clas' else 'Regression', target_field=target,
                    id_field=str(record.get('names', 'N/A')), estimator=estimator, hyperparameters=_params(record),
                    groups=[dict(label=label, warnings=rows) for label, rows in groups.items()],
-                   warnings_url='https://checkml.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings',
+                   warnings_url='https://checkml.readthedocs.io/en/latest/CheckML/warnings.html',
                    report_name=owner.report_pdf_name, methods_name=Path(owner.report_pdf_name).stem + '_methods.docx',
                    reproduction_files=[Path(name).name for name in dict.fromkeys(getattr(owner, 'report_reproduction_files', []))])
     return FrontMatter(data, details)

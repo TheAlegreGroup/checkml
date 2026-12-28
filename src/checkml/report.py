@@ -677,25 +677,20 @@ class report:
                       f'partition_type_{suffix}': getattr(self, 'report_split', 'auto')}
         data_score = calc_score(dat_files,suffix,pred_type,data_score)
 
-        if getattr(self, 'report_split', '') in ('group', 'scaffold', 'time'):
+        user_defined_set = data_score.get(f'user_defined_set_{suffix}', False)
+        if not user_defined_set and getattr(self, 'report_split', '') in ('group', 'scaffold', 'time'):
             data_score[f'score_available_{suffix}'] = False
             data_score[f'score_protocol_available_{suffix}'] = False
             data_score[f'score_unavailable_reason_{suffix}'] = 'split'
 
-        # a test set picked by the user (CHECKML's 'Set' column) is never the systematic split
-        # the score was calibrated for, even if it happens to have ~20% of the points (in which
-        # case the size check in calc_score() alone would still give a score)
+        # A supplied Set partition keeps scores and carries a calibration notice.
         path_eval_log = Path(f'{os.getcwd()}/CHECKML/CHECKML_data.dat')
         eval_txt = path_eval_log.read_text(encoding='utf-8') if path_eval_log.exists() else ''
-        if "Using the 'Set' column" in eval_txt:
-            data_score[f'score_available_{suffix}'] = False
-            data_score[f'score_protocol_available_{suffix}'] = False
-            data_score[f'score_unavailable_reason_{suffix}'] = 'user_set'
         # same for a CheckML run with a non-standard --split (RND, KN, EXTRA_Q1/Q5, or STRATIFIED
         # in regression): the score is calibrated for the EVEN split (regression) or STRATIFIED
         # split (classification), even if the test set has the standard ~20% size. A test-size
         # or CV problem found by calc_score() keeps priority in the message
-        elif score_protocol_available(data_score, suffix):
+        if not user_defined_set and score_protocol_available(data_score, suffix):
             split_line = re.search(r'Before (?:the CheckML evaluation|hyperoptimization), (.*)', eval_txt)
             standard_split = 'an even distribution' if pred_type == 'reg' else 'a stratified distribution'
             if split_line and standard_split not in split_line.group(1):
@@ -759,7 +754,7 @@ class report:
             if seed != 0 and reason != 'seed':
                 reason_txt += f'; the user also defined random seed {seed}, rather than the standard random seed 0'
             data_score[f'score_unavailable_details_{suffix}'] = reason_txt
-            explain_override = f'<p style="margin-top:-7px; font-size:11px; line-height:1.3;"><i>Score not available: {reason_txt} (see <a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html">the CheckML score documentation</a>).</i>'
+            explain_override = f'<p style="margin-top:-7px; font-size:11px; line-height:1.3;"><i>Score not available: {reason_txt} (see <a href="https://checkml.readthedocs.io/en/latest/CheckML/overview.html">the CheckML score documentation</a>).</i>'
 
         score_dat = ''
         score_dat = self.module_lines('score',score_dat,pred_type=pred_type,explain_override=explain_override)
@@ -1023,8 +1018,8 @@ class report:
         )
         for icon_file,foreground,status,description in (
             ('checkml_pass.svg','#236c32','Pass','this sub-score is reliable.'),
-            ('checkml_unclear.svg','#806000','Unclear','potentially unreliable, use it with caution.'),
-            ('checkml_warning.svg','#a02828','Warning','unreliable sub-score, do not use it.'),
+            ('checkml_unclear.svg','#806000','Unclear','Semi-reliable.'),
+            ('checkml_warning.svg','#a02828','Warning','Unreliable.'),
         ):
             influence += (
                 f'<div style="margin-top:2px;">{report.diagnostic_icon(icon_dir,icon_file)} '
@@ -1032,7 +1027,7 @@ class report:
             )
         influence += (
             '<div style="margin-top:4px;">More '
-            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#cv-test-split-diagnostic">'
+            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/cv_test_split.html">'
             'details here.</a></div>'
         )
         disclaimer = (
@@ -1041,7 +1036,7 @@ class report:
             '<div style="margin-top:4px;">A low score does not make a model unusable: assess whether '
             'the limitation matters for its intended use.</div>'
             '<div style="margin-top:4px;">More '
-            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#overview-and-considerations">'
+            '<a href="https://checkml.readthedocs.io/en/latest/CheckML/scores_indicative.html">'
             'details here.</a></div>'
         )
         return (
@@ -1545,12 +1540,13 @@ class report:
             for index, (label, filename) in enumerate(publication_files)
         )
         bullet = '<span aria-hidden="true" style="flex:0 0 6px; font-size:15px; line-height:15.95px;">&bull;</span>'
-        checklist = f'''{section_title('Checklist for publishing this model')}
+        from checkml._frontpage_details import CHECKLIST_TITLE, CHECKLIST_SUGGESTIONS
+        checklist = f'''{section_title(CHECKLIST_TITLE)}
 <ul style="list-style:none; margin:8px 0 0; padding:0; font-size:11px; line-height:1.45; color:#000000;">
 <li style="display:flex; align-items:flex-start; gap:7px; margin:0 0 10px; page-break-inside:avoid;">{bullet}
-<div style="flex:1; min-width:0;">Complete the Word document generated along with this PDF (original name: <strong>{escape(methods_name)}</strong>).</div></li>
+<div style="flex:1; min-width:0;">{escape(CHECKLIST_SUGGESTIONS[0])}</div></li>
 <li style="display:flex; align-items:flex-start; gap:7px; margin:0 0 10px; page-break-inside:avoid;">{bullet}
-<div style="flex:1; min-width:0;">Along with the Supporting Information of the publication, upload these as separate files:
+<div style="flex:1; min-width:0;">{escape(CHECKLIST_SUGGESTIONS[1])}
 <ul style="list-style-type:circle; margin:8pt 0 0; padding-left:14px;">
 {publication_files_html}
 </ul></div></li>
@@ -1575,7 +1571,7 @@ class report:
 </tr></table>
 <p style="margin:20px 0 0; font-size:10px; line-height:1.4; color:{muted};">
 For more information about the warnings and suggestions to fix them, please check the
-<a href="https://checkml.readthedocs.io/en/latest/CheckML/score.html#list-of-warnings" style="color:#0000ee; text-decoration:underline;">CheckML documentation</a>.
+<a href="https://checkml.readthedocs.io/en/latest/CheckML/warnings.html" style="color:#0000ee; text-decoration:underline;">CheckML documentation</a>.
 </p>
 {checklist}
 </div>'''
@@ -1615,6 +1611,11 @@ For more information about the warnings and suggestions to fix them, please chec
         severe = warnings_dict[f'severe_warnings_{suffix}']
         moderate = warnings_dict[f'moderate_warnings_{suffix}']
 
+        from checkml._split_protocol import evaluation_notice
+        notice = evaluation_notice(data_score, suffix, pred_type)
+        if notice:
+            moderate.extend(notice['warnings'])
+
         # hyperparameters given as the integer 1 where scikit-learn also accepts the fraction 1.0
         # (one sample/feature instead of all of them) - a likely input error that can make the
         # predictions nearly constant (see validate_params() in checkml.py)
@@ -1636,6 +1637,10 @@ For more information about the warnings and suggestions to fix them, please chec
         # predictive skill, independently of the scored flawed-model tests.
         if warnings_dict.get(f'ymean_baseline_{suffix}') == 'failed':
             severe.append('No meaningful improvement over the constant baseline (Section B.1)')
+
+        # Diagnostic only: this overlapping randomization control adds no penalty.
+        if warnings_dict.get(f'xshuffle_baseline_{suffix}') == 'failed':
+            severe.append('No meaningful improvement over the X-shuffle baseline (Section B.1)')
 
         # train-vs-validation and CV-vs-test gaps at 0/2 both point to the same underlying
         # problem an inexperienced user is unlikely to recognize from the number alone: the
@@ -1951,6 +1956,7 @@ For more information about the warnings and suggestions to fix them, please chec
         for suf_key in ('No PFI','PFI'):
             warnings_dict[f'mvl_baseline_{suf_key}'] = None
             warnings_dict[f'ymean_baseline_{suf_key}'] = None
+            warnings_dict[f'xshuffle_baseline_{suf_key}'] = None
         active_suffix = None
         for line in (dat_verify or []):
             if '------- ' in line and '(No PFI)' in line:
@@ -1961,6 +1967,9 @@ For more information about the warnings and suggestions to fix them, please chec
             constant = re.search(r'\by_mean:\s*(FAILED|UNCLEAR|PASSED)\b', line)
             if active_suffix and constant:
                 warnings_dict[f'ymean_baseline_{active_suffix}'] = constant[1].lower()
+            randomized_x = re.search(r'X-shuffle baseline \(not scored\):\s*(FAILED|UNCLEAR|PASSED|N/A)', line)
+            if active_suffix and randomized_x:
+                warnings_dict[f'xshuffle_baseline_{active_suffix}'] = randomized_x[1].lower()
             # "MVL baseline" (regression) or "Logistic baseline" (classification)
             if active_suffix and re.search(r'(?:MVL|Logistic) baseline \(not scored\):', line):
                 status = line.split('baseline (not scored):')[1].split(',')[0].strip().lower()

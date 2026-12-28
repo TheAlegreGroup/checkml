@@ -14,6 +14,7 @@ from reportlab.pdfbase.pdfdoc import PDFString
 from checkml import _frontpage_primitives as r
 from checkml import _frontpage_details as rd
 from checkml._frontpage_primitives import W, H, L, R, RIGHT, COL, PAD, BODY, BOLD, width, number
+from checkml._documentation import score_docs_url
 
 TOP = 128
 CARD_END = 731
@@ -24,17 +25,17 @@ TRACK = 39
 THICK = 4.5
 HALF = 453.5
 DOC_SECTIONS = {
-    "guide": "how-is-the-score-calculated",
-    "I1": "1-model-vs-flawed-models",
-    "I2": "2-3-cv-and-test-predictions",
-    "I3": "2-3-cv-and-test-predictions",
-    "I4": "4-5-train-validation-and-cv-test-comparisons",
-    "I5": "4-5-train-validation-and-cv-test-comparisons",
-    "I6": "6-prediction-stability",
-    "a": "1a-and-2a-sorted-cv-rmse",
-    "b": "1b-and-2b-spearman-rank",
-    "c": "1c-and-2c-degradation-ratio",
-    "B3": "3-applicability-domain-leverage",
+    "guide": "calculation",
+    "I1": "flawed",
+    "I2": "cv",
+    "I3": "test",
+    "I4": "train_val_gap",
+    "I5": "cv_vs_test",
+    "I6": "stability",
+    "a": "sorted_cv",
+    "b": "spearman",
+    "c": "degradation",
+    "B3": "applicability",
 }
 PLOT_NAMES = {
     "baselines": "Model and flawed baseline RMSE",
@@ -63,7 +64,7 @@ class AnalysisLayout:
 
     @contextmanager
     def hot(self, key, x1, y1, x2, y2, caption):
-        url = self.b["documentation"] + "#" + DOC_SECTIONS[key]
+        url = score_docs_url(DOC_SECTIONS[key])
         self.urls.append(url)
         yield
         self.c.linkURL(
