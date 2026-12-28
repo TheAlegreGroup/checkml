@@ -37,7 +37,7 @@ you want to keep, since previous module outputs in the working directory are
 replaced.
 
 Step 2a. Run MVL (linear regression)
------------------------------------
+------------------------------------
 
 .. code-block:: shell
 
@@ -46,7 +46,7 @@ Step 2a. Run MVL (linear regression)
 This runs the complete evaluation and creates the PDF and DOCX reports automatically.
 
 Step 2b. Use other algorithms with their hyperparameters
--------------------------------------------------------
+--------------------------------------------------------
 
 To use a model with its scikit-learn defaults, select one algorithm directly:
 
