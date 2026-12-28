@@ -142,11 +142,6 @@ def test_CHECKML_module():
     assert 'Difficult to extrapolate' not in interpolation_warnings
     assert 'Difficult to extrapolate' in boundary_warnings
     assert '(Section B.1)' in boundary_warnings
-    score_imgs = [
-        line for line in debug_content.splitlines()
-        if "report/score_" in line and "report/score_w" not in line
-    ]
-    assert len(score_imgs) == 2  # Interpolation + Boundary robustness
 
     # plain 'MVL' has no user-tunable hyperparameters, so the optimistic-scores banner (only
     # relevant when the user supplied their own hyperparameters) must NOT appear here
@@ -156,8 +151,7 @@ def test_CHECKML_module():
     # and must be calculated normally
     assert "Score not available" not in debug_content
 
-    # The first-page radar and diagnostic callouts must fit below the CheckML
-    # logo, whose different aspect ratio previously pushed this row to page two.
+    # The vector score panels and split diagnostic table must remain on page one.
     from checkml.report_utils import get_predict_scores
     import pymupdf
 
@@ -177,13 +171,11 @@ def test_CHECKML_module():
         )
     with pymupdf.open(os.path.join(path_main, "CheckML_report.pdf")) as pdf:
         first_page = pdf[0].get_text()
-        assert first_page.count("Score breakdown") == 2
-        assert "CV-Test Split Diagnostic" in first_page
-        assert "Considerations when using CheckML" in first_page
-        callout_text = next(page.get_text() for page in pdf if "CV-Test Split Diagnostic" in page.get_text())
-    for text in ("CV-Test Split Diagnostic", "Interpolation:", "Extrapol. high y values:",
-                 "Extrapol. low y values:", "Extrapol. descriptor-space:", "Considerations when using CheckML"):
-        assert text in callout_text
+        assert first_page.count("SUB-SCORES") == 2
+        assert first_page.count("TOTAL") == 2
+        for label in ("CV-test split diagnostic", "Interpolation (1-6)", "Higher y values",
+                      "Lower y values", "Descriptor space", "Scores are indicative"):
+            assert label in first_page
 
     # leave the folders as they were at the end of the test
     _clean_checkml_run()
@@ -313,23 +305,18 @@ def test_CHECKML_classification():
 
         with pymupdf.open(os.path.join(path_main, "CheckML_report.pdf")) as pdf:
             first_page = pdf[0].get_text()
-            for text in ("Model metrics", "10x 5-fold CV : Accur.", "Test : Accur.",
-                         "Score breakdown (see Section B, left)", "CV-Test Split Diagnostic",
-                         "Considerations when using CheckML"):
+            for text in ("Model metrics", "MCC", "Accuracy", "F1", "Interpolation",
+                         "Not applicable (classification)", "CV-test split diagnostic",
+                         "Scores are indicative"):
                 assert text in first_page
             assert "Section B, right" not in first_page
-            assert pdf[0].search_for("CV-Test Split Diagnostic")[0].y0 > 45
-            assert "Results summary" in pdf[1].get_text()
+            assert pdf[0].search_for("CV-test split diagnostic")[0].y0 > 45
+            assert "Warnings" in pdf[1].get_text()
         # classification has no Boundary robustness score (see score.rst) - only Interpolation
         # gets a real score column; the right column instead shows a short note explaining why
         # it's disabled (see print_score() in report.py) rather than being left blank
         assert "Boundary robustness" in debug_content
         assert "Disabled in classification problems" in debug_content
-        score_imgs = [
-            line for line in debug_content.splitlines()
-            if "report/score_" in line and "report/score_w" not in line
-        ]
-        assert len(score_imgs) == 1  # Interpolation only - no Boundary robustness score bar/image
         # RandomForestClassifier's hyperparameters came from the user, same optimistic-scores risk as
         # the regression case above, but the banner is disabled on request (see above)
         assert "SCORES MAY BE OPTIMISTIC" not in debug_content
@@ -401,7 +388,7 @@ def test_CHECKML_nonstandard_split_has_no_score():
         with open(os.path.join(path_main, "report_debug_No_PFI.txt"), "r", encoding="utf-8") as f:
             debug_content = f.read()
         assert "Score not available" in debug_content
-        assert "a non-standard test split was used" in debug_content
+        assert "the user defined partition type RND" in debug_content
     finally:
         if os.path.exists(combined_path):
             os.remove(combined_path)

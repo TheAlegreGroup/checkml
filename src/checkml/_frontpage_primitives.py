@@ -81,6 +81,7 @@ def init_fonts():
         (BODY, "Inter_400Regular.ttf"),
         (BOLD, "Inter_700Bold.ttf"),
         (ITALIC, "Inter_400Regular_Italic.ttf"),
+        ("CheckML-DM-Mono", "DMMono_400Regular.ttf"),
     ]:
         registerFont(TTFont(name, str(ASSETS / file)))
 

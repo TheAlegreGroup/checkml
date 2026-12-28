@@ -13,8 +13,6 @@ import re
 from urllib.parse import unquote
 
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase.pdfmetrics import registerFont
-from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
 from checkml import _frontpage_primitives as p
@@ -317,6 +315,8 @@ class FullDetails(DetailsPage):
 
 
 def _flow_pages(section, title, lines, images=()):
+    # Planning measures text before the first PDF canvas is rendered.
+    p.init_fonts()
     pages, rows, used = [], [], 0
     for line in lines:
         mono = bool(re.search(r'\b(?:pip install|conda install|robert --|checkml --|python -m)', line))
@@ -379,7 +379,6 @@ class FullReport:
         return self.front.placeholders()
 
     def _render(self, overflow_pages=()):
-        registerFont(TTFont(MONO, str(p.ASSETS / 'DMMono_400Regular.ttf')))
         p.init_fonts()
         stream = BytesIO()
         c = canvas.Canvas(stream, pagesize=(p.W, p.H), pageCompression=1)

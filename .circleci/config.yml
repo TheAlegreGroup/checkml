@@ -3,6 +3,8 @@ jobs:
   test:
     environment:
       MPLBACKEND: Agg
+      # Temporary reviewed backend pin until ROBERT 2.4.0 is published.
+      CHECKML_BOOTSTRAP_ROBERT_REF: "3a9e2b424548d35b29b3f9273d2873d001434164"
       ROBERT_MAX_ML_WORKERS: "1"
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
