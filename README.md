@@ -1,113 +1,85 @@
-# CheckML
+![](src/checkml/report/CheckML_logo.jpg)
+# <p align="center"> CheckML</p>
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/TheAlegreGroup/checkml/tree/main.svg?style=shield)](https://app.circleci.com/pipelines/github/TheAlegreGroup/checkml)
 [![Read the Docs](https://img.shields.io/readthedocs/checkml?label=Read%20the%20Docs&logo=readthedocs)](https://checkml.readthedocs.io/)
 [![PyPI](https://img.shields.io/pypi/v/checkml)](https://pypi.org/project/checkml/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-CheckML evaluates an existing machine-learning model using its final descriptor
-CSV and exact estimator configuration. It records interpolation and boundary
-robustness scores, validation diagnostics, warnings, and publication-ready PDF
-and editable Word methods reports.
+## Documentation
 
-**Version 0.1** is the first independent CheckML package. Its numerical backend
-is **ROBERT 2.4.0**. Earlier CheckML functionality was distributed inside ROBERT.
+Full documentation with installation instructions, technical details and examples can be found in [Read the Docs](https://checkml.readthedocs.io).
 
-## Installation
+The online interface is available at [checkml.org](https://www.checkml.org).
 
-Use Python 3.14 in a fresh environment compatible with the ROBERT backend:
+## Recommended installation
+
+For a pip installation in an environment with Python 3.14:
 
 ```shell
-pip install checkml
-checkml --version
-checkml -h
+python -m pip install checkml
 ```
 
-For an optional ready-made conda environment, use
-[environment/env_checkml.yaml](environment/env_checkml.yaml):
+For the optional desktop interface, use `python -m pip install "checkml[desktop]"`.
+
+Alternatively, download the [environment file](environment/env_checkml.yaml) and execute:
 
 ```shell
 conda env create -f environment/env_checkml.yaml
-conda activate checkml
-checkml -h
 ```
 
-To use a downloaded copy, run `conda env create -f env_checkml.yaml` in its folder.
-See the [installation guide](https://checkml.readthedocs.io/en/latest/installation.html)
-for the optional desktop interface and manual setup.
+## Terminal commands and Python API
 
-PDF generation uses pip-installed ReportLab/PyMuPDF and bundled report fonts on
-Linux, macOS and Windows. No separate Pango, GLib or GTK installation is needed.
-Historical releases using WeasyPrint retain their original native requirements.
-The optional desktop interface is installed with `pip install 'checkml[desktop]'`;
-running `checkml` without arguments opens it. The CLI/API installation does not
-install Qt, RDKit, Bayesian Optimization, Excel readers or desktop integrations.
+See the [terminal guide](https://checkml.readthedocs.io/en/latest/CheckML/checkml_command_line.html) and
+[CheckML Python guide](https://checkml.readthedocs.io/en/latest/CheckML/checkml_python.html).
 
-## Terminal and Python API
+## Update the program
 
-```shell
-checkml --csv_name final_descriptors.csv --names Name --y Target_values
-checkml --csv_name final_descriptors.csv --names Name --y Target_values --model_params model_params.csv
-```
+Update to the latest version: `python -m pip install --upgrade checkml`.
 
-The default estimator is MVL (linear regression). For other estimators, supply
-their scikit-learn class and exact hyperparameters in `model_params.csv`, or a
-trusted saved model using `--model_file`. Add `--type clas` for classification.
+## Developers and help desk
 
-```python
-from checkml import checkml
+List of main developers and contact emails:
 
-evaluation = checkml(csv_name="final_descriptors.csv", names="Name", y="Target_values")
-print(evaluation.score_interpolation, evaluation.score_boundary)
-print(evaluation.warnings)
-```
-
-PDF and `*_methods.docx` files are written together. Complete the yellow-marked
-author fields in the Word report and include its sections in a publication's
-Supporting Information. See the [feature selection and leakage guidance](https://checkml.readthedocs.io/en/latest/CheckML/checkml_data_leakage.html).
-
-## Dependencies and project boundaries
-
-CheckML declares **only `robert==2.4.0`** as its required distribution dependency.
-ROBERT owns a single dependency catalog and automatically derives the minimal
-base and optional optimization, desktop and chemistry groups from it. Future
-base requirements are inherited without copying a dependency list into CheckML.
-SHAP and its Numba dependency are retained for the complete evaluation.
-
-This repository owns the CheckML workflow, PDF renderer (`report.py` and
-`report_utils.py`), Word methods renderer, report assets, documentation and tests.
-ROBERT supplies the shared numerical/validation routines, result schema and
-selection provenance. ROBERT includes CheckML as a required dependency, while
-CheckML uses ROBERT's shared backend. Neither base installation requests
-ROBERT's full extra.
-
-The online interface is a separate project:
-[checkml-server](https://github.com/TheAlegreGroup/checkml-server), deployed at
-[checkml.org](https://www.checkml.org). Model training/selection remains in
-[ROBERT](https://github.com/TheAlegreGroup/robert).
-
-## Development and releases
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, coordinated source installs,
-CircleCI, Read the Docs and the first PyPI release. The service badges become
-active after the repository is connected to those services.
+- [ ] [Juan V. Alegre-Requena](https://orcid.org/0000-0002-0769-7168). Contact: [jv.alegre@csic.es](mailto:jv.alegre@csic.es)
+- [ ] [David Dalmau Ginesta](https://orcid.org/0000-0002-2506-6546). Contact: [ddalmau@unizar.es](mailto:ddalmau@unizar.es)
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The original ROBERT copyright notice is retained
-for transferred source files.
+CheckML is freely available under an [MIT](https://opensource.org/licenses/MIT) License.
 
+## Acknowledgements
 
-## CSV-based ROBERT integration
+The program was a coordinated effort including insightful discussions with **Matthew Sigman** (University of Utah) and **Abigail Doyle** (UCLA).
 
-```python
-from robert import robert
+We really THANK all the testers for their feedback and for participating in the reproducibility tests, including:
 
-run = robert(csv_name="training.csv", names="Name", y="Target")
-predictions = run.predict(csv_test="new_data.csv")
-evaluation = run.checkml_
-```
+* **Jamie A. Cadge** (2026, University of Bath)
+* **Wojtek Treyde** (2026, University of Oxford)
+* **J. Pablo Martínez** (2026, University of Warsaw)
+* **Daniel E. Trujillo-Gonzalez** (2026, University of Warsaw)
+* **Rawan Alshehri** (2026, King Abdullah University of Science and Technology)
+* **Ziyun Zhang** (2026, King Abdullah University of Science and Technology)
+* **Lucía Morán-González** (2026, University of Oslo)
+* **Alexandra P. Platt** (2026, Colorado State University)
+* **Ruben Laplaza** (2026, IIQ-CSIC, Universidad de Sevilla)
+* **Lukas M. Sigmund** (2026, AstraZeneca, Gothenburg)
+* **Jules Schleinitz** (2026, California Institute of Technology)
+* **Arslan Ahmad** (2026, Universitat de Girona)
+* **Basile Parmelli** (2026, Chimie ParisTech, PSL University, CNRS)
+* **Javier Alfonso-Ramos** (2026, Chimie ParisTech, PSL University, CNRS)
+* **Albert Poater** (2026, Universitat de Girona)
+* **Thijs Stuyver** (2026, Chimie ParisTech, PSL University, CNRS)
+* **David Balcells** (2026, University of Oslo)
+* **Anat Milo** (2026, Ben-Gurion University of the Negev)
+* **Fernanda Duarte** (2026, University of Oxford)
+* **Sarah E. Reisman** (2026, California Institute of Technology)
+* **Robert S. Paton** (2026, Colorado State University)
+* **Luigi Cavallo** (2026, King Abdullah University of Science and Technology)
 
-The full ROBERT workflow creates the CheckML evaluation object automatically.
-Standalone CheckML uses the same CSV roles: `csv_name` for evaluation and
-`csv_test` for new prediction data.
+## How to cite CheckML
+
+Please, include these two citations that made the initiative possible:
+
+* Dalmau, D.; Alegre Requena, J. V. ROBERT: Bridging the Gap between Machine Learning and Chemistry. *Wiley Interdiscip. Rev. Comput. Mol. Sci.* **2024**, *14*, e1733.
+* CheckML publication coming soon
