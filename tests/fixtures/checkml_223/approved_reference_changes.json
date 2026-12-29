@@ -1,0 +1,435 @@
+{
+  "reference": "Published ROBERT 2.2.3 expected.json remains immutable. These are explicit approved transitions, applied after existing constant-baseline and zero-MCC policies.",
+  "audit_source_revision": "7be605c6467b77a3d8bbd2680819a5568c30bf40",
+  "historical_libraries": {
+    "numpy": "2.3.4",
+    "pandas": "2.3.3",
+    "scikit-learn": "1.9.0",
+    "scipy": "1.18.0"
+  },
+  "current_libraries": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "scikit-learn": "1.10.0",
+    "scipy": "1.18.1"
+  },
+  "transitions": [
+    {
+      "reason": "Approved five-seed y-shuffle mean (seeds 0-4). Measured with current source on the original scientific-library versions, so partition/model-library changes are excluded.",
+      "cases": {
+        "reg_correlated_noise": {
+          "changes": [
+            {
+              "path": [
+                "No PFI",
+                "score_interpolation"
+              ],
+              "before": 1.0,
+              "after": 0.8
+            },
+            {
+              "path": [
+                "No PFI",
+                "subscores",
+                "flawed"
+              ],
+              "before": -4.7,
+              "after": -4.9
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "flawed_mod_score"
+              ],
+              "before": -4.7,
+              "after": -4.9
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "interp_score"
+              ],
+              "before": 1.0,
+              "after": 0.8
+            }
+          ]
+        },
+        "reg_binary_interactions": {
+          "changes": [
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "failed_tests"
+              ],
+              "before": 1,
+              "after": 2
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "unclear_tests"
+              ],
+              "before": 1,
+              "after": 0
+            }
+          ]
+        }
+      }
+    },
+    {
+      "reason": "Retain the pinned Python 3.14 library behavior rather than restoring historical split selection. Historical quantile reconstruction restores all 10 old regression memberships; changing only scikit-learn back to 1.9 restores the three classification metrics.",
+      "cases": {
+        "reg_correlated_noise": {
+          "reason": "pandas qcut/quantile boundary rounding changes two test observations. Test and stability rewards fall by 0.4 and 0.3; low-half Spearman changes from 0.07 to 0.01 and raises its existing warning. Boundary total is unchanged.",
+          "changes": [
+            {
+              "path": [
+                "No PFI",
+                "score_interpolation"
+              ],
+              "before": 0.8,
+              "after": 0.1
+            },
+            {
+              "path": [
+                "No PFI",
+                "subscores",
+                "test"
+              ],
+              "before": 0.6,
+              "after": 0.2
+            },
+            {
+              "path": [
+                "No PFI",
+                "subscores",
+                "stability"
+              ],
+              "before": 1.1,
+              "after": 0.8
+            },
+            {
+              "path": [
+                "No PFI",
+                "warnings",
+                "moderate"
+              ],
+              "before": [
+                "User-defined evaluation seed: scores may not be calibrated",
+                "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+                "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+                "Weak CV predictions (Section B.2)",
+                "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+                "Uneven y distribution (Section C)",
+                "Low-relevance descriptor(s) detected, try removing them (Section D)",
+                "Highly correlated features (Section D)"
+              ],
+              "after": [
+                "User-defined evaluation seed: scores may not be calibrated",
+                "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+                "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+                "Weak CV predictions (Section B.2)",
+                "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+                "Predictions do not rank the points in the lower half of the y range (Section B.6)",
+                "Uneven y distribution (Section C)",
+                "Low-relevance descriptor(s) detected, try removing them (Section D)",
+                "Highly correlated features (Section D)"
+              ]
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "r2_cv"
+              ],
+              "before": 0.33,
+              "after": 0.32
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "rmse_test"
+              ],
+              "before": 0.82,
+              "after": 0.88
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "r2_test"
+              ],
+              "before": 0.57,
+              "after": 0.5
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "scaled_rmse_test"
+              ],
+              "before": 12.24,
+              "after": 13.13
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "test_score_rmse"
+              ],
+              "before": 1.8,
+              "after": 1.7
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "test_penalty_r2"
+              ],
+              "before": -1.2,
+              "after": -1.5
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "test_score_combined"
+              ],
+              "before": 0.6000000000000001,
+              "after": 0.19999999999999996
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "factor_scaled_rmse"
+              ],
+              "before": 0.6834170854271356,
+              "after": 0.7331099944165271
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_sd_test"
+              ],
+              "before": 0.18,
+              "after": 0.19
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_4sd"
+              ],
+              "before": 0.72,
+              "after": 0.76
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_range_cov"
+              ],
+              "before": 0.10746268656716416,
+              "after": 0.11343283582089551
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_4sd_train"
+              ],
+              "before": 0.64,
+              "after": 0.68
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_range_cov_train"
+              ],
+              "before": 0.09552238805970151,
+              "after": 0.10149253731343284
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "spearman_50_high"
+              ],
+              "before": 0.35,
+              "after": 0.34
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "spearman_50_low"
+              ],
+              "before": 0.07,
+              "after": 0.01
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "spearman_50_low_penalty"
+              ],
+              "before": -0.9,
+              "after": -1.2
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "rmse_cv_pct"
+              ],
+              "before": 3.48,
+              "after": 3.74
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "cv_sd_score"
+              ],
+              "before": 1.1,
+              "after": 0.8
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "interp_score"
+              ],
+              "before": 0.8,
+              "after": 0.1
+            }
+          ],
+          "test_rows_removed": [
+            "reg_correlated_noise-0019",
+            "reg_correlated_noise-0062"
+          ],
+          "test_rows_added": [
+            "reg_correlated_noise-0046",
+            "reg_correlated_noise-0053"
+          ]
+        },
+        "reg_binary_interactions": {
+          "reason": "pandas qcut/quantile boundary rounding changes two test observations. Raw test metrics and repeat variation change, but totals and subscores are unchanged.",
+          "changes": [
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "rmse_test"
+              ],
+              "before": 2.1,
+              "after": 2.0
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "r2_test"
+              ],
+              "before": 0.071,
+              "after": 0.15
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "scaled_rmse_test"
+              ],
+              "before": 23.6,
+              "after": 22.47
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "test_score_rmse"
+              ],
+              "before": 0.6,
+              "after": 0.8
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "factor_scaled_rmse"
+              ],
+              "before": 0.9546925566343043,
+              "after": 0.9089805825242718
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "absol_rmse_50_ratio"
+              ],
+              "before": 1.06,
+              "after": 1.09
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "rmse_cv_pct"
+              ],
+              "before": 3.18,
+              "after": 2.91
+            }
+          ],
+          "test_rows_removed": [
+            "reg_binary_interactions-0044",
+            "reg_binary_interactions-0139"
+          ],
+          "test_rows_added": [
+            "reg_binary_interactions-0047",
+            "reg_binary_interactions-0126"
+          ]
+        },
+        "clas_skewed_binary": {
+          "reason": "Changing only scikit-learn from 1.10.0 back to 1.9.0, with new NumPy/pandas retained, restores F1 0.78, disagreement 5.4 and MCC variation 4.9. Current values are 0.79, 5.2 and 5.2; scores are unchanged.",
+          "changes": [
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "f1_full"
+              ],
+              "before": 0.78,
+              "after": 0.79
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "clas_disagree_b"
+              ],
+              "before": 5.4,
+              "after": 5.2
+            },
+            {
+              "path": [
+                "No PFI",
+                "raw",
+                "mcc_cv_pct"
+              ],
+              "before": 4.9,
+              "after": 5.2
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

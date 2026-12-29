@@ -1,7 +1,7 @@
 """Freeze published 2.2.3 scores and compare real Python/CLI CheckML workflows.
 
-No reference values are computed with the version under test. See the fixture
-README and regenerate.py for the isolated pip-wheel reference procedure.
+Published references remain immutable. Audited policy/library transitions are
+listed separately; see the fixture README for provenance and causal checks.
 """
 
 import copy
@@ -169,6 +169,33 @@ def _legacy_assessment(payload, case_id):
     return payload
 
 
+def _current_reference(payload, case_id):
+    """Apply only explicit, audited before/after changes to the immutable baseline."""
+    payload = _legacy_assessment(payload, case_id)
+    policy = _read_json(FIXTURES / 'approved_reference_changes.json')
+    for transition in policy['transitions']:
+        for change in transition['cases'].get(case_id, {}).get('changes', []):
+            path = change['path']
+            assert path[0] == 'No PFI'
+            assert (path[1:] == ['score_interpolation'] or
+                    len(path) == 3 and path[1] in {'raw', 'subscores', 'warnings'})
+            target = payload
+            for key in path[:-1]:
+                target = target[key]
+            key = path[-1]
+            _assert_same(target[key], change['before'], f'{case_id}.approved_before.{path}')
+            if path[1:] == ['warnings', 'moderate']:
+                warning = 'Predictions do not rank the points in the lower half of the y range (Section B.6)'
+                assert warning not in change['before']
+                assert [message for message in change['after'] if message != warning] == change['before']
+                assert change['after'].count(warning) == 1
+            else:
+                assert isinstance(target[key], (int, float)) and not isinstance(target[key], bool)
+                assert type(change['after']) is type(target[key])
+            target[key] = copy.deepcopy(change['after'])
+    return payload
+
+
 def _historical_fields(payload):
     """Validate new controls separately; compare every original numerical field."""
     payload = _assessment(payload)
@@ -252,7 +279,7 @@ def test_scores_and_warnings_match_published_223(python_assessment, record_prope
     expected = _read_json(FIXTURES / 'expected.json')[case['id']]
     assert expected['No PFI']['robert_version'] == '2.2.3'
     assert expected['No PFI']['score_available'] is True
-    reference = _legacy_assessment(expected, case['id'])
+    reference = _current_reference(expected, case['id'])
     summary = {
         'case': case['id'], 'baseline_version': '2.2.3',
         'current_version': actual['No PFI']['robert_version'],

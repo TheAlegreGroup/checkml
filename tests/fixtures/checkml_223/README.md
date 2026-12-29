@@ -4,8 +4,8 @@ ten regression and ten classification problems. The original seven CSVs have
 CSVs span 25–250 observations, 2–10 descriptors, multiple descriptor distributions,
 and balanced and imbalanced binary/multiclass targets. Model classes and fixed
 hyperparameters are stored in the corresponding `_params.csv`; there is no
-hyperparameter search. The standard 10 repeats of 5-fold CV are retained because
-CheckML withholds its scores for other CV protocols. SHAP/PFI diagnostics remain
+hyperparameter search. The standard 10 repeats of 5-fold CV are retained.
+Nonstandard CV protocols receive scores with a calibration notice. SHAP/PFI diagnostics remain
 enabled, including in the faster scores-only test runs.
 
 | Dataset | Algorithm | Interpolation | Boundary robustness |
@@ -126,8 +126,48 @@ Five-seed randomization controls did not exist in the 2.2.3 schema. Their seeds,
 sample SD, means, scored/unscored flags, and X-baseline warning rule are checked
 separately before projecting only that new diagnostic out of the historical
 comparison. API/full-report comparisons retain the complete controls and warning
-lists. All pre-existing numerical fields, penalties, totals, tolerances, and
-frozen files remain unchanged; unexplained numerical differences still fail.
+lists. Every pre-existing field remains checked with the original tolerances;
+the only numerical exceptions are the explicit, audited transitions below.
+
+`approved_reference_changes.json` records the accepted Python 3.14 transition
+without overwriting `expected.json`, its provenance, or its input hashes. Each
+changed leaf has its exact before/after value. The adapter verifies its before
+value before applying it; all other fields and warning order remain strict.
+The recorded library versions match ROBERT's pinned runtime requirements.
+
+The audit ran the same current implementation on the original scientific stack
+and the pinned new stack. This separates the approved five-seed y-shuffle change
+from dependency changes:
+
+| Case | After earlier baseline policies | Five-seed controls, old libraries | Pinned new libraries |
+| --- | ---: | ---: | ---: |
+| reg_correlated_noise, interpolation | 1.0 | 0.8 | 0.1 |
+| reg_binary_interactions, interpolation | 0.2 | 0.2 | 0.2 |
+| clas_skewed_binary, interpolation | 5.8 | 5.8 | 5.8 |
+
+For `reg_correlated_noise`, the five-seed y-shuffle mean changes the flawed-model
+penalty from -4.7 to -4.9. With the new pandas, the test reward falls from 0.6 to
+0.2 and stability from 1.1 to 0.8. The boundary total stays 2.1. The constant
+y-mean baseline is already unscored in the first column and is not the cause.
+Its earlier removal does explain the published 0.0 versus the adjusted 1.0:
+removing its former -1.5 penalty changes the unfloored sum from -0.5 to 1.0.
+For `reg_binary_interactions`, five-seed averaging changes one unclear flawed
+test to failed, while its rounded penalty and total remain unchanged.
+
+pandas 2.3.3 uses a linspace quantile grid and an internal
+`np.percentile(q * 100)` calculation. pandas 3.1.2 adjusts the grid upward where
+needed and uses `np.quantile(q)` internally. Floating-point boundary differences
+move observations between quantile bins; selecting each bin's middle observation
+therefore changes two test entries in each of the two regression cases. The
+JSON lists their identifiers. Reconstructing the older percentile calculation
+under the new libraries restores historical test membership in all ten
+regression fixtures. The approved expectation retains the new library behavior.
+
+For `clas_skewed_binary`, changing only scikit-learn back from 1.10.0 to 1.9.0,
+while retaining the new NumPy/pandas, restores all three changed metrics: full-CV
+F1 0.79 to 0.78, CV disagreement 5.2 to 5.4, and MCC variation 5.2 to 4.9. This
+isolates the GradientBoostingClassifier change from splitting and randomization
+controls; its subscores and total remain unchanged.
 
 `original_seven_sha256.json` anchors the original seven
 reference payloads, and an independent test checks those canonical hashes.
