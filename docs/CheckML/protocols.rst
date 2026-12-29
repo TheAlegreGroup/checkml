@@ -9,6 +9,12 @@ and columns are sorted so that the results are independent of the order in which
 the data are used for cross-validation (CV), while the remaining 20% (or a minimum of four data points)
 are reserved as an independent test set.
 
+For regression, the default ``EVEN`` split selects representative observations
+from target-quantile bins. Its bin boundaries follow a fixed internal calculation
+with explicit rounding and duplicate-boundary rules, rather than pandas' quantile
+defaults. Frozen row-selection tests guard the existing selections. The rules for
+extreme values, tied targets and seeded filling remain unchanged.
+
 CheckML uses 10-times repeated 5-fold CV (10x 5-fold CV) as part of its evaluation protocol.
 Importantly, alternative CV strategies have been explored in the literature, including
 5x 2-fold, 2x 5-fold, and 1x 10-fold CV, among many others. Although alternative CV strategies
