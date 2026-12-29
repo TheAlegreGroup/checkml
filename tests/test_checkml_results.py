@@ -15,8 +15,8 @@ from checkml._workflow import checkml
 path_main = os.getcwd()
 path_tests = Path(__file__).resolve().parent
 
-CV_TEST_CHECKS = ["Interpolation", "Extrapol. high y values", "Extrapol. low y values",
-                  "Extrapol. descriptor-space"]
+CV_TEST_CHECKS = ["Interpolation (1-6)", "Extrapolation to higher y values (1)",
+                  "Extrapolation to lower y values (2)", "Descriptor-space extrapolation (3)"]
 INTERPOLATION = [name for name, _ in CR.INTERPOLATION_SUBSCORES]
 BOUNDARY = [name for name, _ in CR.BOUNDARY_SUBSCORES]
 
@@ -124,8 +124,8 @@ def test_build_keeps_moderate_warnings_and_every_field():
     assert r.score_interpolation == 7.3 and r.score_boundary == 5.0
     assert all(getattr(r.subscores, f.name) == 1.0 for f in fields(CR.Subscores))
     assert [(row["check"], row["status"], row["difference_pct"]) for row in r.cv_test] == [
-        ("Interpolation", "Pass", 10.0), ("Extrapol. high y values", "Unclear", 20.0),
-        ("Extrapol. low y values", "Warning", 40.0), ("Extrapol. descriptor-space", "N/A", None)]
+        ("Interpolation (1-6)", "Pass", 10.0), ("Extrapolation to higher y values (1)", "Unclear", 20.0),
+        ("Extrapolation to lower y values (2)", "Warning", 40.0), ("Descriptor-space extrapolation (3)", "N/A", None)]
     assert r.model == "MVL" and r.pdf == "x.pdf" and r.robert_version == "2.2.3"
     assert r.raw["interp_score"] == 7.26 and r.raw["full_cv_diff_ad"] is None   # NaN -> None
     json.dumps(r.to_dict())   # JSON-ready
@@ -136,7 +136,7 @@ def test_build_for_classification_has_no_boundary_score():
     assert r.score_boundary is None
     assert r.subscores.cv_vs_test == 1.0   # diff_mcc_score
     assert all(getattr(r.subscores, name) is None for name in BOUNDARY)
-    assert [row["check"] for row in r.cv_test] == ["Interpolation"]
+    assert [row["check"] for row in r.cv_test] == ["Interpolation (1-6)"]
 
 
 def test_build_without_a_score():

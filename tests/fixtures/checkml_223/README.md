@@ -117,6 +117,18 @@ and the revised penalty before flooring at zero, rather than adding a difference
 to an already floored total. All predictive and boundary metrics remain checked.
 The original pip `expected.json`, input files, and hashes remain unchanged.
 
+The fixture options explicitly use evaluation seed 17. Current results therefore
+include that seed, a false calibration flag, and the user-defined-seed notice in
+both score-only and full reports. These additive metadata are derived from
+`cases.json`, rather than treating this fixture as a default-seed evaluation.
+
+Five-seed randomization controls did not exist in the 2.2.3 schema. Their seeds,
+sample SD, means, scored/unscored flags, and X-baseline warning rule are checked
+separately before projecting only that new diagnostic out of the historical
+comparison. API/full-report comparisons retain the complete controls and warning
+lists. All pre-existing numerical fields, penalties, totals, tolerances, and
+frozen files remain unchanged; unexplained numerical differences still fail.
+
 `original_seven_sha256.json` anchors the original seven
 reference payloads, and an independent test checks those canonical hashes.
 Dataset identities, task types, descriptions and fixed-model settings are recorded

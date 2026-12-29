@@ -11,12 +11,14 @@ import json
 import math
 import os
 from pathlib import Path
+import statistics
 import subprocess
 import sys
 
 import pytest
 
 from checkml._workflow import checkml
+from checkml._split_protocol import CUSTOM_SEED_WARNING
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,9 +79,9 @@ def _legacy_assessment(payload, case_id):
             result['score_available'] and result['model_type'] == 'reg' and result['score_boundary'] is not None)
         raw['score_protocol_available'] = raw['score_available']
         raw['flawed_metric'] = 'rmse' if result['model_type'] == 'reg' else 'mcc'
-        # Explicit additive metadata from these fixed-model CSV evaluations;
-        # the saved-model defaults use seed 0 and the automatic task split.
-        raw['seed'] = 0
+        # These fixtures explicitly request seed 17; it is not the default seed.
+        raw['seed'] = MANIFEST['options']['seed']
+        raw['score_calibrated'] = False
         raw['partition_type'] = 'even' if result['model_type'] == 'reg' else 'stratified'
         names = {'Interpolation': 'Interpolation (1-6)',
                  'Extrapol. high y values': 'Extrapolation to higher y values (1)',
@@ -161,6 +163,43 @@ def _legacy_assessment(payload, case_id):
                 'Failing required tests (Section B.1)', 'CV MCC is zero (Section B.1)')]
             position = max(preceding, default=-1) + 1
             warnings.insert(position, 'No meaningful improvement over the constant baseline (Section B.1)')
+    for variant, result in payload.items():
+        if variant != 'schema_version':
+            result['warnings']['moderate'].insert(0, CUSTOM_SEED_WARNING)
+    return payload
+
+
+def _historical_fields(payload):
+    """Validate new controls separately; compare every original numerical field."""
+    payload = _assessment(payload)
+    warning = 'No meaningful improvement over the X-shuffle baseline (Section B.1)'
+    for variant, result in payload.items():
+        if variant == 'schema_version':
+            continue
+        controls = result['raw'].pop('randomization_controls')
+        assert controls['seeds'] == [0, 1, 2, 3, 4]
+        assert controls['metric'] == ('rmse' if result['model_type'] == 'reg' else 'mcc')
+        base = controls['cv_score']
+        assert math.isfinite(base)
+        for name in ('x_shuffle', 'y_shuffle'):
+            measured = controls[name]
+            assert len(measured['values']) == 5
+            assert all(math.isfinite(value) for value in measured['values'])
+            assert measured['mean'] == pytest.approx(statistics.mean(measured['values']), rel=1e-12, abs=1e-12)
+            assert measured['sd'] == pytest.approx(statistics.stdev(measured['values']), rel=1e-12, abs=1e-12)
+            assert measured['scored'] is (name == 'y_shuffle')
+        mean = controls['x_shuffle']['mean']
+        if result['model_type'] == 'reg':
+            status = 'failed' if mean <= base*1.15 else 'unclear' if mean <= base*1.30 else 'passed'
+        else:
+            status = 'failed' if mean >= base-.15*abs(base) else 'unclear' if mean >= base-.30*abs(base) else 'passed'
+        assert controls['x_shuffle']['status'] == status
+        severe = result['warnings']['severe']
+        assert severe.count(warning) == int(status == 'failed')
+        if status == 'failed':
+            severe.remove(warning)
+        # Only the new, independently checked unscored diagnostic is projected
+        # out. Existing scores, penalties, counts and raw metrics remain strict.
     return payload
 
 
@@ -228,7 +267,7 @@ def test_scores_and_warnings_match_published_223(python_assessment, record_prope
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_text(json.dumps(dict(summary=summary, baseline=expected, expected=reference,
                                            actual=actual), indent=2, allow_nan=False) + '\n', encoding='utf-8')
-    _assert_same(_assessment(actual), reference, case['id'])
+    _assert_same(_historical_fields(actual), reference, case['id'])
 
 
 def test_python_json_matches_full_cli_workflow(python_assessment):
@@ -242,7 +281,8 @@ def test_python_json_matches_full_cli_workflow(python_assessment):
     for key, value in options.items():
         command.extend([f'--{key}', str(value)])
     environment = os.environ.copy()
-    environment.update(PYTHONPATH=str(ROOT), MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen',
+    environment.update(PYTHONPATH=os.pathsep.join(filter(None, [str(ROOT / 'src'), environment.get('PYTHONPATH', '')])),
+                       MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen',
                        PYTHONIOENCODING='utf-8')
     if sys.platform == 'win32':
         dlls = str(Path(sys.prefix) / 'Library/bin')
