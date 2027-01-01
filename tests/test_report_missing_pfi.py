@@ -27,14 +27,17 @@ def test_variant_discovery_requires_a_parameter_file(tmp_path, model_name):
 
 
 @pytest.mark.parametrize('all_models', [True, False])
-def test_full_report_with_one_descriptor_publishes_only_no_pfi(tmp_path, monkeypatch, all_models):
+def test_full_report_without_pfi_publishes_only_no_pfi(tmp_path, monkeypatch, all_models):
     monkeypatch.chdir(tmp_path)
     rng = np.random.default_rng(815)
     x = rng.normal(size=24)
     pd.DataFrame(dict(x=x, target=2*x+rng.normal(0, .1, len(x)),
                       Name=[f'p{i:03}' for i in range(len(x))])).to_csv('input.csv', index=False)
     generate(csv_name='input.csv', y='target', names='Name', model=['MVL'], auto_type=False,
-             all_models=all_models, kfold=3, repeat_kfolds=1, output_mode='scores', ml_workers=1)
+             # Exercise missing-variant report discovery on both older and newer
+             # supported backends, independently of their automatic PFI policy.
+             pfi_filter=False, all_models=all_models, kfold=3, repeat_kfolds=1,
+             output_mode='scores', ml_workers=1)
     verify(all_models=all_models, output_mode='full')
     predict(all_models=all_models, output_mode='full')
     result = report(all_models=all_models)
