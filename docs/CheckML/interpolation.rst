@@ -214,7 +214,7 @@ uses scaled RMSE and test R\ :sup:`2`; classification uses MCC. It contributes
 The test R\ :sup:`2` denominator uses the mean and spread of the **test values**,
 rather than the CV values. A small or narrow test set can therefore have a lower
 R\ :sup:`2` despite a similar prediction error. Review the scaled RMSE and
-`CV vs test consistency`_ alongside this component.
+`CV vs. test gap`_ alongside this component.
 
 Train vs validation gap
 -----------------------
@@ -243,14 +243,21 @@ Score        MCC difference (ΔMCC)
 0            >= 0.45
 ============ ============================================================
 
-CV vs test consistency
-----------------------
+.. _cv-vs-test-consistency:
+
+CV vs. test gap
+---------------
 
 In regression, this element compares test-set scaled RMSE with CV scaled RMSE.
 In classification, it compares test MCC with CV MCC. It contributes 0 to 2 points
 using the same comparison thresholds as `Train vs validation gap`_: full points
 at an RMSE ratio up to 1.25 or an MCC difference up to 0.15, zero at a ratio
 of at least 1.75 or a difference of at least 0.45, and linear interpolation between.
+
+For regression, the ratio is test scaled RMSE divided by CV scaled RMSE.
+A smaller test scaled RMSE is not penalized: this component detects higher test
+error rather than requiring symmetric agreement between CV and test performance.
+Classification uses the absolute MCC difference.
 
 Prediction stability
 --------------------

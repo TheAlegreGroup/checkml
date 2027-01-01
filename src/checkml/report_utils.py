@@ -861,7 +861,7 @@ def adv_diff_test(self,suffix,data_score,spacing,pred_type):
 
     score_adv_diff = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
     info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}<br>{NO_PENALTY_INFO}')
-    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('5. CV vs test consistency','cv_vs_test')}</span> &nbsp;({score_label} &nbsp;{diff_test_bar}) {info}</p>
+    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('5. CV vs. test gap','cv_vs_test')}</span> &nbsp;({score_label} &nbsp;{diff_test_bar}) {info}</p>
     {score_adv_diff}<i>Relative differences in values from sections 2 and 3.</i><br>
     {spacing}{diff_result}</p>
     """
@@ -958,7 +958,7 @@ def adv_train_val_gap(self,suffix,data_score,spacing,pred_type='reg'):
     training fit, both averaged over all the folds and repeats of the CV (a large gap indicates
     the model memorizes its training splits instead of generalizing to held-out points).
 
-    Classification uses the same ΔMCC-based comparison as item 5's CV-vs-test consistency
+    Classification uses the same ΔMCC-based comparison as item 5's CV vs. test gap
     check (see adv_diff_test()), applied to train-infold vs CV instead of CV vs test.
     """
 
@@ -1290,7 +1290,7 @@ def calc_score(dat_files,suffix,pred_type,data_score):
 
     if pred_type == 'reg':
         # Interpolation: flawed-model gate + CV + test + train-vs-validation gap +
-        # CV-vs-test consistency + avg SD (max 10: 5 sub-points x 0/2, flawed only subtracts)
+        # CV vs. test gap + avg SD (max 10: 5 sub-points x 0/2, flawed only subtracts)
         interp_score = data_score.get(f'flawed_mod_score_{suffix}', 0) \
                 + data_score.get(f'cv_score_combined_{suffix}', 0) + data_score.get(f'test_score_combined_{suffix}', 0) \
                 + data_score.get(f'train_val_gap_score_{suffix}', 0) + data_score.get(f'diff_scaled_rmse_score_{suffix}', 0) \
@@ -1706,7 +1706,7 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     data_score[f'cv_points_{suffix}'],data_score[f'test_points_{suffix}'] = [val.strip() for val in dat_predict[i+1].split('=')[-1].split(':')]
                     data_score[f'total_points_{suffix}'] = int(data_score[f'cv_points_{suffix}']) + int(data_score[f'test_points_{suffix}'])
 
-                    # the score's thresholds (test_score, CV-vs-test consistency, etc.) were
+                    # the score's thresholds (test_score, CV vs. test gap, etc.) were
                     # calibrated assuming the standard test_set=0.2 split (see the note in
                     # score.rst) - reconstruct what test_select()/prepare_sets() would have
                     # carved out for that split (same round()+4-point-floor formula as
@@ -1978,7 +1978,7 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     # train-vs-validation gap (interpolation, item 4 - homogenized with
                     # regression's B.3b): compares the in-fold training MCC against the
                     # out-of-fold CV MCC (r2_cv_{suffix} above), same ΔMCC thresholds as
-                    # item 5's CV-vs-test consistency check (see diff_mcc_score below)
+                    # item 5's CV vs. test gap check (see diff_mcc_score below)
                     data_score[f'train_val_gap_score_{suffix}'] = 0
                     for detail_line in summary_lines:
                         if 'Train fit (in-fold)' in detail_line:

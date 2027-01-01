@@ -129,7 +129,7 @@ def test_classification_has_mcc_without_invented_regression_metrics(example):
     first['split'] = first['split'][:1]
     for key in ('cv', 'test'):
         first[key].update(accuracy='.8', f1='.7', fit='.5')
-    b.update(classification_gap=number(.1), classification_consistency=number(.2))
+    b.update(classification_gap=number(.1), classification_cv_test_gap=number(.2))
     b['stability'].update(test_disagreement=number(3), cv_disagreement=number(5), mcc_cv_pct=number(8))
     with pymupdf.open(stream=render(example), filetype='pdf') as doc:
         assert 'MCC (CV)' in doc[2].get_text()

@@ -153,7 +153,7 @@ class AnalysisPage(analysis_layout.AnalysisLayout, FullPage):
         rows = [
             [('MCC (CV)', self.d['cv']['fit'])], [('MCC (test)', self.d['test']['fit'])],
             [('Absolute ΔMCC (train / CV)', str(self.b['classification_gap']))],
-            [('Absolute ΔMCC (CV / test)', str(self.b['classification_consistency']))]]
+            [('Absolute ΔMCC (CV / test)', str(self.b['classification_cv_test_gap']))]]
         x = analysis_layout.LEFT
         for i, body in enumerate(rows):
             top = [analysis_layout.HALF, 531.5, 609.5, 666.5][i]
@@ -523,7 +523,7 @@ def from_report(front, owner, scores, warnings, kind, suffix, suffix_title, para
                     cv_protocol=front.data['cv']['label'], cv_scaled_rmse_pct=val('scaled_rmse_cv'),
                     test_scaled_rmse_pct=val('scaled_rmse_test'), validation_to_train_rmse=val('factor_trainfit'),
                     test_to_cv_scaled_rmse=val('factor_scaled_rmse'), classification_gap=val('diff_trainfit'),
-                    classification_consistency=val('diff_mcc'), leverage_scaled_rmse_pct=val('scaled_rmse_ad'),
+                    classification_cv_test_gap=val('diff_mcc'), leverage_scaled_rmse_pct=val('scaled_rmse_ad'),
                     folds=[dict(which=side, score_parts=[pts('sorted_cv_' + side + '_score'), pts('spearman_score_' + side), pts('degradation_score_' + side)],
                                 scaled_rmse_pct=val('scaled_rmse_' + side), beyond_training_pct=number(float(get('crossing_' + side)) * 100) if finite(get('crossing_' + side)) else Missing(),
                                 spearman=val('spearman_' + side), prediction_sd_ratio=val('spread_ratio_' + side),

@@ -519,7 +519,7 @@ def from_report(owner, scores, warnings, kind, suffix, suffix_title, params, log
         penalty=score('flawed_mod_score'), items=[dict(label=name, score=score(key), maximum=2) for key, name in (
             ('cv_score_combined', 'CV predictions'), ('test_score_combined', 'Test set predictions'),
             ('train_val_gap_score', 'Training vs. validation gap'),
-            ('diff_mcc_score' if kind == 'clas' else 'diff_scaled_rmse_score', 'CV vs. test consistency'),
+            ('diff_mcc_score' if kind == 'clas' else 'diff_scaled_rmse_score', 'CV vs. test gap'),
             ('cv_sd_score', 'Prediction stability'))])
     data['boundary'] = dict(title='Boundary robustness', subtitle='Tests of extrapolation', score=score('extrap_score'), maximum=10,
         items=[dict(label=name, hint=hint, score=score(key), maximum=maximum) for key, name, hint, maximum in (

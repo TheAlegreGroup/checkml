@@ -865,7 +865,7 @@ class report:
             ('2. CV predictions','cv_score_combined'),
             ('3. Test set predictions','test_score_combined'),
             ('4. Train vs validation gap','train_val_gap_score'),
-            ('5. CV vs test consistency',diff_key),
+            ('5. CV vs. test gap',diff_key),
             ('6. Prediction stability','cv_sd_score'),
         )
         rows = []
@@ -1163,7 +1163,7 @@ class report:
             ('2. CV', f'cv_score_combined_{suffix}'),
             ('3. Test', f'test_score_combined_{suffix}'),
             ('4. Train-val gap', f'train_val_gap_score_{suffix}'),
-            ('5. CV vs test', f'{diff_key}_{suffix}'),
+            ('5. CV vs. test gap', f'{diff_key}_{suffix}'),
             ('6. Stability', f'cv_sd_score_{suffix}'),
         ])]
         if pred_type == 'reg':

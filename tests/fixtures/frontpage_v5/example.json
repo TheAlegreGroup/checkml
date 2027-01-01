@@ -38,7 +38,7 @@
         "maximum": 2
       },
       {
-        "label": "CV vs. test consistency",
+        "label": "CV vs. test gap",
         "score": 1.3,
         "maximum": 2
       },

@@ -26,7 +26,7 @@ INTERPOLATION = (
     ("flawed", "Model vs flawed models (penalty)", "0"),
     ("cv", "CV predictions", "2"), ("test", "Test predictions", "2"),
     ("train_val_gap", "Train vs validation gap", "2"),
-    ("cv_vs_test", "CV vs test consistency", "2"), ("stability", "Prediction stability", "2"),
+    ("cv_vs_test", "CV vs. test gap", "2"), ("stability", "Prediction stability", "2"),
 )
 BOUNDARY = (
     ("high_prediction", "Higher-target prediction", "2"),
@@ -546,7 +546,7 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
             "documented in the archived outputs and linked protocol.")
     document.add_paragraph(
         "Interpolation diagnostics compare the fitted configuration with flawed models, examine CV "
-        "and test predictions, the training–validation gap, CV–test consistency and prediction "
+        "and test predictions, the training–validation gap, CV vs. test gap and prediction "
         "stability. For regression, boundary robustness additionally evaluates high/low response "
         "regions and descriptor-space extrapolation through leverage. These are robustness probes, "
         "not a guarantee of prediction beyond the observed chemical domain.")

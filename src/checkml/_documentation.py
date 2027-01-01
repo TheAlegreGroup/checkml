@@ -11,7 +11,7 @@ SCORE_DOCS_PAGES = {
     'cv': 'interpolation.html#cv-predictions',
     'test': 'interpolation.html#test-predictions',
     'train_val_gap': 'interpolation.html#train-vs-validation-gap',
-    'cv_vs_test': 'interpolation.html#cv-vs-test-consistency',
+    'cv_vs_test': 'interpolation.html#cv-vs-test-gap',
     'stability': 'interpolation.html#prediction-stability',
     'boundary': 'boundary_robustness.html',
     'sorted_cv': 'boundary_robustness.html#sorted-cv-rmse',
