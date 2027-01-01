@@ -320,6 +320,8 @@ class report:
                 for suffix in ['No PFI', 'PFI']:
                     if skip_pfi and suffix == 'PFI':
                         continue
+                    if not self._variant_available(suffix, score_model_name):
+                        continue
 
                     _, params_df_pre = self.get_transparency(suffix)
                     pred_type_pre = params_df_pre['type'][0].lower()
@@ -382,8 +384,7 @@ class report:
                     continue
 
                 suffix_title = '_'.join(suffix.split())
-                if (model_name is None and Path(self.args.params_dir).name == 'Best_model'
-                        and not (Path(self.args.params_dir) / suffix_title).is_dir()):
+                if not self._variant_available(suffix, model_name):
                     continue
 
                 # Transparency section
@@ -2688,6 +2689,16 @@ For more information about the warnings and suggestions to fix them, please chec
 
         return citation_dat, repro_dat, dat_files, self.args.csv_name, robert_version
 
+
+    def _variant_available(self, suffix, model_name=None):
+        """Strict PFI reduction can leave an algorithm with only No PFI results."""
+        root = Path(self.args.params_dir)
+        if root.name != 'Best_model':
+            return True
+        variant = suffix.replace(' ', '_')
+        folder = (root.with_name('All_models') / variant / model_name
+                  if model_name is not None else root / variant)
+        return any(not path.stem.endswith('_db') for path in folder.glob('*.csv'))
 
     def get_transparency(self,suffix):
         """

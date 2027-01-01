@@ -12,6 +12,14 @@ working directory, or provide their full paths. Use a separate
 working directory for each evaluation because CheckML replaces previous module
 output folders in that directory.
 
+.. include:: _user_partition_example.rstinc
+
+To evaluate this partition, use ``csv_name="checkml_example_user_partition.csv"``
+in the call in step 2. Keep ``names="Name"`` and ``y="Target_values"``;
+no additional split options are needed.
+
+.. include:: _smiles_example.rstinc
+
 Step 2. Run the complete evaluation
 -----------------------------------
 

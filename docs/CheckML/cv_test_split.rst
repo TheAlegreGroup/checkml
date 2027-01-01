@@ -3,6 +3,13 @@ CV-test split diagnostic
 
 .. include:: _score_substitutions.rstinc
 
+For a user-defined test set supplied through the ``Set`` column, the first-page
+diagnostic is marked **Not applicable**. Its message and assessment table are
+replaced by a short explanation, because the partition was supplied by the user
+rather than selected automatically by CheckML. The model's CV and test metrics
+and scores remain available. Custom CV repetitions, folds, or evaluation seeds
+alone do not suppress this diagnostic.
+
 .. note::
   A potential concern during development of the scoring system was whether reserving
   20% of the data as an independent test set, in addition to the CV set,

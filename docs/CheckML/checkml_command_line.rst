@@ -36,6 +36,14 @@ file there. Open your terminal in that folder. Use a different folder for each r
 you want to keep, since previous module outputs in the working directory are
 replaced.
 
+.. include:: _user_partition_example.rstinc
+
+To evaluate this partition, replace ``checkml_example.csv`` with
+``checkml_example_user_partition.csv`` in the commands below. Keep the same
+name and target options; no additional split options are needed.
+
+.. include:: _smiles_example.rstinc
+
 Step 2a. Run MVL (linear regression)
 ------------------------------------
 

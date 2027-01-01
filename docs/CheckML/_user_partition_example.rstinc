@@ -1,0 +1,23 @@
+**Example with a user-defined test partition**
+
+For an example with a user-defined test set, download :download:`checkml_example_user_partition.csv (complete dataset, 37 rows)
+<examples/checkml_example_user_partition.csv>` for the same dataset with a ``Set``
+column: 30 rows marked ``Training`` and seven rows marked ``Test``.
+
+.. csv-table:: Example dataset: checkml_example_user_partition.csv (preview)
+   :header: "Name", "Target_values", "x2", "x5", "Set"
+   :widths: 10, 25, 25, 25, 15
+
+   "1", "1.854766065", "110.9270401", "89.87553406", "Training"
+   "2", "2.034511341", "110.6553116", "78.65235138", "Training"
+   "3", "0.860667495", "112.0635071", "88.85021973", "Test"
+
+.. warning::
+
+   CheckML scores were calibrated using the standard CheckML partitions
+   (y-equidistant for regression, stratified for classification).
+   For a user-defined test set, we recommend
+   comparing the results with those obtained using the standard partition method
+   to identify potential dependence on the chosen partition. This comparison
+   becomes increasingly important as the dataset size falls further below
+   40 data points.

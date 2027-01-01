@@ -102,7 +102,7 @@ def test_word_report_contains_disclosure_and_exact_recorded_results(tmp_path):
         assert heading.runs[-1].font.highlight_color == WD_COLOR_INDEX.YELLOW
     recorded_headings = [p for p in document.paragraphs if p.style.name == 'Heading 1'
                          and p.text.endswith('— recorded automatically')]
-    assert len(recorded_headings) == 2
+    assert len(recorded_headings) == 1
     for heading in recorded_headings:
         assert heading.runs[-1].text == '— recorded automatically'
         assert heading.runs[-1].font.highlight_color == WD_COLOR_INDEX.YELLOW
@@ -112,6 +112,7 @@ def test_word_report_contains_disclosure_and_exact_recorded_results(tmp_path):
     assert [p.text for p in mixed_headings] == [
         '3. CV-Test Split Diagnostic \u2014 comparison with full-data CV ' + mixed_suffix,
         '4. Warnings ' + mixed_suffix,
+        '6. Evaluation methods ' + mixed_suffix,
     ]
     for heading in mixed_headings:
         assert heading.runs[-1].text == mixed_suffix

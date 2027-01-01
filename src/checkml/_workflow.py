@@ -17,6 +17,9 @@ GENERAL
         Name of the column containing the response variable in the input CSV file (i.e. 'solubility').
     names : str, default=''
         Column of the names for each datapoint. Names are used to print outliers.
+        Name/ID and target columns are required even when optional SMILES or SMILES_SUFFIX
+        columns (any capitalization) are present. These chemistry columns and Set are
+        excluded from model descriptors automatically and retained for traceability.
     eval_model : str, default='MVL'
         Legacy option, only used as a fallback when none of model_obj/model_file/model_params
         are provided. 'MVL' (Multivariate linear model, LinearRegression() in sklearn) is the
@@ -103,17 +106,22 @@ def _accepts_count_and_fraction(model_cls, param):
     return has_int and has_fraction
 
 
+def _is_smiles_column(column):
+    name = str(column).strip().casefold()
+    return name == 'smiles' or (name.startswith('smiles_') and len(name) > 7)
+
+
 def smiles_columns(csv_name):
     '''
-    Columns named SMILES (any capitalization) of the input CSV. CheckML excludes them from the
-    descriptors automatically: they are only used to show molecules in interactive plots
+    Columns named SMILES or SMILES_SUFFIX (any capitalization) in the input CSV.
+    They retain chemical information for molecule traceability, never as descriptors.
     '''
 
     try:
         columns = read_csv(csv_name, nrows=0).columns
     except (OSError, ValueError):
         return []
-    return [col for col in columns if str(col).strip().lower() == 'smiles']
+    return [col for col in columns if _is_smiles_column(col)]
 
 
 class checkml:
@@ -184,16 +192,21 @@ class checkml:
         # load_variables()), 'Set' and SMILES are excluded, and ROBERT handles them itself
         user_excluded = [
             col for col in self.args.ignore + self.args.discard
-            if col != self.args.names and str(col).strip().lower() not in ('set', 'smiles')
+            if col != self.args.names and str(col).strip().lower() != 'set'
+            and not _is_smiles_column(col)
             and col not in (self.args.group_column, self.args.smiles_column, self.args.time_column)
         ]
         if user_excluded:
-            self.args.log.write(f"\nx  The --ignore and --discard options are not available in CHECKML (columns requested: {user_excluded}). Remove these columns from the CSV: CheckML accepts ONLY the names, target and descriptors used by the model (plus an optional SMILES column, which is excluded from the descriptors automatically).")
+            self.args.log.write(f"\nx  The --ignore and --discard options are not available in CHECKML (columns requested: {user_excluded}). Remove these columns from the CSV: CheckML accepts ONLY the names, target and descriptors used by the model (plus optional Set and SMILES/SMILES_SUFFIX columns, which are excluded from descriptors automatically).")
             self.args.log.finalize()
             raise RobertError()
         for col in smiles_columns(self.args.csv_name):
-            if col not in self.args.ignore:
+            if col not in (self.args.y, self.args.names) and col not in self.args.ignore:
                 self.args.ignore.append(col)
+
+        # Keep a supplied partition as metadata in every downstream stage.
+        if 'Set' in read_csv(self.args.csv_name, nrows=0).columns and 'Set' not in self.args.ignore:
+            self.args.ignore.append('Set')
 
         # load database, discard user-defined descriptors and perform data checks
         csv_df, csv_X, csv_y = load_database(self,self.args.csv_name,"checkml",print_info=False)
@@ -221,7 +234,7 @@ class checkml:
         # be used as descriptors (SMILES was already excluded above)
         text_columns = [col for col in csv_X.columns if not pd.api.types.is_numeric_dtype(csv_X[col])]
         if text_columns:
-            self.args.log.write(f"\nx  The columns {text_columns} contain text, and CHECKML does not convert categorical variables (no one-hot encoding), so they can't be used as descriptors! Remove them from the CSV (CheckML accepts ONLY the names, target and descriptors used by the model, plus an optional SMILES column) or convert them to numbers.")
+            self.args.log.write(f"\nx  The columns {text_columns} contain text, and CHECKML does not convert categorical variables (no one-hot encoding), so they can't be used as descriptors! Remove them from the CSV (CheckML accepts ONLY the names, target and descriptors used by the model, plus optional Set and SMILES/SMILES_SUFFIX columns) or convert them to numbers.")
             self.args.log.finalize()
             raise RobertError()
 

@@ -71,6 +71,14 @@ contains the points to be split by CheckML.
    "2", "2.034511341", "110.6553116", "78.65235138"
    "3", "0.860667495", "112.0635071", "88.85021973"
 
+.. include:: _user_partition_example.rstinc
+
+For this partition example, select ``checkml_example_user_partition.csv`` under
+**Input CSV**, keep the same target, name, and prediction type, and leave
+**External test CSV** empty.
+
+.. include:: _smiles_example.rstinc
+
 In **MODEL TO CHECKML**, select default MVL for linear regression. To evaluate
 the random forest instead, select **From a hyperparameters CSV (param,value)**
 and choose :download:`rf_params.csv <examples/rf_params.csv>`. You can also select a scikit-learn estimator and

@@ -1,0 +1,20 @@
+**Example with optional SMILES columns**
+
+.. note::
+
+   For chemistry datasets, you may add **one or more** columns named ``SMILES``
+   or ``SMILES_SUFFIX``, with a non-empty suffix and any capitalization
+   (for example, ``Smiles``, ``SMILES_reactant``, and ``smiles_product``).
+   These columns retain chemical information to track molecules. CheckML
+   **ignores them as model inputs automatically**, so they **do not count as
+   descriptors**.
+
+For example, the following illustrative dataset has **two descriptors** and
+two SMILES columns. You may instead include just one column named ``SMILES``.
+Use the chemical structures and numerical values for your own dataset:
+
+.. csv-table:: Chemistry dataset format (illustrative rows)
+   :header: "Name", "Target_values", "x1", "x2", "SMILES_reactant", "Smiles_product"
+
+   "reaction_1", "1.25", "0.41", "2.7", "CCO", "CC=O"
+   "reaction_2", "0.82", "0.36", "1.9", "CCCO", "CCC=O"

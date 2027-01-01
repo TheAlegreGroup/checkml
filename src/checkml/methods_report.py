@@ -267,7 +267,14 @@ def _write_curation_fields(document, curation, descriptors, model, generation):
 
 def _write_split_diagnostic(document, result, classification):
     metric = "MCC" if classification else "CV RMSE"
-    _section_heading(document, "3. CV-Test Split Diagnostic — comparison with full-data CV", recorded=True, completion_needed=True)
+    user_defined = bool(result.get('raw', {}).get('user_defined_set'))
+    _section_heading(document, "3. CV-Test Split Diagnostic — comparison with full-data CV",
+                     recorded=True, completion_needed=not user_defined)
+    if user_defined:
+        document.add_paragraph(
+            "This diagnostic does not apply to user-defined test sets. The CV-test partition "
+            "was supplied by the user rather than selected automatically by CheckML.")
+        return
     document.add_paragraph(
         f"These checks report the effect of holding out the test set by comparing {metric} "
         "from the evaluation partition with CV on the full dataset. Results and statuses are "
@@ -311,8 +318,68 @@ def _write_split_diagnostic(document, result, classification):
         document.add_paragraph("The three boundary/extrapolation checks do not apply to classification.")
 
 
-def _write_warnings(document, result):
-    _section_heading(document, "4. Warnings", recorded=True, completion_needed=True)
+def _write_user_partition_comparison(document):
+    _author_heading(document, "4. User-defined partition comparison")
+    document.add_paragraph(
+        "Comparison with the standard CheckML evaluation documents sensitivity to the "
+        "chosen partition. Similar results do not by themselves establish that a custom "
+        "partition is free of data leakage or that its scores are calibrated. A standard "
+        "split that mixes related groups may be unsuitable for assessing prediction on new groups.")
+    _author_field(document, "Comparison with standard evaluation",
+        "state whether the same dataset and model configuration were also evaluated using "
+        "the standard CheckML partitioning and settings. If so, identify the standard report, "
+        "give the scores and predictive metrics from both evaluations, and state whether "
+        "similar results were obtained and how similarity was judged. Explain material "
+        "differences. If no comparison was performed, explain why, including whether the "
+        "standard split would cause group leakage")
+
+
+def _write_grouped_data_disclosure(document):
+    _author_field(document, "Grouped data and leakage",
+        "state whether grouped or related observations were used (e.g., grouped regioselectivity "
+        "predictions, combinatorial datasets, etc.). If yes, define the grouping unit and "
+        "intended prediction task and describe group-aware validation or other leakage "
+        "checks. If grouping or leakage was not assessed, state this explicitly")
+
+
+def _format_methods_document(document):
+    """Use compact bold labels in Evaluation methods and justify document text."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+
+    labels = (
+        ('The supplied model configuration was assessed', 'Evaluation overview', None),
+        ('Standard CheckML evaluations use', 'Standard evaluation protocol', None),
+        ('For this evaluation, the recorded CV configuration was', 'Recorded CV configuration', None),
+        ('Interpolation diagnostics compare ', 'Interpolation diagnostics', 'These checks compare '),
+        ('Evaluation protocols and scoring: ', 'Evaluation protocols and scoring', ''),
+        ('Final descriptors: ', 'Final descriptors', ''),
+        ('Estimator hyperparameters (recorded configuration): ', 'Estimator hyperparameters (recorded configuration)', ''),
+        ('Parameters not explicitly listed', 'Default hyperparameters', None),
+    )
+    evaluation_methods = False
+    for paragraph in document.paragraphs:
+        if paragraph.style.name == 'Heading 1':
+            evaluation_methods = '. Evaluation methods ' in paragraph.text
+        if evaluation_methods:
+            text = paragraph.text
+            for prefix, label, replacement in labels:
+                if text.startswith(prefix):
+                    body = text if replacement is None else replacement + text[len(prefix):]
+                    paragraph.clear()
+                    paragraph.add_run(label + ': ').bold = True
+                    paragraph.add_run(body)
+                    break
+        paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    document.styles['Normal'].paragraph_format.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    for table in document.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                for paragraph in cell.paragraphs:
+                    paragraph.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+
+
+def _write_warnings(document, result, number=4):
+    _section_heading(document, f"{number}. Warnings", recorded=True, completion_needed=True)
     for severity in ("severe", "moderate"):
         warnings = result.get("warnings", {}).get(severity, [])
         document.add_heading(f"{severity.capitalize()} warnings ({len(warnings)})", 2)
@@ -421,8 +488,11 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
                   "was repeated within each outer training fold (nested CV) or done once before "
                   "evaluation; disclose any use of test data")
     _write_split_diagnostic(document, result, classification)
-    _write_warnings(document, result)
-    _author_heading(document, "5. Dataset and report availability")
+    section_offset = int(bool(result.get('raw', {}).get('user_defined_set')))
+    if section_offset:
+        _write_user_partition_comparison(document)
+    _write_warnings(document, result, number=4 + section_offset)
+    _author_heading(document, f"{5 + section_offset}. Dataset and report availability")
     _author_field(document, "Evaluated CSV",
                   "filename and where the exact CSV used in CheckML is stored; provide an ESI "
                   "file name, repository URL/DOI or other access location, and how readers can obtain it")
@@ -432,7 +502,8 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
     _author_field(document, "Access conditions",
                   "state whether the files are openly available; describe any restrictions, "
                   "embargo or access procedure, or write 'None; both files are openly available'")
-    _section_heading(document, "6. Evaluation methods", recorded=True)
+    _section_heading(document, f"{6 + section_offset}. Evaluation methods",
+                     recorded=True, completion_needed=True)
     target = metadata.get("target_column") or parameters.get("y", "not recorded")
     names = metadata.get("names_column") or parameters.get("names", "not recorded")
     count = metadata.get("entry_count", "not recorded")
@@ -449,21 +520,24 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
         ("Companion PDF", pdf_path.name),
         ("Training/CV entries", metadata.get("cv_count")), ("Test entries", metadata.get("test_count")),
         ("CV folds", parameters.get("kfold")), ("CV repetitions", parameters.get("repeat_kfolds")),
-        ("Random seed", parameters.get("seed")), ("Split strategy", parameters.get("split")),
+        ("Random seed", parameters.get("seed")),
+        ("Split strategy", "User-defined" if section_offset else parameters.get("split")),
     ]
     if classification and parameters.get("class_mapping_reverse"):
         rows.append(("Class-label encoding", parameters["class_mapping_reverse"]))
     _table(document, ("Evaluation setting", "Recorded value"), rows)
-    document.add_paragraph(
-        "Standard CheckML evaluations use an EVEN response-distributed split for regression or a "
-        "STRATIFIED split for classification, with a nominal 20% test fraction (subject to minimum "
-        "test size), and 10-times repeated 5-fold CV on the remaining pool. The settings and counts "
-        "above describe this run; unavailable or non-standard scores must not be reported as "
-        "calibrated scores. A supplied Set column defines the evaluation partition instead. "
-        "User-defined Set partitions, CV settings or evaluation seeds retain normal scores and "
-        "warnings, with a calibration notice. A clear chemical-ML rationale, leakage checks and "
-        "independent assessment of critical split dependence may help support interpretation. "
-        "Descriptor selection is not rerun by standalone CheckML.")
+    if not section_offset:
+        document.add_paragraph(
+            "Standard CheckML evaluations use an EVEN response-distributed split for regression or a "
+            "STRATIFIED split for classification, with a nominal 20% test fraction (subject to minimum "
+            "test size), and 10-times repeated 5-fold CV on the remaining pool. The settings and counts "
+            "above describe this run; unavailable or non-standard scores must not be reported as "
+            "calibrated scores. A supplied Set column defines the evaluation partition instead. "
+            "User-defined Set partitions, CV settings or evaluation seeds retain normal scores and "
+            "warnings, with a calibration notice. A clear chemical-ML rationale, leakage checks and "
+            "independent assessment of critical split dependence may help support interpretation. "
+            "Descriptor selection is not rerun by standalone CheckML.")
+    _write_grouped_data_disclosure(document)
     if parameters.get("kfold") and parameters.get("repeat_kfolds"):
         document.add_paragraph(
             f"For this evaluation, the recorded CV configuration was {parameters['repeat_kfolds']}-times "
@@ -481,7 +555,7 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
     document.add_paragraph("Estimator hyperparameters (recorded configuration): " +
                            _parameter_text(parameters.get("params")))
     document.add_paragraph("Parameters not explicitly listed use the defaults of the evaluation backend version.")
-    _section_heading(document, "7. Evaluation results", recorded=True)
+    _section_heading(document, f"{7 + section_offset}. Evaluation results", recorded=True)
     _table(document, ("Score", "Value / maximum"), [
         ("Interpolation", _score_display(result.get("score_interpolation")) + " / 10.0"),
         ("Boundary robustness (extrapolation)",
@@ -510,6 +584,7 @@ def write_methods_report(pdf_path, *, result=None, metadata=None, parameters=Non
     if metrics:
         document.add_heading("Recorded predictive metrics", 2)
         _table(document, ("Metric", "Value"), metrics)
+    _format_methods_document(document)
     destination = pdf_path.with_name(pdf_path.stem + "_methods.docx")
     document.save(destination)
     return destination

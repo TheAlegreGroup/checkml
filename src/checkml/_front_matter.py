@@ -66,7 +66,11 @@ class ScorePage(p.Page):
     def evaluation_banner(self):
         notice = self.d['evaluation_notice']
         text = notice['text']
-        lines = d.wrap_words(text, p.RIGHT-p.L-28, 8.2, p.BODY, 0)
+        emphasis = 'Suggestion:'
+        # Reserve the label's extra bold width when wrapping.
+        extra = (max(0., p.width(emphasis, 8.2, p.BOLD) - p.width(emphasis, 8.2, p.BODY))
+                 if emphasis in text else 0.)
+        lines = d.wrap_words(text, p.RIGHT-p.L-28-extra, 8.2, p.BODY, 0)
         top, height = 120, 25 + 10*len(lines)
         self.box(p.L, top, p.RIGHT-p.L, height, '#FFF8DC', 6, '#E7C65E', .65)
         x, y, amber = p.L+13, top+12, '#9A6700'
@@ -75,7 +79,12 @@ class ScorePage(p.Page):
         self.dot(x,y+2,.55,amber)
         self.text(p.L+25, top+15, notice['title'], 9.5, p.BOLD, amber)
         for index, line in enumerate(lines):
-            self.text(p.L+12, top+29+10*index, line, 8.2, p.BODY, 'text')
+            prefix, label, suffix = line.partition(emphasis)
+            baseline = top+29+10*index
+            cursor = self.text(p.L+12, baseline, prefix, 8.2, p.BODY, 'text')
+            if label:
+                cursor = self.text(cursor, baseline, label, 8.2, p.BOLD, 'text')
+                self.text(cursor, baseline, suffix, 8.2, p.BODY, 'text')
         self.c.linkURL('https://checkml.readthedocs.io/en/latest/CheckML/user_partitions.html',
                        (p.L, p.H-top-height, p.RIGHT, p.H-top), thickness=0)
         return top+height+9
@@ -124,6 +133,11 @@ class ScorePage(p.Page):
             self.line(x - 1.8 * s, y, x + 1.8 * s, color='muted', sw=1 * s)
         else:
             super().symbol(x, y, status, s)
+
+    def flag(self, row, end, baseline):
+        # A custom partition has no split assessment or linked split warnings.
+        if not self.d.get('user_defined_set'):
+            super().flag(row, end, baseline)
 
     def link(self, key, left, baseline, right):
         geometry = getattr(self, '_compact_body', None)
@@ -196,6 +210,9 @@ class ScorePage(p.Page):
 
     def diagnostics(self):
         self.text(p.R, p.LOWER_TITLE, 'CV-test split diagnostic', 13.4, p.BOLD, 'ink', tracking=-.38)
+        if self.d.get('user_defined_set'):
+            self.user_set_diagnostic_notice()
+            return
         name = 'MCC' if self.d.get('classification') else 'RMSE'
         self.text(p.R, (p.LOWER_TITLE + 18), f"Change in CV {name} after holding out {self.d['test_points']} test points,",
                   9.15, p.BODY, 'text', tracking=-.075, limit=p.COL)
@@ -228,6 +245,26 @@ class ScorePage(p.Page):
                       8.3, p.BODY, 'secondary', tracking=-.105, limit=74)
             self.line(p.R, mid + pitch / 2, p.RIGHT)
         self.document_link(bottom + link_space)
+
+    def user_set_diagnostic_notice(self):
+        """Keep the diagnostic column aligned without interpreting a custom split."""
+        top = p.LOWER_TITLE + 15
+        self.box(p.R, top, p.COL, p.TABLE_BOTTOM - top, 'subhead', 6, 'line', .65)
+        self.symbol(p.R + p.PAD + 4, top + 24, 'N/A', 1)
+        self.text(p.R + p.PAD + 16, top + 27, 'NOT APPLICABLE', 8, p.BOLD, 'muted', tracking=.35)
+        self.line(p.R + p.PAD, top + 43, p.RIGHT - p.PAD)
+        self.text(p.R + p.PAD, top + 79, 'User-defined test set', 11, p.BOLD, 'ink')
+        paragraphs = (
+            'This diagnostic does not apply to user-defined test sets.',
+            'The CV-test partition was specified by the user rather than selected automatically by CheckML.',
+        )
+        baseline = top + 103
+        for paragraph in paragraphs:
+            for line in d.wrap_words(paragraph, p.BAR_W, 9.15, p.BODY, 0):
+                self.text(p.R + p.PAD, baseline, line, 9.15, p.BODY, 'secondary')
+                baseline += 13.5
+            baseline += 10
+        self.diagnostic_bottom = p.TABLE_BOTTOM
 
 
 def _checklist_layout(data):
@@ -454,10 +491,13 @@ def from_report(owner, scores, warnings, kind, suffix, suffix_title, params, log
     plot = next(iter(owner._filter_by_model([
         str(path.resolve()) for path in Path('PREDICT').glob('Results_*.png')
         if owner.matches_suffix(str(path), suffix_title) and 'Results_boundary' not in path.name])), None)
-    _, _, checks = owner.cv_test_diagnostic(scores, suffix, kind)
-    split = [dict(label=label, status=row[0], difference_pct=get('full_cv_diff_' + key))
-             for (key, label), row in zip((('cv', 'Interpolation'), ('high', 'Higher y values'),
-                                           ('low', 'Lower y values'), ('ad', 'Descriptor space')), checks)]
+    user_defined_set = bool(get('user_defined_set'))
+    split = []
+    if not user_defined_set:
+        _, _, checks = owner.cv_test_diagnostic(scores, suffix, kind)
+        split = [dict(label=label, status=row[0], difference_pct=get('full_cv_diff_' + key))
+                 for (key, label), row in zip((('cv', 'Interpolation'), ('high', 'Higher y values'),
+                                               ('low', 'Lower y values'), ('ad', 'Descriptor space')), checks)]
     if kind == 'clas':
         split = split[:1]
     data = dict(file=Path(str(owner.args.csv_name)).name or 'Dataset', run_date=now.strftime('%d %b %Y'),
@@ -465,7 +505,8 @@ def from_report(owner, scores, warnings, kind, suffix, suffix_title, params, log
                 model=label, target=target[:1].upper() + target[1:], cv_points=_count(get('cv_points')),
                 test_points=_count(get('test_points')), descriptors=len(descriptors),
                 tail_fraction='20%', tail_points=_count(get('boundary_points')) or max(4, round(.2 * _count(get('total_points')))),
-                split=split, plot=dict(type='image', image=plot), classification=kind == 'clas',
+                split=split, user_defined_set=user_defined_set,
+                plot=dict(type='image', image=plot), classification=kind == 'clas',
                 robert_doi='10.1002/wcms.1733', checkml_reference='Citation pending',
                 links=dict(interpolation='section-b', boundary='section-b',
                            diagnostic='https://checkml.readthedocs.io/en/latest/CheckML/cv_test_split.html'))

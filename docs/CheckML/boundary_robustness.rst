@@ -148,9 +148,23 @@ Applicability domain (leverage)
 
 Unlike items 1-2, this metric measures robustness in **X-descriptor space** rather than y-space: ROBERT
 trains on the 80% "typical" points and tests on the 20% highest-leverage points, using the classical QSAR
-statistical leverage (the diagonal of the hat matrix, :math:`h_i = x_i^T (X_{train}^T X_{train})^{-1} x_i`)
+statistical leverage (derived from the hat matrix, :math:`h_i = x_i^T (X_{ref}^T X_{ref})^{+} x_i`)
 to identify which points are the most structurally/descriptor-wise extreme — the same quantity plotted on
 a Williams plot, with the usual warning threshold :math:`h^* = 3(p+1)/n`.
+
+Here :math:`+` denotes the Moore-Penrose pseudoinverse. Leverage is computed directly
+from the singular value decomposition (SVD) of the standardized descriptor reference
+matrix, without forming :math:`X_{ref}^T X_{ref}`. For full column rank this equals
+the classical inverse formula; rank-deficient matrices use its generalized form,
+with singular values retained above :math:`\epsilon\,\max(n_{ref},p)\,s_{max}`
+(double-precision machine epsilon). This stabilizes classical leverage without
+introducing a ridge penalty.
+
+A first pass uses the complete internal database to select a provisional typical
+80%; a second pass ranks all internal observations against that provisional
+reference and selects the final high-leverage holdout. The displayed leverages use
+this provisional reference, not a further recomputation against the final fitting
+pool. Each boundary holdout contains ``max(4, round(0.2*n))`` observations.
 
 Its score uses the held-out high-leverage test-set RMSE. The CV RMSE pooled over
 the typical 80% supplies the corresponding **CV-Test Split Diagnostic** comparison.

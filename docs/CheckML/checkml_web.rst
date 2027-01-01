@@ -29,16 +29,25 @@ Step 2. Upload and confirm the dataset
    "2", "2.034511341", "110.6553116", "78.65235138"
    "3", "0.860667495", "112.0635071", "88.85021973"
 
+.. include:: _user_partition_example.rstinc
+
+Upload either example as the dataset in the following steps.
+
 For your own model, include all original training, validation, and test points,
-and only the name, target, and descriptors used by that model. See
+and only the name, target, and descriptors used by that model. Optionally,
+include ``Set`` to define your own partition and SMILES columns for molecule
+traceability, as described below. See
 :doc:`checkml_database` for the complete dataset requirements.
+
+.. include:: _smiles_example.rstinc
 
 #. In the web interface, in **1 · Dataset**, use the dataset upload control to select the saved
    file. Wait for the upload to finish.
 #. Under **Dataset checks**, read and confirm the final descriptor count and
    complete dataset statements.
-#. Confirm the selection/tuning leakage acknowledgement and agree to download
-   and complete the Word methods report (to be included in the publication ESI).
+#. Acknowledge that the evaluation generates PDF and DOCX reports. Including both
+   reports and the CSV dataset with your published model in the Supporting
+   Information is recommended.
 #. In **2 · Evaluation setup**, explicitly select the target and name/ID
    columns and the problem type as shown below. All three choices start empty.
 #. Read the status at the bottom of **2 · Evaluation setup**. Correct any errors

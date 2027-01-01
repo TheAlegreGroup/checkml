@@ -52,14 +52,21 @@ def test_notice_is_yellow_and_entire_score_template_stays_on_first_page(tmp_path
             'seed_X':7 if setting in ('seed','combined') else 0,
             'user_defined_set_X':setting in ('set','combined')}
     data['evaluation_notice']=evaluation_notice(scores,'X')
+    data['user_defined_set']=scores['user_defined_set_X']
     plan=FrontMatter(data,details)
     with fitz.open(stream=plan.render(2),filetype='pdf') as pdf:
         assert len(pdf)==2
         first=' '.join(pdf[0].get_text().split())
         for label in (data['evaluation_notice']['title'],'Scores may not be calibrated',
-                      'Model metrics','CV-test split diagnostic','Scores are indicative','Page 1 of 2',
-                      'Reliable','Semi-reliable','Unreliable'):
+                      'Model metrics','CV-test split diagnostic','Scores are indicative','Page 1 of 2'):
             assert label in first
+        if data['user_defined_set']:
+            assert 'NOT APPLICABLE' in first
+            assert 'This diagnostic does not apply to user-defined test sets.' in first
+            assert 'Assessment' not in first
+        else:
+            for label in ('Reliable','Semi-reliable','Unreliable'):
+                assert label in first
         assert any(shape.get('fill') and np.allclose(shape['fill'],[1,248/255,220/255],atol=.002)
                    for shape in pdf[0].get_drawings())
         for block in pdf[0].get_text('dict')['blocks']:
@@ -98,6 +105,8 @@ def test_custom_set_cv_seed_reach_pdf_and_json_with_normal_scores(tmp_path,monke
                       '3 repetitions and 3 folds','evaluation seed is 7','Scores are indicative'):
             assert label in first
         assert 'Score not available' not in first
+        assert 'This diagnostic does not apply to user-defined test sets.' in first
+        assert 'Assessment' not in first
     saved=json.loads(Path('CHECKML/checkml_results.json').read_text(encoding='utf-8'))['No PFI']
     assert saved['score_interpolation']==result.score_interpolation
     assert saved['warnings']['moderate']==result.warnings.moderate
