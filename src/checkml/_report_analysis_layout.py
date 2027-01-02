@@ -179,7 +179,7 @@ class AnalysisLayout:
                 ("Scaled RMSE", f'{b["test_scaled_rmse_pct"]:.2f}%'),
                 ("R² (test set)", number(self.d["test"]["fit"])),
             ],
-            [("Validation RMSE / training RMSE", f'{b["validation_to_train_rmse"]:.2f}×')],
+            [("Validation RMSE / training RMSE", 'N/A' if b.get('near_zero_training_gap') else f'{b["validation_to_train_rmse"]:.2f}×')],
             [("Scaled RMSE ratio (test / CV)", f'{b["test_to_cv_scaled_rmse"]:.2f}×')],
         ]
         for i, body in enumerate(rows):

@@ -256,6 +256,13 @@ class checkml:
         test_points = self.get_user_defined_test_points(csv_df)
         Xy_data = prepare_sets(self,csv_df,csv_X,csv_y,test_points,self.args.names,None,None,None,BO_opt=(test_points is None))
 
+        n_training, n_descriptors = len(Xy_data['y_train']), len(csv_X.columns)
+        if n_descriptors > n_training:
+            self.args.log.write(
+                '\nx WARNING! More descriptors than training points.'
+                f'\n   {n_descriptors} descriptors are supplied for {n_training} training/CV points.'
+            )
+
         # saves database and model params in the /GENERATE/Best_model/No_PFI folder
         _ = self.save_generate(csv_df,Xy_data)
 

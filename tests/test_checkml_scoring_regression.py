@@ -11,6 +11,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -197,12 +198,53 @@ def _current_reference(payload, case_id):
 
 
 def _historical_fields(payload):
-    """Validate new controls separately; compare every original numerical field."""
+    """Validate new diagnostics and project explicit policy changes to the old formula."""
     payload = _assessment(payload)
     warning = 'No meaningful improvement over the X-shuffle baseline (Section B.1)'
     for variant, result in payload.items():
         if variant == 'schema_version':
             continue
+        raw = result['raw']
+        descriptors = raw.pop('num_descriptors')
+        assert descriptors == int(raw['points_descp_ratio'].split(':')[-1])
+        if result['model_type'] == 'reg':
+            train = raw.pop('rmse_trainfit')
+            near_zero = raw.pop('near_zero_training_gap')
+            tolerance = 2 ** -26 * abs(raw['y_range'])
+            ratio = (0. if max(train, raw['rmse_cv']) <= tolerance else
+                     raw['rmse_cv'] / train if train > 0 else math.inf)
+            assert raw['factor_trainfit'] == pytest.approx(ratio)
+            assert near_zero is (train <= tolerance and raw['rmse_cv'] > tolerance and ratio >= 1.75)
+
+            def points(value):
+                value = max(0., min(2., 4 * (1.75 - value)))
+                return float(Decimal(str(value)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP))
+
+            new_points = points(ratio)
+            assert raw['train_val_gap_score'] == new_points
+            assert result['subscores']['train_val_gap'] == new_points
+            # Reconstruct the frozen rounded-scaled-error policy independently
+            # from still-frozen inputs. The raw-error policy is checked above;
+            # other metrics, warnings, scores, and the saved references stay strict.
+            denominator = raw['scaled_rmse_trainfit']
+            numerator = raw['scaled_rmse_cv']
+            historical_ratio = numerator / denominator if denominator > 0 else 0. if numerator == 0 else math.inf
+            historical_points = points(historical_ratio)
+            raw['factor_trainfit'] = historical_ratio
+            raw['train_val_gap_score'] = result['subscores']['train_val_gap'] = historical_points
+            total = raw['flawed_mod_score'] + sum(result['subscores'][key] for key in
+                ('cv', 'test', 'train_val_gap', 'cv_vs_test', 'stability'))
+            total = max(0., float(Decimal(str(total)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP)))
+            raw['interp_score'] = result['score_interpolation'] = total
+            gap_warning = 'Overfitting observed between train and validation (Section B.4)'
+            severe = result['warnings']['severe']
+            assert severe.count(gap_warning) == int(new_points == 0.)
+            if new_points == 0. and historical_points != 0.:
+                severe.remove(gap_warning)
+            elif new_points != 0. and historical_points == 0.:
+                position = next((i for i, message in enumerate(severe)
+                                 if re.search(r'Section B\.[5-9]', message)), len(severe))
+                severe.insert(position, gap_warning)
         controls = result['raw'].pop('randomization_controls')
         assert controls['seeds'] == [0, 1, 2, 3, 4]
         assert controls['metric'] == ('rmse' if result['model_type'] == 'reg' else 'mcc')
@@ -225,8 +267,8 @@ def _historical_fields(payload):
         assert severe.count(warning) == int(status == 'failed')
         if status == 'failed':
             severe.remove(warning)
-        # Only the new, independently checked unscored diagnostic is projected
-        # out. Existing scores, penalties, counts and raw metrics remain strict.
+        # The unscored control and raw-error gap transition are independently
+        # checked above. All unrelated historical fields remain strict.
     return payload
 
 

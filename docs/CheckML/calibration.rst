@@ -3,8 +3,8 @@ CheckML calibration
 
 .. include:: _score_substitutions.rstinc
 
-The numerical thresholds used to assign points across the different sections were calibrated using 112
-representative models. Their suitability was further assessed based on the diverse perspectives of the
+The numerical thresholds used to assign points across the different sections were calibrated using 
+200 representative models across 50 datasets. Their suitability was further assessed based on the diverse perspectives of the
 chemical ML community represented among the co-authors of the CheckML manuscript.
 
 User-defined ``Set`` partitions, evaluation seeds, CV repetitions or fold counts

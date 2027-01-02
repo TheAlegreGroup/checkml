@@ -62,5 +62,4 @@ with the standard evaluation or a suitably independent dataset, may help support
 the interpretation. **These are suggestions rather than conditions for running CheckML.**
 
 Custom evaluation seeds, CV repetitions or fold counts also retain normal scores
-and receive yellow calibration notices. When several settings differ, one compact
-notice describes them together.
+and receive yellow calibration notices.

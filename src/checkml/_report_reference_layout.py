@@ -394,23 +394,27 @@ class ReferenceLayout:
         x = LEFT + 16
         area = END - x
         self.step(LEFT, 351, 1, "Prepare a new CSV file")
-        self.description(
-            x,
-            367,
-            "Use one row per observation, with "
-            + self.setup["id_field"]
-            + " as the ID and the following descriptor columns.",
-            area,
-        )
-        self.box(x, 378, area, 50, "subhead", 4.3)
         terms = self.d["terms"]
-        for i, term in enumerate(terms):
-            col = i % 3
-            slot = area / 3
-            start = x + slot * col
-            if i in (1, 2):
-                self.line(start, 387, start, 419)
-            self.text(start + 10, 398 + 16 * (i // 3), term, 9.15, MONO, "ink", limit=slot - 18)
+        count = self.d.get("descriptor_count", len(terms))
+        if count > 6:
+            message = ("Use one row per observation, with " + self.setup["id_field"]
+                       + f" as the ID. This model uses {count} descriptors. "
+                       'Use the complete list in "Additional model descriptors" above.')
+            for i, line in enumerate(rd.wrap_words(message, area, 9.3, BODY, -0.07)):
+                self.description(x, 367 + i * 13.4, line, area)
+        else:
+            self.description(
+                x, 367, "Use one row per observation, with " + self.setup["id_field"]
+                + " as the ID and the following descriptor columns.", area,
+            )
+            self.box(x, 378, area, 50, "subhead", 4.3)
+            for i, term in enumerate(terms):
+                col = i % 3
+                slot = area / 3
+                start = x + slot * col
+                if i in (1, 2):
+                    self.line(start, 387, start, 419)
+                self.text(start + 10, 398 + 16 * (i // 3), term, 9.15, MONO, "ink", limit=slot - 18)
         self.step(LEFT, 450, 2, "Save the file in the project folder")
         self.description(
             x, 466, "Place the CSV alongside the ROBERT module folders, including GENERATE.", area

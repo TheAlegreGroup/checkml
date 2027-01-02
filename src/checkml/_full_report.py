@@ -149,7 +149,12 @@ class AnalysisPage(analysis_layout.AnalysisLayout, FullPage):
 
     def interpolation(self):
         if not self.d.get('classification'):
-            return super().interpolation()
+            result = super().interpolation()
+            if self.b.get('near_zero_training_gap'):
+                self.text(analysis_layout.LEFT, 658,
+                          'Training error is approximately zero; see warnings.',
+                          7.5, p.BODY, 'muted', limit=analysis_layout.INNER)
+            return result
         rows = [
             [('MCC (CV)', self.d['cv']['fit'])], [('MCC (test)', self.d['test']['fit'])],
             [('Absolute ΔMCC (train / CV)', str(self.b['classification_gap']))],
@@ -171,6 +176,23 @@ class AnalysisPage(analysis_layout.AnalysisLayout, FullPage):
 
     def leverage(self):
         if not self.d.get('classification'):
+            reason = self.b.get('leverage_unavailable_reason')
+            if reason:
+                x = analysis_layout.BOUND
+                self.test_title(x, 197, '3', 'Applicability domain', 'B3', self.d['boundary']['items'][2])
+                self.measures(x, [('Status', 'N/A'), ('Leverage score', 'N/A'),
+                                  ('Boundary robustness total', 'N/A')])
+                for top, title in ((271, 'Leverage assessment'), (497, 'Williams plot')):
+                    self.plot_title(x, top, title)
+                    self.box(x, top + 26, analysis_layout.INNER, 190.5, 'wash', 3, 'line', .6)
+                    lines = ['Not assessed.'] + wrap_words(
+                        'The reference descriptor design is rank-saturated. '
+                        'Leverage does not support a meaningful assessment in this regime.',
+                        analysis_layout.INNER - 22, 9.1, p.BODY, 0)
+                    for i, line in enumerate(lines):
+                        self.text(x + 11, top + 87 + i * 13, line, 9.1,
+                                  p.BOLD if i == 0 else p.BODY, 'muted')
+                return
             return super().leverage()
         self.text(analysis_layout.BOUND, 206, 'Not applicable (classification)', 10, p.BOLD, 'muted', limit=PLOT_WIDTH)
 
@@ -434,8 +456,9 @@ class FullReport:
             elif spec['kind'] == 'reference':
                 if spec['index'] == 8 and self.reference.get('_eval_only', True):
                     data['overline'] = 'Sections F & G'
+                descriptors = self.findings.get('_descriptors', [row['descriptor'] for row in self.findings['equation']['terms']])
                 data.update(ref=copy.deepcopy(self.reference), setup=self.details,
-                            terms=self.findings.get('_descriptors', [row['descriptor'] for row in self.findings['equation']['terms']])[:6],
+                            terms=descriptors[:6], descriptor_count=len(descriptors),
                             commands=list(self.reference['_commands']), combined=True,
                             _reference_index=spec['index'], _targets=targets, _eval_only=self.reference.get('_eval_only', True))
                 ReferencePage(c, data, self.base, p.COLORS).draw()
@@ -521,7 +544,10 @@ def from_report(front, owner, scores, warnings, kind, suffix, suffix_title, para
                                       'The model likely has serious flaws.'
                                       if finite(get('flawed_mod_score')) and get('flawed_mod_score') < 0 else ''),
                     cv_protocol=front.data['cv']['label'], cv_scaled_rmse_pct=val('scaled_rmse_cv'),
-                    test_scaled_rmse_pct=val('scaled_rmse_test'), validation_to_train_rmse=val('factor_trainfit'),
+                    test_scaled_rmse_pct=val('scaled_rmse_test'),
+                    validation_to_train_rmse=(Missing() if get('near_zero_training_gap') else val('factor_trainfit')),
+                    near_zero_training_gap=bool(get('near_zero_training_gap')),
+                    leverage_unavailable_reason=get('leverage_unavailable_reason'),
                     test_to_cv_scaled_rmse=val('factor_scaled_rmse'), classification_gap=val('diff_trainfit'),
                     classification_cv_test_gap=val('diff_mcc'), leverage_scaled_rmse_pct=val('scaled_rmse_ad'),
                     folds=[dict(which=side, score_parts=[pts('sorted_cv_' + side + '_score'), pts('spearman_score_' + side), pts('degradation_score_' + side)],
@@ -610,14 +636,13 @@ def from_report(front, owner, scores, warnings, kind, suffix, suffix_title, para
             extras.extend(_flow_pages(section, 'Model screening' if section == 'F' else 'New predictions', parser.lines, plots))
     if len(descriptors) > 6:
         lines_more = []
-        for i, name in enumerate(descriptors[6:], 6):
+        for i, name in enumerate(descriptors):
             if equation:
                 row = equation['terms'][i]
                 lines_more.append(f"{name}: standardized coefficient {row['standardized']}; original-unit coefficient {row['original']}")
             else:
                 lines_more.append(name)
         extras.extend(_flow_pages('D', 'Additional model descriptors', lines_more))
-        extras.extend(_flow_pages('Miscellaneous', 'Complete descriptor list for new predictions', descriptors))
         findings['equation']['terms'] = findings['equation']['terms'][:6]
     if '--aqme' in command or any(word in str(sections.get('G', '')) for word in ('AQME', 'xTB', 'CREST')):
         extras.extend(_flow_pages('G', 'Additional reproduction instructions', text_lines(sections.get('G', ''))))

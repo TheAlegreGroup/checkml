@@ -163,10 +163,11 @@ def test_long_warnings_commands_names_and_glossary_continue_without_loss(example
 
 
 @pytest.mark.parametrize('estimator', ['RandomForestRegressor', 'LinearRegression'])
-def test_saved_adapter_retains_full_descriptor_lists_screening_and_new_predictions(example, tmp_path, monkeypatch, estimator):
+@pytest.mark.parametrize('descriptor_count', [6, 7, 19])
+def test_saved_adapter_retains_full_descriptor_lists_screening_and_new_predictions(example, tmp_path, monkeypatch, estimator, descriptor_count):
     monkeypatch.chdir(tmp_path)
     first, details, b, findings, reference = example
-    descriptors = [f'feature_{i:02}' for i in range(19)]
+    descriptors = [f'feature_{i:02}' for i in range(descriptor_count)]
     owner = SimpleNamespace(eval_only=False, matches_suffix=lambda *args: True, _filter_by_model=lambda paths: paths,
                             report_run_context=dict(command='robert --csv_name input.csv --y target --names id', python='3.14', seconds=1, os='Example OS'))
     params = pd.DataFrame([dict(model=estimator, y='target', names='id', X_descriptors=repr(descriptors))])
@@ -188,10 +189,28 @@ def test_saved_adapter_retains_full_descriptor_lists_screening_and_new_predictio
             assert name in text
         assert 'Saved screening result' in text
         assert 'Prediction for example 123: 2.50' in text
+        prediction_page = ' '.join(next(page.get_text() for page in doc if 'Prepare a new CSV file' in page.get_text()).split())
+        if descriptor_count > 6:
+            assert f'This model uses {descriptor_count} descriptors.' in prediction_page
+            assert 'Use the complete list in "Additional model descriptors" above.' in prediction_page
+            assert 'following descriptor columns' not in prediction_page
+            assert 'feature_00' not in prediction_page
+            assert 'Complete descriptor list for new predictions' not in text
+            appendix = ''.join(page.get_text() for page in doc if 'Additional model descriptors' in page.get_text()
+                               and 'Linear model equation' not in page.get_text()
+                               and 'Prepare a new CSV file' not in page.get_text())
+            assert all(name in appendix for name in descriptors)
+        else:
+            assert 'following descriptor columns' in prediction_page
+            assert 'feature_00' in prediction_page
+            assert 'Additional model descriptors' not in text
         if estimator == 'LinearRegression':
-            assert 'Linear model equation (continued)' in text
-            assert 'remaining coefficients appear' in text
-            assert 'feature_18: standardized coefficient 0.1; original-unit coefficient 0.2' in text
+            if descriptor_count > 6:
+                assert 'Linear model equation (continued)' in text
+                assert 'remaining coefficients appear' in text
+                assert f'{descriptors[-1]}: standardized coefficient 0.1; original-unit coefficient 0.2' in text
+            else:
+                assert 'Linear model equation' in text
         else:
             assert 'Linear model equation' not in text
         assert 'recorded in its own report section' in text or 'shown in its own report section' in text

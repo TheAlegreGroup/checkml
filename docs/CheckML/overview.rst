@@ -3,7 +3,7 @@ Overview
 
 .. include:: _score_substitutions.rstinc
 
-**How should we assess whether a published ML model is sufficiently robust, reliable, and applicable
+**How can we assess whether a ML model is sufficiently robust, reliable, and applicable
 to the chemical problem it is intended to address?**
 
 In practice, model quality is often communicated through a small number of statistical metrics
@@ -22,10 +22,12 @@ To act on the findings, see :doc:`checkml_improve`: follow the warning
 recommendations or use ROBERT to screen alternative models with your
 current descriptors or a larger descriptor pool.
 
-.. figure:: images/checkml_summary.jpg
+.. figure:: images/checkml_overview.png
+   :alt: CheckML evaluation overview with prediction plots, scores, community-based standards and diagnostic warnings.
    :width: 400
    :align: center
+   :class: checkml-white-background
 
 |br|
 
-Before interpreting the results, see :doc:`considerations`.
+Before interpreting the results, see :doc:`recommended_use` and :doc:`scores_indicative`.

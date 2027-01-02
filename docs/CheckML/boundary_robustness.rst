@@ -169,6 +169,15 @@ pool. Each boundary holdout contains ``max(4, round(0.2*n))`` observations.
 Its score uses the held-out high-leverage test-set RMSE. The CV RMSE pooled over
 the typical 80% supplies the corresponding **CV-Test Split Diagnostic** comparison.
 
+Before ranking points, CheckML checks the full reference design and the provisional
+typical reference, including an intercept. If either design is rank-saturated
+(rank equals its number of rows), the leverage assessment is **N/A**. Its score
+and the Boundary robustness total remain unavailable; the other boundary
+components and Interpolation are retained independently. The report explains the
+unavailable assessment in the existing applicability-domain area, without showing
+a leverage RMSE or Williams plot. Redundant descriptors alone do not trigger this
+rule when the effective reference rank remains below its number of rows.
+
 .. figure:: images/leverage_diagram.svg
    :width: 560
    :align: center

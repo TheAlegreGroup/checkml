@@ -24,10 +24,9 @@ CheckML/checkml_command_line
 
 ```{toctree}
 :maxdepth: 1
-:caption: CHECKML REPORTS AS SUPPORTING INFORMATION
+:caption: REPORTS AS SUPPORTING INFORMATION
 
 CheckML/esi_files
-CheckML/scores_indicative
 ```
 
 ```{toctree}
@@ -35,7 +34,8 @@ CheckML/scores_indicative
 :caption: CHECKML EVALUATION
 
 CheckML/overview
-CheckML/considerations
+CheckML/recommended_use
+CheckML/scores_indicative
 CheckML/protocols
 CheckML/user_partitions
 CheckML/warnings
@@ -49,6 +49,17 @@ CheckML/cv_test_split
 CheckML/calibration
 CheckML/interpolation
 CheckML/boundary_robustness
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: BENCHMARKING SENSITIVITY
+
+CheckML/benchmark_feature_selection
+CheckML/benchmark_test_sets
+CheckML/benchmark_seeds
+CheckML/benchmark_scores
+CheckML/benchmark_model_issues
 ```
 
 ```{toctree}

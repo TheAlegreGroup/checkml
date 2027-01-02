@@ -1,5 +1,5 @@
 ![](src/checkml/report/CheckML_logo.jpg)
-# <p align="center"> CheckML</p>
+# <p align="center"> CheckML: evaluation of machine learning models</p>
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/TheAlegreGroup/checkml/tree/main.svg?style=shield)](https://app.circleci.com/pipelines/github/TheAlegreGroup/checkml)
 [![Read the Docs](https://img.shields.io/readthedocs/checkml?label=Read%20the%20Docs&logo=readthedocs)](https://checkml.readthedocs.io/)
@@ -9,6 +9,8 @@
 ## Documentation
 
 Full documentation with installation instructions, technical details and examples can be found in [Read the Docs](https://checkml.readthedocs.io).
+
+## Web server
 
 The online interface is available at [checkml.org](https://www.checkml.org).
 

@@ -1,0 +1,10 @@
+/* Keep the centered README title close to its badge row on the docs home page. */
+#checkml-evaluation-of-machine-learning-models > h1 {
+    margin-bottom: 8px;
+    text-align: center;
+}
+
+#checkml-evaluation-of-machine-learning-models > h1 > p {
+    display: inline;
+    margin: 0;
+}

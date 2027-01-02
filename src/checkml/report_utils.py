@@ -19,7 +19,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from robert.utils import boundary_n_points, deserialize_model_params
 from robert._internal._errors import RobertError
 from checkml._documentation import SCORE_DOCS_URL, SCORE_DOCS_PAGES, score_docs_url
-from robert._internal._metrics import finite_metric, score_protocol_available, sum_scores
+from robert._internal._metrics import (
+    TRAIN_VALIDATION_GAP_WORST_RATIO, finite_metric, score_protocol_available,
+    sum_scores, train_validation_gap,
+)
 
 
 title_no_pfi = 'No PFI (standard descriptor filter):'
@@ -969,7 +972,10 @@ def adv_train_val_gap(self,suffix,data_score,spacing,pred_type='reg'):
         scaled_trainfit = data_score.get(f'scaled_rmse_trainfit_{suffix}')
         factor_trainfit = data_score.get(f'factor_trainfit_{suffix}')
 
-        if scaled_trainfit is None:
+        if data_score.get(f'near_zero_training_gap_{suffix}', False):
+            gap_result = ('Ratio: N/A. Training error is approximately zero while '
+                          'CV RMSE remains substantial.')
+        elif scaled_trainfit is None or not finite_metric(factor_trainfit):
             gap_result = 'Not available.'
         else:
             gap_result = f'Validation is {round(factor_trainfit,2)}*train RMSE.'
@@ -1068,7 +1074,9 @@ def adv_applicability_domain(self,suffix,data_score,spacing):
     score_label,ad_bar = score_badge_2(self,data_score,suffix,score_ad)
     scaled_rmse_ad = data_score.get(f'scaled_rmse_ad_{suffix}')
 
-    if scaled_rmse_ad is None:
+    if data_score.get(f'leverage_unavailable_reason_{suffix}'):
+        ad_result = 'N/A. The reference descriptor design is rank-saturated.'
+    elif not finite_metric(scaled_rmse_ad):
         ad_result = 'Not available.'
     else:
         ad_result = f'Scaled RMSE (high-leverage 20%) = {scaled_rmse_ad}%.'
@@ -1601,7 +1609,7 @@ def score_overfit(factor):
         return 0.
     if not finite_metric(factor):
         return float('nan')
-    diff_score = _bounded_score(4*(1.75 - factor), 0, 2)
+    diff_score = _bounded_score(4*(TRAIN_VALIDATION_GAP_WORST_RATIO - factor), 0, 2)
     return diff_score
 
 
@@ -1696,6 +1704,10 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                 summary_lines = dat_predict[i:summary_end]
                 data_score['proportion_ratio_print'] = dat_predict[i+2]
                 data_score[f'points_descp_ratio_{suffix}'] = dat_predict[i+4].split()[-1]
+                for detail_line in summary_lines:
+                    if 'Number of descriptors = ' in detail_line:
+                        data_score[f'num_descriptors_{suffix}'] = int(detail_line.split('=')[-1].strip())
+                        break
 
                 # total dataset size (train+validation AND test) - the boundary robustness
                 # Low/High folds are drawn from the whole dataset (see sort_n_load()), not just
@@ -1799,8 +1811,13 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     for detail_line in summary_lines:
                         if 'Train fit (in-fold)' in detail_line:
                             rmse_trainfit = float(detail_line.split('RMSE = ')[-1].strip())
+                            data_score[f'rmse_trainfit_{suffix}'] = rmse_trainfit
                             data_score[f'scaled_rmse_trainfit_{suffix}'] = round(_scaled_error(rmse_trainfit, data_score[f'y_range_{suffix}']),2)
-                            factor_trainfit = safe_ratio(data_score[f'scaled_rmse_cv_{suffix}'],data_score[f'scaled_rmse_trainfit_{suffix}'])
+                            factor_trainfit, near_zero_gap = train_validation_gap(
+                                rmse_trainfit, data_score.get(f'rmse_cv_{suffix}'),
+                                data_score[f'y_range_{suffix}'],
+                            )
+                            data_score[f'near_zero_training_gap_{suffix}'] = near_zero_gap
                             data_score[f'factor_trainfit_{suffix}'] = factor_trainfit
                             train_val_gap_score = score_overfit(factor_trainfit)
                             train_val_gap_score = convert_2_decimal(train_val_gap_score)
@@ -1917,6 +1934,12 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     for detail_line in summary_lines:
                         if 'Applicability domain (leverage)' in detail_line:
                             ad_line = detail_line
+                            if re.search(r':\s*N/A\b', ad_line):
+                                reason = ad_line.split('N/A', 1)[1].strip().strip('()')
+                                data_score[f'leverage_unavailable_reason_{suffix}'] = reason or 'Leverage assessment unavailable'
+                                for key in ('rmse_ad', 'rmse_ad_cv', 'scaled_rmse_ad', 'applicability_domain_score'):
+                                    data_score[f'{key}_{suffix}'] = float('nan')
+                                break
                             # Legacy DATs only contain an unlabelled test RMSE.
                             # Keep that test metric for scoring; never substitute
                             # it for a missing partition CV RMSE in the grey box.

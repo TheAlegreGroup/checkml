@@ -68,8 +68,14 @@ explained in :doc:`cv_test_split`.
      - **Severe.** The train/validation comparison scores 0/2.
        Out-of-fold RMSE is much worse than the training fit, or training MCC substantially exceeds
        validation MCC. Training performance therefore overstates predictive ability.
+       This includes regression fits with approximately zero training RMSE but substantial
+       out-of-fold error. The ratio is displayed as N/A with an explanation, while the
+       gap sub-score remains 0/2 and the Interpolation total remains calculable.
      - Reduce model complexity, increase appropriate regularization, and check for leakage or
-       duplicates. Select parameters within CV and repeat the standardized evaluation.
+       duplicates. Too many descriptors relative to the available training data can contribute
+       to this behavior, but the warning alone does not establish its cause. Review unnecessary
+       descriptors and refit the model before repeating the evaluation. Keep feature selection
+       within training/CV; do not simply delete descriptor columns from the CSV for an unchanged model.
    * - Inconsistent results between CV and test (Section B.5)
      - Regression and classification
      - **Severe.** The CV vs. test gap score is 0/2. Regression
@@ -212,6 +218,15 @@ explained in :doc:`cv_test_split`.
        than three times, the smallest. Overall performance can obscure weaker minority-class predictions.
      - Inspect class-specific performance and improve minority-class coverage. Evaluate appropriate
        class weighting within CV and document the balance expected in the intended application.
+   * - More descriptors than training points (Section D)
+     - Regression and classification
+     - **Moderate.** The number of final model descriptors exceeds the number of
+       training/CV observations. Individual CV fits use even fewer observations. In unregularized
+       linear regression, coefficients are not uniquely identifiable in this regime. This count
+       warning does not by itself establish overfitting or invalidate a regularized model.
+     - Inspect CV and test performance, descriptor relevance, and the model's regularization.
+       If simplifying the model, select descriptors within training/CV, refit, and repeat CheckML
+       with the revised model's exact descriptor set. Additional representative observations can help.
    * - Low-relevance descriptor(s) detected, try removing them (Section D)
      - Regression and classification
      - **Moderate.** A descriptor other than the leading one has
@@ -330,6 +345,15 @@ explained in :doc:`cv_test_split`.
        held-out points have weak accuracy, ordering, or robustness relative to the remaining data.
      - Inspect components 2a-2c to identify the cause. Improve low-response coverage and descriptors,
        and verify that the selected algorithm can represent the expected lower-range trend.
+   * - Leverage assessment unavailable for boundary robustness (Section B.3)
+     - Regression
+     - **Moderate.** The full-data or provisional reference design is rank-saturated:
+       its rank, including an intercept, equals its number of rows. The leverage component and
+       Boundary robustness total are N/A. High- and low-response components and Interpolation
+       remain available independently. This is an unavailable assessment, not evidence of overfitting.
+     - Review the descriptor-to-observation balance and collect representative data or simplify
+       and refit the model where justified. Evaluate the remaining diagnostics individually.
+       Do not treat the unavailable component as zero or rescale the remaining components to 10.
    * - Poor extrapolation to descriptors very different from training (Section B.3)
      - Regression
      - **Moderate.** The applicability-domain score is below 1.0/2.0.

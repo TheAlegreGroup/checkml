@@ -1650,6 +1650,13 @@ For more information about the warnings and suggestions to fix them, please chec
         # purpose (predicting new points), regardless of how good the raw CV/test numbers look
         if data_score.get(f'train_val_gap_score_{suffix}', 1) == 0:
             severe.append('Overfitting observed between train and validation (Section B.4)')
+
+        n_descriptors = data_score.get(f'num_descriptors_{suffix}', 0)
+        n_training = data_score.get(f'cv_points_{suffix}')
+        if n_training is not None and n_descriptors > int(n_training):
+            moderate.append('More descriptors than training points (Section D)')
+        if pred_type == 'reg' and data_score.get(f'leverage_unavailable_reason_{suffix}'):
+            moderate.append('Leverage assessment unavailable for boundary robustness (Section B.3)')
         if pred_type == 'reg':
             diff_test_zero = data_score.get(f'diff_scaled_rmse_score_{suffix}', 1) == 0
         else:

@@ -13,3 +13,4 @@ smartquotes = False
 source_suffix = {'.rst': 'restructuredtext', '.md': 'markdown'}
 html_static_path = ['_static']
 html_js_files = ['score_redirects.js']
+html_css_files = ['checkml_figures.css', 'checkml_home.css']

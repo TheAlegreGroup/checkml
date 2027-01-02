@@ -225,6 +225,15 @@ compares training MCC with out-of-fold CV MCC. It contributes 0 to 2 points.
 
 For regression, each comparison uses its ratio on the same 0-2 scale:
 
+The train/validation ratio is calculated from unrounded errors. Errors below
+``sqrt(machine epsilon) * response range`` are treated as numerical zero for
+this comparison. When both errors are negligible, they do not establish a gap.
+When training error is approximately zero and CV error remains substantial,
+the ratio is displayed as **N/A** with a short explanation. The gap retains
+its **0/2** score and severe overfitting warning, and the Interpolation total
+remains calculable. This display change does not make an observed poor result
+an unavailable assessment.
+
 ============== ======================================================================
 Score          RMSE comparison ratio
 ============== ======================================================================

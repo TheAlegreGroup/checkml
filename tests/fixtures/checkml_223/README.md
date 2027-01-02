@@ -178,3 +178,13 @@ separately from these frozen fixed-model compatibility tests.
 These CSVs cannot establish compatibility for every possible input, especially
 missing data, undefined metrics, custom splits or optimization changes; those
 behaviors have separate tests.
+
+
+## Raw-error train/validation gap transition
+
+The current train/validation gap uses raw RMSE values and handles numerical-zero
+errors on the response scale. Historical comparisons independently validate this
+policy, then reconstruct the former rounded-scaled-error gap solely for comparison
+with the immutable published references. The descriptor count and new gap metadata
+are checked separately. No unrelated score, warning, diagnostic, or frozen result
+is excluded or replaced by this projection.

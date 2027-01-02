@@ -20,6 +20,18 @@ An optional **Set** column defines your own train/test partition. CheckML
 recognizes it automatically and excludes it from the descriptors, as shown
 in the downloadable example below.
 
+CheckML stops with a corrective message when names/IDs are duplicated, or when
+the name/ID, target, or descriptor columns contain missing, empty, or whitespace-only
+values. Each row needs its own ID, including replicate experiments. Numeric IDs
+such as ``1``, ``01``, and ``1.0`` count as the same identifier.
+
+Repeated descriptor rows are allowed, with either equal or different target
+values, provided their IDs are unique. Optional Set and SMILES metadata may
+contain missing or blank cells. In the Set column, mark held-out rows as
+``Test`` and leave other cells blank if desired; those other rows are used for CV.
+In the online interface, checks that depend on the selected name/ID and target
+columns appear in Step 2, after the column roles have been selected.
+
 .. |br| raw:: html
 
    <br />

@@ -3,133 +3,62 @@
 Feature selection and data leakage
 ==================================
 
-.. important::
-
-   **A test set must stay out of model development.** If its observations or
-   outcomes influence feature selection, preprocessing, model choice or tuning,
-   the reported test performance can be overly optimistic. Refitting the model
-   or running more cross-validation does not undo that earlier influence.
-
-Where leakage enters
---------------------
-
-Selecting descriptors is part of fitting a model. Even if the final estimator
-never sees the test targets during fitting, a descriptor list chosen using
-those targets has already carried information from the test set into the model.
-
-.. grid:: 1 1 2 2
-   :gutter: 3
-
-   .. grid-item-card:: Test data influenced selection
-
-      #. Start with **all observations**, including the future test set.
-      #. Use their targets or prediction metrics to choose descriptors or tune
-         the model.
-      #. Split the data and report performance on the test portion.
-
-      **The problem:** the test set helped decide what was being tested.
-
-   .. grid-item-card:: Protect the test set first
-
-      #. Reserve the **test observations before selection or tuning**.
-      #. Fit preprocessing and select descriptors/hyperparameters using only
-         the training/development data.
-      #. Freeze those choices and evaluate on the untouched test set.
-
-      **The distinction:** the test results did not guide development choices.
-
-For example, consider 100 observations and a pool of 1,000 candidate descriptors.
-Choosing the ten descriptors that look best using all 100 target values, and
-then reserving 20 observations as a test set, has already used those 20 targets
-for selection. A good test score can therefore reflect selection overfitting.
-This example illustrates the mechanism; the counts are not experimental results.
-
-Computing fixed, pre-specified descriptors independently for each sample is
-different from selecting descriptors using test outcomes. However, learned
-transformations such as imputation, scaling or dimensionality reduction must
-also be fitted on training data when assessing performance on unseen samples.
-
-Feature-selection CV and evaluation CV are different
+Considerations on data leakage and data partitioning
 ----------------------------------------------------
 
-.. list-table:: What each validation step can establish
-   :header-rows: 1
-   :widths: 30 70
-   :class: checkml-warning-table
+Standardized data partitions may introduce data leakage depending on how the original
+model was developed. Figure 1 illustrates three representative scenarios.
 
-   * - Procedure
-     - What it tells you
-   * - RFECV within development data
-     - Helps choose the descriptor set. Its CV results helped make that choice;
-       they are not an independent evaluation of the complete selection process.
-   * - CV with a previously selected descriptor set
-     - Assesses that fixed configuration. If selection used the validation
-       observations, the estimates can still be optimistic.
-   * - Nested CV
-     - Repeats preprocessing, selection and tuning within each outer training
-       fold; each outer validation fold stays outside those decisions.
-   * - Untouched external test set
-     - Provides an independent evaluation when it has not guided any development
-       choices. Repeatedly adapting the model after inspecting it compromises
-       that independence.
+.. figure:: images/development_evaluation_scenarios.png
+   :alt: Three model-development scenarios distinguish fixed-model partition sensitivity, partition selection, and inherited selection bias.
+   :width: 499
+   :align: center
+   :class: checkml-white-background
 
-.. note::
+   Figure 1. Model development and evaluation scenarios illustrating data leakage,
+   selection bias, and partition sensitivity. Blue and orange rectangles denote
+   training/CV and test sets.
 
-   **10-times repeated 5-fold CV is not automatically nested CV.** Repeating CV
-   for RFECV does not protect a later evaluation if the observations being
-   evaluated already influenced the selected descriptors.
+While scenario A represents an ideal approach to preventing data leakage, scenarios B
+and C reflect common modeling practices in chemistry. The prevalence of low-data regimes
+and the interest in model interpretability often lead researchers to explore multiple
+feature sets, data partitions, algorithms, and hyperparameters using the same dataset.
+In scenarios B and C, conventional evaluations may be subject to data leakage and
+selection bias when test observations inform model development or partition selection.
+CheckML prevents partition-selection bias during standardized evaluations but may
+inherit bias from previous model development. In scenario B, however, CheckML scores
+remain identical across original partitions because the dataset, features, algorithm,
+and hyperparameters remain unchanged. In scenario C, data-driven feature or model
+selection may influence CheckML scores, as observations used during model development
+may subsequently become part of the evaluation sets. Expert assessments performed by the
+co-authors of the CheckML manuscript indicated that, in all cases examined, standardized
+CheckML scores were consistent with their expectations of model quality. Further
+benchmarking across multiple datasets suggested that score sensitivity to the
+investigated model development choices is generally limited, although datasets with
+fewer than 40 observations may be more affected (see the
+:doc:`benchmark_feature_selection`).
 
-What this means for CheckML
----------------------------
-
-CheckML receives the **final descriptors and model configuration**. It evaluates
-that configuration; it cannot reconstruct how the original descriptor pool was
-generated, which alternatives were tried, or which observations guided selection.
-Its robustness checks and scores do not certify the absence of earlier leakage.
-
-.. warning::
-
-   **A new split does not create new, unseen data.** CheckML's standard partition
-   may include observations previously used for descriptor selection or tuning.
-   Treat its results as conditional on the supplied descriptors/configuration,
-   and disclose the original selection procedure and data splits.
-
-An originally untouched test set can be examined separately using a ``Set``
-column, as described in :doc:`user_partitions`. This mode provides analyses
-with normal scores and a yellow notice that they may not be calibrated for that partition.
-For an assessment of the complete development procedure, use appropriately
-nested validation or genuinely untouched external data.
+CheckML also supports user-defined test sets to mitigate potential data leakage arising
+from standardized partitioning. User-defined test sets also provide a valuable
+alternative when standardized partitioning leads to split diagnostic warnings or is
+unsuitable for the intended prediction task. However, CheckML scores were calibrated
+through expert feedback using a standardized test set size (20%) and partitioning
+strategy (y-equidistant for regression and stratified for classification). Changes to
+either may affect performance estimates and score interpretation. Where appropriate,
+user-defined test sets should therefore provide adequate coverage of the target range or
+class distribution and preferably contain more than four observations. Our benchmarking
+suggests that user-defined and standardized partitions generally yield similar scores
+for datasets with more than 40 observations, whereas smaller datasets are more sensitive
+to partition selection (see the :doc:`benchmark_test_sets`).
 
 When feature selection was performed with ROBERT
 ------------------------------------------------
 
-In the workflow described in the `ROBERT CURATE guide <https://robert.readthedocs.io/en/latest/Modules/curate.html>`_, CURATE reserves the test
-set before fitting preprocessing and selecting descriptors on the training/CV
-pool. When RFECV is used, its default feature-selection protocol is **10-times
-repeated 5-fold CV**; consult the recorded settings for the actual run.
+In the workflow described in the `ROBERT CURATE guide
+<https://robert.readthedocs.io/en/latest/Modules/curate.html>`_, CURATE reserves the
+test set before fitting preprocessing and selecting descriptors on the training/CV pool.
+When RFECV is used, its default feature-selection protocol is **10x 5-fold CV**; consult
+the recorded settings for the actual run. The selected columns are then applied to
+held-out rows in CheckML.
 
-The selected columns are then applied to held-out rows. This protects that
-original test partition, but subsequent CV on the already selected columns is
-not a nested evaluation of selection. A later CheckML repartition need not
-preserve the original holdout. Report the ROBERT version, selection settings and
-original partition, including any subsequent manual or PFI-based selection.
-
-What to include in a publication
---------------------------------
-
-#. Download the **Word methods report** from **Results → Downloads**.
-#. Complete its author fields: descriptor generation, selection/tuning methods,
-   data splits, and dataset/report availability. Verify
-   any automatically populated ROBERT details.
-#. Include the completed sections in the article's **Supporting Information**,
-   together with the recorded evaluation methods, scores, subscores, full-data
-   diagnostics and warnings. Identify how readers can obtain the evaluated CSV
-   and PDF report.
-
-Further reading
----------------
-
-* `scikit-learn: data leakage and feature selection
-  <https://scikit-learn.org/stable/common_pitfalls.html#data-leakage>`_.
-* `scikit-learn: nested versus non-nested cross-validation
-  <https://scikit-learn.org/stable/auto_examples/model_selection/plot_nested_cross_validation_iris.html>`_.
+See :doc:`recommended_use` for guidance on interpreting and reporting these evaluations.

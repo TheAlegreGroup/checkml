@@ -17,7 +17,7 @@ Files to upload to the ESI
 * **Word methods document (DOCX):** complete all applicable yellow-highlighted
   prompts, including descriptor generation, feature selection, tuning, warnings
   and split diagnostics. These parts are typically included within ESI material and
-  should not require extra time to complete.
+  should not require much extra time to complete.
 * **PDF report:** submit the complete CheckML report, including the underlying
   metrics, plots, warnings and evaluation settings.
 * **Dataset (CSV):** submit the exact dataset evaluated by CheckML, with names,
