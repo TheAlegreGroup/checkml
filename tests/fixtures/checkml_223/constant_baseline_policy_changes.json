@@ -1,0 +1,9 @@
+{
+  "reason": "The constant baseline is diagnostic only. Remove its former 15%-45% penalty and failure-count contribution; preserve the frozen ROBERT 2.2.3 payloads and recompute totals from their component scores before flooring.",
+  "cases": {
+    "underfit_svr": {"removed_penalty": -2.0, "removed_failed": 1, "removed_unclear": 0, "baseline_failed": true, "reference_degradation_pct": -7.02},
+    "reg_correlated_noise": {"removed_penalty": -1.5, "removed_failed": 0, "removed_unclear": 1, "baseline_failed": false, "reference_degradation_pct": 22.22},
+    "reg_binary_interactions": {"removed_penalty": -2.0, "removed_failed": 1, "removed_unclear": 0, "baseline_failed": true, "reference_degradation_pct": 6.54},
+    "clas_no_signal": {"removed_penalty": 0.0, "removed_failed": 1, "removed_unclear": 0, "baseline_failed": true, "reference_degradation_pct": null}
+  }
+}

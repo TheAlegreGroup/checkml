@@ -11,13 +11,15 @@ GENERAL
         data with its standard protocol (EVEN split for regression, STRATIFIED for
         classification, 20% test set). Optionally, include a 'Set' column with the value 'Test'
         on the rows that should be held out as the test set (any other value, e.g. 'Training',
-        is used for CV) to analyze your own split. In that case, and also when using a
-        non-standard 'split' option, the PDF report contains all the analyses but no CheckML
-        score, since the score is calibrated for the standard split.
+        is used for CV) to analyze your own split. Scores and warnings are retained with
+        a yellow notice explaining that the scores may not be calibrated for that partition.
     y : str, default=''
         Name of the column containing the response variable in the input CSV file (i.e. 'solubility').
     names : str, default=''
         Column of the names for each datapoint. Names are used to print outliers.
+        Name/ID and target columns are required even when optional SMILES or SMILES_SUFFIX
+        columns (any capitalization) are present. These chemistry columns and Set are
+        excluded from model descriptors automatically and retained for traceability.
     eval_model : str, default='MVL'
         Legacy option, only used as a fallback when none of model_obj/model_file/model_params
         are provided. 'MVL' (Multivariate linear model, LinearRegression() in sklearn) is the
@@ -41,7 +43,8 @@ GENERAL
         1. 'reg' (Regressor)
         2. 'clas' (Classifier)
     seed : int, default=0
-        Random seed used in the ML predictor models and other protocols.
+        Random seed used in the ML predictor models and other protocols. A seed
+        other than the standard value 0 retains scores with a yellow calibration notice.
     destination : str, default=None,
         Directory to create the output file(s).
 
@@ -103,17 +106,22 @@ def _accepts_count_and_fraction(model_cls, param):
     return has_int and has_fraction
 
 
+def _is_smiles_column(column):
+    name = str(column).strip().casefold()
+    return name == 'smiles' or (name.startswith('smiles_') and len(name) > 7)
+
+
 def smiles_columns(csv_name):
     '''
-    Columns named SMILES (any capitalization) of the input CSV. CheckML excludes them from the
-    descriptors automatically: they are only used to show molecules in interactive plots
+    Columns named SMILES or SMILES_SUFFIX (any capitalization) in the input CSV.
+    They retain chemical information for molecule traceability, never as descriptors.
     '''
 
     try:
         columns = read_csv(csv_name, nrows=0).columns
     except (OSError, ValueError):
         return []
-    return [col for col in columns if str(col).strip().lower() == 'smiles']
+    return [col for col in columns if _is_smiles_column(col)]
 
 
 class checkml:
@@ -128,7 +136,7 @@ class checkml:
     Results (after the run, see checkml_results.py)
     -------
     score_interpolation, score_boundary : float or None
-        The CheckML scores (0-10, one decimal; None when the split isn't the calibrated one)
+        The CheckML scores (0-10, one decimal; None when required metrics are unavailable)
     subscores : Subscores
         Each sub-score of the PDF's radar plots (i.e. subscores.flawed, subscores.cv)
     cv_test : list of dict
@@ -184,16 +192,21 @@ class checkml:
         # load_variables()), 'Set' and SMILES are excluded, and ROBERT handles them itself
         user_excluded = [
             col for col in self.args.ignore + self.args.discard
-            if col != self.args.names and str(col).strip().lower() not in ('set', 'smiles')
+            if col != self.args.names and str(col).strip().lower() != 'set'
+            and not _is_smiles_column(col)
             and col not in (self.args.group_column, self.args.smiles_column, self.args.time_column)
         ]
         if user_excluded:
-            self.args.log.write(f"\nx  The --ignore and --discard options are not available in CHECKML (columns requested: {user_excluded}). Remove these columns from the CSV: CheckML accepts ONLY the names, target and descriptors used by the model (plus an optional SMILES column, which is excluded from the descriptors automatically).")
+            self.args.log.write(f"\nx  The --ignore and --discard options are not available in CHECKML (columns requested: {user_excluded}). Remove these columns from the CSV: CheckML accepts ONLY the names, target and descriptors used by the model (plus optional Set and SMILES/SMILES_SUFFIX columns, which are excluded from descriptors automatically).")
             self.args.log.finalize()
             raise RobertError()
         for col in smiles_columns(self.args.csv_name):
-            if col not in self.args.ignore:
+            if col not in (self.args.y, self.args.names) and col not in self.args.ignore:
                 self.args.ignore.append(col)
+
+        # Keep a supplied partition as metadata in every downstream stage.
+        if 'Set' in read_csv(self.args.csv_name, nrows=0).columns and 'Set' not in self.args.ignore:
+            self.args.ignore.append('Set')
 
         # load database, discard user-defined descriptors and perform data checks
         csv_df, csv_X, csv_y = load_database(self,self.args.csv_name,"checkml",print_info=False)
@@ -221,7 +234,7 @@ class checkml:
         # be used as descriptors (SMILES was already excluded above)
         text_columns = [col for col in csv_X.columns if not pd.api.types.is_numeric_dtype(csv_X[col])]
         if text_columns:
-            self.args.log.write(f"\nx  The columns {text_columns} contain text, and CHECKML does not convert categorical variables (no one-hot encoding), so they can't be used as descriptors! Remove them from the CSV (CheckML accepts ONLY the names, target and descriptors used by the model, plus an optional SMILES column) or convert them to numbers.")
+            self.args.log.write(f"\nx  The columns {text_columns} contain text, and CHECKML does not convert categorical variables (no one-hot encoding), so they can't be used as descriptors! Remove them from the CSV (CheckML accepts ONLY the names, target and descriptors used by the model, plus optional Set and SMILES/SMILES_SUFFIX columns) or convert them to numbers.")
             self.args.log.finalize()
             raise RobertError()
 
@@ -242,6 +255,13 @@ class checkml:
         # normal test_select()-based split when no such column/values are present
         test_points = self.get_user_defined_test_points(csv_df)
         Xy_data = prepare_sets(self,csv_df,csv_X,csv_y,test_points,self.args.names,None,None,None,BO_opt=(test_points is None))
+
+        n_training, n_descriptors = len(Xy_data['y_train']), len(csv_X.columns)
+        if n_descriptors > n_training:
+            self.args.log.write(
+                '\nx WARNING! More descriptors than training points.'
+                f'\n   {n_descriptors} descriptors are supplied for {n_training} training/CV points.'
+            )
 
         # saves database and model params in the /GENERATE/Best_model/No_PFI folder
         _ = self.save_generate(csv_df,Xy_data)
@@ -278,7 +298,7 @@ class checkml:
             options['ignore'].append('Set')
         verify(**options)
         predict(**options)
-        print('o  Starting REPORT module', flush=True)
+        print('o  Starting CheckML module', flush=True)
         done = report(**options)
         self._keep_results(getattr(done, 'results', {}))
 
@@ -291,17 +311,40 @@ class checkml:
         from robert._internal.checkml_results import write
         from robert._version import ROBERT_VERSION
         from checkml._version import __version__
-        self.checkml_version = __version__
-        self.results = next(iter(by_model.values()), {})
-        main = self.results.get('No PFI') or next(iter(self.results.values()), None)
-        for attribute in ('score_interpolation', 'score_boundary', 'score_available',
-                          'score_interpolation_available', 'score_boundary_available',
-                          'subscores', 'cv_test', 'warnings', 'pdf'):
-            setattr(self, attribute, getattr(main, attribute, None))
+        self.workdir_ = Path.cwd().resolve()
+        self._assign_results(by_model)
         if self.results:
             write(self.results)
             Path('CHECKML/software_versions.json').write_text(
                 json.dumps({'checkml': __version__, 'robert': ROBERT_VERSION}, indent=2), encoding='utf-8')
+
+    @classmethod
+    def from_results(cls, by_model, *, model_name=None, variant='No PFI', workdir=None):
+        """Expose an existing ROBERT evaluation without fitting or writing again."""
+        instance = cls.__new__(cls)
+        instance.workdir_ = Path(workdir).resolve() if workdir is not None else None
+        instance._assign_results(by_model, model_name=model_name, variant=variant)
+        return instance
+
+    def _assign_results(self, by_model, *, model_name=None, variant='No PFI'):
+        from checkml._version import __version__
+        self.checkml_version = __version__
+        self.model_results = by_model
+        selected = by_model.get(model_name) if model_name is not None else None
+        if selected is None and model_name is not None:
+            selected = next((variants for variants in by_model.values()
+                if any(getattr(result, 'model', None) == model_name for result in variants.values())), None)
+        if selected is None:
+            if model_name is not None and by_model:
+                raise ValueError(f'No CheckML results match model {model_name!r}.')
+            selected = next(iter(by_model.values()), {})
+        self.results = selected
+        self.variant = variant if variant in self.results else next(iter(self.results), variant)
+        main = self.results.get(self.variant)
+        for attribute in ('score_interpolation', 'score_boundary', 'score_available',
+                          'score_interpolation_available', 'score_boundary_available',
+                          'subscores', 'cv_test', 'warnings', 'pdf'):
+            setattr(self, attribute, getattr(main, attribute, None))
 
     def clean_eval(self):
         '''
@@ -315,11 +358,10 @@ class checkml:
 
     def resolve_eval_model(self):
         '''
-        Decide which model CHECKML will evaluate, and its hyperparameters. Priority order
-        (most specific/explicit first): an already-fitted model object (model_obj, Python API
-        only) -> a fitted model saved with joblib/pickle (model_file) -> a CSV naming a
-        scikit-learn class and its hyperparameters (model_params) -> the legacy eval_model
-        option (default 'MVL').
+        Resolve the model and hyperparameters from at most one explicit source:
+        model_obj (Python API), model_file (joblib/pickle), or model_params (CSV).
+        Multiple explicit sources stop the run with a corrective warning. If none
+        is supplied, use the legacy eval_model option (default 'MVL').
 
         A fitted model's own get_params() is read directly, so the user never has to retype
         hyperparameters by hand - only its class and hyperparameters are kept, since
@@ -330,6 +372,20 @@ class checkml:
         VERIFY/PREDICT load models the same way regardless of where the name came from) and
         returns the resolved hyperparameters dict.
         '''
+
+        sources = [name for name, supplied in (
+            ('model_obj', self.args.model_obj is not None),
+            ('model_file', bool(self.args.model_file)),
+            ('model_params', bool(self.args.model_params)),
+        ) if supplied]
+        if len(sources) > 1:
+            message = (
+                'Please provide only one of model_obj, model_file, or model_params. '
+                f'Conflicting options: {", ".join(sources)}. '
+                'Remove the extra options and try again.'
+            )
+            self.args.log.write('\nx  WARNING! ' + message)
+            raise RobertError(message)
 
         # deep=False: only the estimator's own constructor arguments - the default deep=True
         # also returns nested keys (i.e. 'kernel__k1' of a GP kernel or 'estimator__max_depth'
@@ -486,9 +542,10 @@ class checkml:
             return None
 
         test_points = csv_df.index[test_mask].tolist()
-        # (this sentence is detected by REPORT to hide the score, see print_score() in report.py)
+        # REPORT uses this recorded sentence to add the custom-partition notice.
         self.args.log.write(f"\no  Using the 'Set' column from the input CSV to select the test set ({len(test_points)} points) instead of an automatic split.")
-        self.args.log.write("\nx  WARNING! With a user-defined test set, the PDF report includes all the analyses but NOT the CheckML score, which is calibrated for CheckML's standard split. Remove the 'Set' column from the CSV to obtain a score.")
+        from checkml._split_protocol import user_set_notice
+        self.args.log.write('\nx  WARNING! ' + user_set_notice(self.args.type))
         return test_points
 
     def save_generate(self,csv_df,Xy_data):

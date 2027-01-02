@@ -1,0 +1,126 @@
+{
+  "file": "input.csv",
+  "run_date": "26 Dec 2026",
+  "run_time": "18:58:26",
+  "version": "1.0.0",
+  "page": 1,
+  "page_count": 10,
+  "section": "A",
+  "details_section": "B",
+  "model": "MVL",
+  "target": "Solubility",
+  "cv_points": 17,
+  "test_points": 4,
+  "descriptors": 6,
+  "tail_fraction": "20%",
+  "tail_points": 4,
+  "interpolation": {
+    "title": "Interpolation",
+    "subtitle": "Predictions within the training range",
+    "score": 0.0,
+    "maximum": 10,
+    "penalty_label": "Comparison with flawed models",
+    "penalty": -6.0,
+    "items": [
+      {
+        "label": "CV predictions",
+        "score": 0.0,
+        "maximum": 2
+      },
+      {
+        "label": "Test set predictions",
+        "score": 0.0,
+        "maximum": 2
+      },
+      {
+        "label": "Training vs. validation gap",
+        "score": 0.0,
+        "maximum": 2
+      },
+      {
+        "label": "CV vs. test gap",
+        "score": 1.3,
+        "maximum": 2
+      },
+      {
+        "label": "Prediction stability",
+        "score": 0.0,
+        "maximum": 2
+      }
+    ]
+  },
+  "boundary": {
+    "title": "Boundary robustness",
+    "subtitle": "Tests of extrapolation",
+    "score": 3.0,
+    "maximum": 10,
+    "items": [
+      {
+        "label": "Higher y values",
+        "hint": "Held out the {tail_points} highest {target} values ({share}).",
+        "score": 1.0,
+        "maximum": 4
+      },
+      {
+        "label": "Lower y values",
+        "hint": "Held out the {tail_points} lowest {target} values ({share}).",
+        "score": 2.0,
+        "maximum": 4
+      },
+      {
+        "label": "Descriptor space",
+        "hint": "Held out the points with the highest leverage.",
+        "score": 0.0,
+        "maximum": 2
+      }
+    ]
+  },
+  "split": [
+    {
+      "label": "Interpolation",
+      "difference_pct": 47.4,
+      "status": "Warning"
+    },
+    {
+      "label": "Higher y values",
+      "difference_pct": 15.8,
+      "status": "Unclear"
+    },
+    {
+      "label": "Lower y values",
+      "difference_pct": 36.8,
+      "status": "Warning"
+    },
+    {
+      "label": "Descriptor space",
+      "difference_pct": 14.7,
+      "status": "Pass"
+    }
+  ],
+  "cv": {
+    "label": "10 × 5-fold CV",
+    "fit_name": "Q²",
+    "fit": "-0.031",
+    "mae": "0.99",
+    "rmse": "1.4"
+  },
+  "test": {
+    "label": "Test set",
+    "fit_name": "R²",
+    "fit": "-2.7",
+    "mae": "1.6",
+    "rmse": "2.0"
+  },
+  "checkml_reference": "Citation pending",
+  "robert_doi": "10.1002/wcms.1733",
+  "plot": {
+    "type": "preview",
+    "image": "assets/Results_MVL_No_PFI.png"
+  },
+  "links": {
+    "interpolation": null,
+    "boundary": null,
+    "diagnostic": "https://checkml.readthedocs.io/en/latest/CheckML/cv_test_split.html",
+    "interpretation": null
+  }
+}

@@ -18,7 +18,11 @@ import json
 from decimal import Decimal, ROUND_HALF_UP
 from robert.utils import boundary_n_points, deserialize_model_params
 from robert._internal._errors import RobertError
-from robert._internal._metrics import finite_metric, score_protocol_available, sum_scores
+from checkml._documentation import SCORE_DOCS_URL, SCORE_DOCS_PAGES, score_docs_url
+from robert._internal._metrics import (
+    TRAIN_VALIDATION_GAP_WORST_RATIO, finite_metric, score_protocol_available,
+    sum_scores, train_validation_gap,
+)
 
 
 title_no_pfi = 'No PFI (standard descriptor filter):'
@@ -149,13 +153,16 @@ def get_metrics(file,suffix,spacing):
 
             summary.append(f'{spacing}{line[8:]}')
 
-    summary = ''.join(summary)
+    # Explicit block spacing avoids <pre> line-height and superscript baselines
+    # creating unequal gaps between the CV and test metric lines.
+    summary = [line.strip().replace('<sup>', '<sup style="line-height:0;">')
+               for line in summary if line.strip()]
+    rows = ''.join(
+        f'<div style="margin:0; padding-top:{"2pt" if index else "0"}; line-height:1.35;">{line}</div>'
+        for index,line in enumerate(summary)
+    )
+    return f'<div style="font-size:10.5px; line-height:1.35; margin:0; text-align:left;">{rows}</div>'
 
-    column = f"""
-    <pre style="text-align: justify; margin-top: 10px;">{summary}</pre>
-    """
-
-    return column
 
 
 def get_boundary_metrics(data_score,suffix,spacing):
@@ -494,120 +501,121 @@ def extrapolation_limitation(model_name):
     return None
 
 
-def get_col_score(score_info,data_score,suffix,col,spacing):
+def score_track_html(score, *, maximum=10, available=True, color=None, height=12):
+    """Proportional score track with a black edge and grey integer markers."""
+    from robert._internal.checkml_score import checkml_score_color
+
+    available = available and finite_metric(score)
+    value = max(0.0, min(float(maximum), float(score))) if available else 0.0
+    label = f'{value:.1f} out of {maximum:g}' if available else 'Score not available'
+    color = color or checkml_score_color(value * 10 / maximum, 'hex')
+    fill = (f'<span style="display:block; width:{value * 100 / maximum:.3f}%; '
+            f'height:100%; position:relative; z-index:1; background:{color};"></span>') if available else ''
+    ticks = ''.join(
+        f'<span aria-hidden="true" style="position:absolute; left:{integer * 100 / maximum:.3f}%; '
+        'top:0; bottom:0; border-left:1px solid #cbd2dc;"></span>'
+        for integer in range(1, int(maximum))
+    )
+    return (
+        f'<span role="img" aria-label="{label}" style="display:block; position:relative; '
+        f'box-sizing:border-box; width:100%; height:{height}px; overflow:hidden; '
+        'border:1px solid #000000; border-radius:2px; background:#e7e9ef;">'
+        f'{ticks}{fill}</span>'
+    )
+
+
+def subscore_colors(score, maximum):
+    """Use the same fraction bands and muted colors as the web sub-score panels."""
+    if not finite_metric(score):
+        return '#94a3b8', '#64748b'
+    fraction = max(0.0, min(1.0, float(score) / maximum))
+    if fraction < 0.25:
+        return '#c56666', '#9e3a3a'
+    if fraction < 0.5:
+        return '#c5c57d', '#6f6f2c'
+    if fraction < 0.75:
+        return '#94b5c9', '#4f7087'
+    return '#9ba5e3', '#4a5596'
+
+
+def score_bar_html(score, *, available=True, width='100%', compact=False):
+    """Render a decimal total score, retaining the original first-page footprint."""
+    height, margin, top = (22, '8px 0 0', 2) if compact else (45, '7px 0 -13px', 5)
+    track = score_track_html(score, available=available)
+    return (
+        f'<span style="display:inline-block; vertical-align:top; position:relative; '
+        f'box-sizing:border-box; width:{width}; height:{height}px; margin:{margin}; line-height:0;">'
+        f'<span style="position:absolute; left:0; right:0; top:{top}px;">{track}</span></span>'
+    )
+
+
+def get_col_score(score_info,data_score,suffix,col,spacing,*,column_width=313.2,show_separator=True):
+    """Section A metadata; cumulative totals are shown below the sub-scores.
+
+    Existing arguments remain accepted for callers of this internal helper.
     """
-    Gather the information regarding the score of the model, for the Interpolation (left)
-    or Boundary robustness (right) column
-    """
-
-    part_line_format = f'<p style="text-align: justify; margin-top: 1px; margin-bottom: 0px;">{spacing}'
-
-    score_key = 'interp_score' if col == 'interpolation' else 'extrap_score'
-    score_val = data_score.get(f'{score_key}_{suffix}', 0)
-    # the number itself is uncalibrated for a non-standard CV/test split (see score_available_
-    # {suffix} in calc_score()) just like the bar/tier label below it (see score_gray_N.jpg in
-    # print_score()) - shown as N/A instead of a real-looking number that could be misread as a
-    # trustworthy score
-    score_display = score_val if score_protocol_available(data_score, suffix) and finite_metric(score_val) else 'N/A'
-    score_title = f'''&nbsp;&nbsp;·&nbsp;&nbsp;Score  {score_display}'''
-
     if col == 'interpolation':
-        caption = f'{spacing}Interpolation{score_title}'
-        partitions_ratio = data_score['proportion_ratio_print'].split()[-1]
-        model_line = _score_model_line(data_score['ML_model'], partitions_ratio, spacing)
+        ratio = data_score['proportion_ratio_print'].split()[-1]
+        model_line = _score_model_line(data_score['ML_model'],ratio,spacing,column_width)
+        model_line = model_line.replace('margin-top:-10px;', 'margin-top:0;')
+        points = (
+            f"Points = {data_score[f'total_points_{suffix}']} "
+            f"(CV: {data_score[f'cv_points_{suffix}']}, test: {data_score[f'test_points_{suffix}']})"
+            f" &middot; Descript. = {data_score[f'points_descp_ratio_{suffix}'].split(':')[-1]}"
+        )
+        return (
+            '<div style="margin-bottom:12px;">'
+            '<div style="font-weight:bold; line-height:18px; margin-bottom:4px;">Interpolation</div>'
+            f'{model_line}<div style="line-height:18px;">{points}</div></div>'
+        )
 
-        column = f"""<p style="margin-top:-18px;"><span style="font-weight:bold;">{caption}</span></p>
-        {model_line}
-        {part_line_format}Points = {data_score[f'total_points_{suffix}']} (CV: {data_score[f'cv_points_{suffix}']}, test: {data_score[f'test_points_{suffix}']})&nbsp;&nbsp;·&nbsp;&nbsp;Descript. = {data_score[f'points_descp_ratio_{suffix}'].split(':')[-1]}</p>
-        <p style="margin-top: 4px;">{score_info}
-        <p style="margin-bottom: 18px;"></p>
-        """
-
-    else:
-        # single shared padding-left (not leading nbsp) so the caption, the description text
-        # (even once it wraps to a 2nd line) and the score bar all start at the same left edge
-        indent = f'padding-left: {BOUNDARY_INDENT};' if spacing else ''
-
-        # 2nd line (mirrors interpolation's "Points(...):descriptors" line so both score bars
-        # sit at the same height) - reports how many points fall in the bottom/top 20% (Low/
-        # High) folds that the boundary robustness score is actually computed from, out of the
-        # total. Uses total_points (train+validation+test), since the Low/High sorted CV is
-        # run over the whole dataset (see sort_n_load()), not just the train+validation pool.
-        total_points = data_score.get(f'total_points_{suffix}')
-        extreme_line = ''
-        if total_points:
-            # same rule used to build the Low/High partitions (20%, min. 4 points - see
-            # boundary_n_points() in utils.py)
-            fold_points = boundary_n_points(total_points)
-            extreme_line = f'Points in each 20% high/low folds = {fold_points}'
-
-        # Draw one out-of-flow rule from this heading down through the extrapolation row and
-        # callouts. It shares the callout border's x position and cannot change column sizing.
-        column = f"""<div style="position:relative; {indent} box-sizing: border-box;">
-        <span aria-hidden="true" style="position:absolute; left:-18px; top:0; width:1.5px; height:315px; background:#999999; border-radius:1px; pointer-events:none;"></span>
-        <p style="margin-top:-18px;"><span style="font-weight:bold;">Boundary robustness{score_title}</span></p>
-        <p style="margin-top: -10px; margin-bottom: 0px;">Full details in Section B</p>
-        <p style="margin-top: 1px; margin-bottom: 0px;">{extreme_line}</p>
-        <p style="margin-top: 4px;">{score_info}
-        <p style="margin-bottom: 18px;"></p>
-        </div>
-        """
-
-    return column
+    total_points = data_score.get(f'total_points_{suffix}')
+    extreme_line = (f'Points in each 20% high/low folds = {boundary_n_points(total_points)}'
+                    if total_points else '')
+    return (
+        '<div style="margin-bottom:12px;">'
+        '<div style="font-weight:bold; line-height:18px; margin-bottom:4px;">Boundary robustness</div>'
+        '<div style="line-height:18px;">Full details in Section B</div>'
+        f'<div style="line-height:18px;">{extreme_line}</div></div>'
+    )
 
 
-def _score_model_line(model_name, partitions_ratio, spacing):
+def _score_model_line(model_name, partitions_ratio, spacing, available=313.2):
     """Keep the first-page model summary in its existing 18px-high row."""
     from html import escape, unescape
-    from weasyprint.css.properties import INITIAL_VALUES
-    from weasyprint.text.line_break import Layout, line_size
+    from reportlab.pdfbase.pdfmetrics import stringWidth
 
     text = f'Model = {model_name}\u00a0\u00a0\u00b7\u00a0\u00a0CV:test = {partitions_ratio}'
-    # Match css_content's fonts and measure with the PDF renderer's own Pango
-    # layout. Character counts or another font's metrics miss fallback glyphs.
-    style = INITIAL_VALUES.copy()
-    style.update(font_family=('Helvetica', 'Arial', 'sans-serif'), font_size=12)
-    layout = Layout(None, style)
-    layout.set_text(unescape(spacing) + text)
-    width, _ = line_size(layout.get_first_line()[0], style)
+    # HTML is retained for debug/legacy consumers. Production report pages use
+    # ReportLab's own layout and bundled fonts, without Pango/GLib.
+    width = stringWidth(unescape(spacing) + text, 'Helvetica', 12)
     # Half of the A4 content width (also used by the Section A score bars).
-    available = 313.2
     font_size = 12 if width <= available else int(12 * (available - 2) / width * 10) / 10
     return (f'<p style="text-align:left; margin-top:-10px; margin-bottom:0px; '
             f'font-size:{font_size:g}px; line-height:18px; white-space:nowrap;">'
             f'{spacing}{escape(text)}</p>')
 
 
+def _compact_score_badge(data_score, suffix, value, maximum):
+    """Decimal Section B badge with the same adaptive fill as page one."""
+    available = score_protocol_available(data_score,suffix) and finite_metric(value)
+    label = f'{value:.1f} / {maximum}' if available else '<span style="color:#64748b;">N/A</span>'
+    fill,_ = subscore_colors(value,maximum)
+    track = score_track_html(value,maximum=maximum,available=available,color=fill,height=6)
+    return label, (
+        '<span style="display:inline-block; width:38px; height:6px; '
+        f'vertical-align:middle; line-height:0;">{track}</span>'
+    )
+
+
 def score_badge_2(self,data_score,suffix,score_val):
-    '''
-    Returns (label, icon_path) for a 0-2 Section B sub-metric badge - the real score and its
-    colored bar normally, or "N/A" with a grayscale version of that SAME real bar (score_val
-    still picks which of the 3 fill patterns - 0, 1 or 2 - score_w_2_gray_N.jpg to use) when this
-    run's score isn't calibrated for (non-standard CV/test split - see score_available_{suffix}
-    in calc_score()). The underlying metric (Scaled RMSE, R2, etc.) is still real and shown
-    either way - only the 0-2 conversion's colored/labeled presentation is grayed out here, since
-    its thresholds assume the standard 10x repeated 5-fold CV / ~20% test split
-    '''
-
-    if not finite_metric(score_val):
-        return 'N/A', f'{self._posix_uri(self.args.path_icons)}/score_w_2_gray_0.jpg'
-    score_val_badge = int(float(Decimal(str(score_val)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)))
-    if not score_protocol_available(data_score, suffix):
-        return 'N/A',f'{self._posix_uri(self.args.path_icons)}/score_w_2_gray_{score_val_badge}.jpg'
-    return f'{score_val:.1f} / 2',f'{self._posix_uri(self.args.path_icons)}/score_w_2_{score_val_badge}.jpg'
+    """Return a numeric label and compact adaptive HTML bar on a 0-2 scale."""
+    return _compact_score_badge(data_score,suffix,score_val,2)
 
 
-def score_badge_1(self, data_score, suffix, score_val):
-    """Return a 0-1 badge using the existing 0-2 bar artwork at double scale."""
-    if not finite_metric(score_val):
-        return 'N/A', f'{self._posix_uri(self.args.path_icons)}/score_w_2_gray_0.jpg'
-    score_val = max(0.0, min(1.0, float(score_val or 0)))
-    bar_value = score_val * 2
-    bar_badge = int(float(Decimal(str(bar_value)).quantize(Decimal('1'), rounding=ROUND_HALF_UP)))
-    icon_dir = self._posix_uri(self.args.path_icons)
-    if not score_protocol_available(data_score, suffix):
-        return 'N/A', f'{icon_dir}/score_w_2_gray_{bar_badge}.jpg'
-    return f'{score_val:.1f} / 1', f'{icon_dir}/score_w_2_{bar_badge}.jpg'
+def score_badge_1(self,data_score,suffix,score_val):
+    """Return a numeric label and compact adaptive HTML bar on a 0-1 scale."""
+    return _compact_score_badge(data_score,suffix,score_val,1)
 
 
 SCORE_INFO_SCHEME = 'checkml-info:'
@@ -623,35 +631,10 @@ DELTA_MCC_INFO = 'Reward - absolute ΔMCC: +2 if ≤ 0.15, +1 at 0.30, 0 if ≥ 
 COMBINED_SCORE_INFO = 'Final score = reward + penalty, bounded to 0-2.'
 NO_PENALTY_INFO = 'No additional penalty; the reward is the final score.'
 
-# CheckML score documentation. Every tab of the page has a direct link (#slug of the tab
-# label, see docs/_static/tab_links.js), used to send each report item to its own tab.
-# If a tab label changes in docs/CheckML/score.rst, its slug here has to change too.
-SCORE_DOCS_URL = 'https://checkml.readthedocs.io/en/latest/CheckML/score.html'
-SCORE_DOCS_TABS = {
-    'warnings': 'list-of-warnings',
-    'cv_test_split': 'cv-test-split-diagnostic',
-    'calculation': 'how-is-the-score-calculated',
-    'interpolation': 'interpolation-0-to-10',
-    'flawed': '1-model-vs-flawed-models',
-    'cv_test': '2-3-cv-and-test-predictions',
-    'gap_diff': '4-5-train-validation-and-cv-test-comparisons',
-    'stability': '6-prediction-stability',
-    'boundary': 'boundary-robustness-0-to-10-for-regression-only',
-    'sorted_cv': '1a-and-2a-sorted-cv-rmse',
-    'spearman': '1b-and-2b-spearman-rank',
-    'degradation': '1c-and-2c-degradation-ratio',
-    'applicability': '3-applicability-domain-leverage',
-}
 
-
-def score_docs_url(tab=None):
-    """Link to the CheckML score documentation, opened at a specific tab when given."""
-    return f'{SCORE_DOCS_URL}#{SCORE_DOCS_TABS[tab]}' if tab else SCORE_DOCS_URL
-
-
-def docs_heading(text, tab):
-    """Section B item heading that links to its own tab of the CheckML score documentation."""
-    return (f'<a href="{score_docs_url(tab)}" style="color:#1f4e85; text-decoration:underline;">'
+def docs_heading(text, section):
+    """Section B item heading linked to its own documentation heading."""
+    return (f'<a href="{score_docs_url(section)}" style="color:#1f4e85; text-decoration:underline;">'
             f'{text}</a>')
 
 
@@ -731,13 +714,13 @@ def adv_flawed(suffix,data_score,spacing,pred_type):
         flaw_result = ('CV MCC is 0: a -2 penalty is applied to every applicable flawed-model '
                        'test, regardless of its result.')
     elif score_flawed == 0:
-        flaw_result = f'The model predicts right for the right reasons.'
+        flaw_result = 'No scored flawed-model penalties. Check the unscored baselines separately.'
     else:
         flaw_result = f'Warning! The model probably has important flaws.'
 
-    # 4 VERIFY tests for regression (y-mean, y-shuffle, onehot, cluster); classification skips
-    # the cluster test (N/A - see cluster_test() in verify.py), so only 3 are actually scored
-    min_score = -8 if pred_type == 'reg' else -6
+    # y-shuffle, onehot and cluster are scored; classification skips cluster.
+    # Constant (y-mean/majority), linear and X-shuffle baselines never incur a penalty.
+    min_score = -6 if pred_type == 'reg' else -4
 
     # adds a bit more space if there is no test set
     score_adv_flawed = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
@@ -746,11 +729,14 @@ def adv_flawed(suffix,data_score,spacing,pred_type):
     zero_rule = ('<br>If original CV MCC = 0: -2 per applicable test, regardless of its result.'
                  if pred_type == 'clas' else
                  '<br>Undefined relative degradation (original CV = 0) is omitted.')
+    control_info = ('<br>Five-seed controls: mean metric; error bars = +/-1 sample SD.'
+                    if data_score.get(f'randomization_controls_{suffix}') is not None else '')
     info = score_info_icon(f'Scoring from {min_score} to 0<br>Penalty per applicable test, from the {degradation} vs the original CV:'
                            '<br>0 if ≥ 45%, -1 at 30%, -2 if ≤ 15% (linear).'
                            '<br>Final score = sum of the applicable penalties; no rewards.'
-                           '<br>N/A tests are omitted.' + zero_rule)
-    score_label = f'{score_flawed:.1f} / 0' if finite_metric(score_flawed) and score_protocol_available(data_score, suffix) else 'N/A'
+                           '<br>N/A tests are omitted. Constant, linear and X-shuffle baselines are not scored.'
+                           + control_info + zero_rule)
+    score_label = f'{score_flawed:.1f} / 0' if finite_metric(score_flawed) and score_protocol_available(data_score, suffix) else '<span style="color:#64748b;">N/A</span>'
     column = f"""
     <p style="text-align: justify; margin-top: 0px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('1. Model vs "flawed" models','flawed')}</span> &nbsp;({score_label}) {info}</p>
     {score_adv_flawed}{flaw_result}</p>
@@ -771,7 +757,7 @@ def adv_predict(self,suffix,data_score,spacing,pred_type):
     cv_type = data_score.get(f"cv_type_{suffix}", "10x 5-fold CV")
 
     if pred_type == 'reg':
-        score_label,predict_image = score_badge_2(self,data_score,suffix,score_predict)
+        score_label,predict_bar = score_badge_2(self,data_score,suffix,score_predict)
         metric_type = ['Scaled RMSE','Q<sup>2</sup>']  # R2 of the CV predictions (see abbreviations)
         scaled_rmse_cv = data_score.get(f'scaled_rmse_cv_{suffix}', 0)
         r2_cv = data_score.get(f'r2_cv_{suffix}', 0)
@@ -783,7 +769,7 @@ def adv_predict(self,suffix,data_score,spacing,pred_type):
         init_sep = f'<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}'
         score_adv_pred = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
         info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}')
-        column = f"""{init_sep}<span style="font-weight:bold;">{docs_heading('2. CV predictions of the model','cv_test')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{predict_image}" alt="score" style="width: 13%">) {info}</p>
+        column = f"""{init_sep}<span style="font-weight:bold;">{docs_heading('2. CV predictions of the model','cv')}</span> &nbsp;({score_label} &nbsp;{predict_bar}) {info}</p>
         {score_adv_pred}{predict_result}</p>
         """
         return column
@@ -794,7 +780,7 @@ def adv_predict(self,suffix,data_score,spacing,pred_type):
         mcc_cv = data_score.get(f'r2_cv_{suffix}', 0)
         display_score = score_predict
 
-        score_label,predict_image = score_badge_2(self,data_score,suffix,display_score)
+        score_label,predict_bar = score_badge_2(self,data_score,suffix,display_score)
         metric_type = ['MCC']
         predict_result = f'{metric_type[0]} ({cv_type}) = {mcc_cv}.'
         thres_line = f'{MCC_INFO}<br>{NO_PENALTY_INFO}'
@@ -802,7 +788,7 @@ def adv_predict(self,suffix,data_score,spacing,pred_type):
         init_sep = f'<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}'
         score_adv_pred = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
         info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}')
-        column = f"""{init_sep}<span style="font-weight:bold;">{docs_heading('2. CV predictions of the model','cv_test')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{predict_image}" alt="score" style="width: 13%">) {info}</p>
+        column = f"""{init_sep}<span style="font-weight:bold;">{docs_heading('2. CV predictions of the model','cv')}</span> &nbsp;({score_label} &nbsp;{predict_bar}) {info}</p>
         {score_adv_pred}{predict_result}</p>
         """
         return column
@@ -816,7 +802,7 @@ def adv_test(self,suffix,data_score,spacing,pred_type):
     score_test = data_score.get(f'test_score_combined_{suffix}', 0)
 
     if pred_type == 'reg':
-        score_label,test_image = score_badge_2(self,data_score,suffix,score_test)
+        score_label,test_bar = score_badge_2(self,data_score,suffix,score_test)
         metric_type = ['Scaled RMSE','R<sup>2</sup>']
         predict_result = f'{metric_type[0]} (test set) = {data_score.get(f"scaled_rmse_test_{suffix}", 0)}%.'
         predict_result += f'<br>{spacing}{metric_type[1]} (test set) = {data_score.get(f"r2_test_{suffix}", 0)}.'
@@ -824,7 +810,7 @@ def adv_test(self,suffix,data_score,spacing,pred_type):
                       f'<br>{COMBINED_SCORE_INFO}')
         score_adv_cv = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
         info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}')
-        column = f"""<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Test set predictions','cv_test')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{test_image}" alt="score" style="width: 13%">) {info}</p>
+        column = f"""<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Test set predictions','test')}</span> &nbsp;({score_label} &nbsp;{test_bar}) {info}</p>
         {score_adv_cv}{predict_result}</p>
         """
         return column
@@ -835,14 +821,14 @@ def adv_test(self,suffix,data_score,spacing,pred_type):
         test_mcc = data_score.get(f"r2_test_{suffix}", 0)
         display_score = score_test
 
-        score_label,test_image = score_badge_2(self,data_score,suffix,display_score)
+        score_label,test_bar = score_badge_2(self,data_score,suffix,display_score)
         metric_type = ['MCC']
         predict_result = f'{metric_type[0]} (test set) = {test_mcc}.'
         thres_line = f'{MCC_INFO}<br>{NO_PENALTY_INFO}'
 
         score_adv_cv = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
         info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}')
-        column = f"""<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Test set predictions','cv_test')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{test_image}" alt="score" style="width: 13%">) {info}</p>
+        column = f"""<p style="text-align: justify; margin-top: 17px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Test set predictions','test')}</span> &nbsp;({score_label} &nbsp;{test_bar}) {info}</p>
         {score_adv_cv}{predict_result}</p>
         """
         return column
@@ -857,7 +843,7 @@ def adv_diff_test(self,suffix,data_score,spacing,pred_type):
     if pred_type == 'reg':
         # Regression: use diff_scaled_rmse_score
         score_diff_test = data_score.get(f'diff_scaled_rmse_score_{suffix}', 0)
-        score_label,diff_test_image = score_badge_2(self,data_score,suffix,score_diff_test)
+        score_label,diff_test_bar = score_badge_2(self,data_score,suffix,score_diff_test)
 
         diff_result = f'RMSE in test is {round(data_score[f"factor_scaled_rmse_{suffix}"],2)}*scaled RMSE (CV).'
 
@@ -865,7 +851,7 @@ def adv_diff_test(self,suffix,data_score,spacing,pred_type):
     else:
         # Classification: use diff_mcc_score instead
         score_diff_test = data_score.get(f'diff_mcc_score_{suffix}', 0)
-        score_label,diff_test_image = score_badge_2(self,data_score,suffix,score_diff_test)
+        score_label,diff_test_bar = score_badge_2(self,data_score,suffix,score_diff_test)
 
         # Calculate the absolute difference between CV MCC and test MCC
         mcc_cv = data_score.get(f'r2_cv_{suffix}', 0)
@@ -878,7 +864,7 @@ def adv_diff_test(self,suffix,data_score,spacing,pred_type):
 
     score_adv_diff = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
     info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}<br>{NO_PENALTY_INFO}')
-    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('5. CV vs test consistency','gap_diff')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{diff_test_image}" alt="CheckML Score" style="width: 13%">) {info}</p>
+    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('5. CV vs. test gap','cv_vs_test')}</span> &nbsp;({score_label} &nbsp;{diff_test_bar}) {info}</p>
     {score_adv_diff}<i>Relative differences in values from sections 2 and 3.</i><br>
     {spacing}{diff_result}</p>
     """
@@ -913,7 +899,7 @@ def adv_cv_sd(self,suffix,data_score,spacing,pred_type='reg'):
     # never populate this key and crash here instead of falling back like every other facet
     # ((a)/(b) below already use .get(...,0))
     score_cv_sd = data_score.get(f'cv_sd_score_{suffix}', 0)
-    score_label,cv_r2_image = score_badge_2(self,data_score,suffix,score_cv_sd)
+    score_label,cv_r2_bar = score_badge_2(self,data_score,suffix,score_cv_sd)
 
     if pred_type == 'reg':
         y_range_covered = _metric_display(data_score.get(f"cv_range_cov_{suffix}",0)*100)
@@ -961,7 +947,7 @@ def adv_cv_sd(self,suffix,data_score,spacing,pred_type='reg'):
 
     score_adv_pred = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
     info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}')
-    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('6. Prediction stability','stability')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{cv_r2_image}" alt="CheckML Score" style="width: 13%">) {info}</p>
+    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('6. Prediction stability','stability')}</span> &nbsp;({score_label} &nbsp;{cv_r2_bar}) {info}</p>
     {score_adv_pred}{cv_sd_result}</p>
     """
 
@@ -975,18 +961,21 @@ def adv_train_val_gap(self,suffix,data_score,spacing,pred_type='reg'):
     training fit, both averaged over all the folds and repeats of the CV (a large gap indicates
     the model memorizes its training splits instead of generalizing to held-out points).
 
-    Classification uses the same ΔMCC-based comparison as item 5's CV-vs-test consistency
+    Classification uses the same ΔMCC-based comparison as item 5's CV vs. test gap
     check (see adv_diff_test()), applied to train-infold vs CV instead of CV vs test.
     """
 
     score_gap = data_score.get(f'train_val_gap_score_{suffix}', 0)
-    score_label,gap_image = score_badge_2(self,data_score,suffix,score_gap)
+    score_label,gap_bar = score_badge_2(self,data_score,suffix,score_gap)
 
     if pred_type == 'reg':
         scaled_trainfit = data_score.get(f'scaled_rmse_trainfit_{suffix}')
         factor_trainfit = data_score.get(f'factor_trainfit_{suffix}')
 
-        if scaled_trainfit is None:
+        if data_score.get(f'near_zero_training_gap_{suffix}', False):
+            gap_result = ('Ratio: N/A. Training error is approximately zero while '
+                          'CV RMSE remains substantial.')
+        elif scaled_trainfit is None or not finite_metric(factor_trainfit):
             gap_result = 'Not available.'
         else:
             gap_result = f'Validation is {round(factor_trainfit,2)}*train RMSE.'
@@ -1004,7 +993,7 @@ def adv_train_val_gap(self,suffix,data_score,spacing,pred_type='reg'):
 
     score_adv_gap = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
     info = score_info_icon(f'Scoring from 0 to 2<br>{thres_line}<br>{NO_PENALTY_INFO}')
-    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('4. Train vs validation gap','gap_diff')}</span> &nbsp;({score_label} &nbsp;<img src="file:///{gap_image}" alt="CheckML Score" style="width: 13%">) {info}</p>
+    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('4. Train vs validation gap','train_val_gap')}</span> &nbsp;({score_label} &nbsp;{gap_bar}) {info}</p>
     {score_adv_gap}{gap_result}</p>
     """
 
@@ -1034,7 +1023,7 @@ def adv_sorted_cv_low(self, suffix, data_score, spacing):
 
 
 def _adv_boundary_extreme(self, suffix, data_score, spacing, side, section, label,
-                          sorted_label, sorted_image, scaled_rmse, crossing):
+                          sorted_label, sorted_bar, scaled_rmse, crossing):
     """Build a parent heading and three score rows for one target-value boundary."""
     spearman = data_score.get(f'spearman_{side}_{suffix}')
     spearman_score = data_score.get(f'spearman_score_{side}_{suffix}', 0)
@@ -1042,8 +1031,8 @@ def _adv_boundary_extreme(self, suffix, data_score, spacing, side, section, labe
     ratio_range = data_score.get(f'range_ratio_{side}_{suffix}')
     degradation_ratio = data_score.get(f'degradation_ratio_{side}_{suffix}')
     degradation_score = data_score.get(f'degradation_score_{side}_{suffix}', 0)
-    rank_label, rank_image = score_badge_1(self, data_score, suffix, spearman_score)
-    degradation_label, degradation_image = score_badge_1(self, data_score, suffix, degradation_score)
+    rank_label, rank_bar = score_badge_1(self, data_score, suffix, spearman_score)
+    degradation_label, degradation_bar = score_badge_1(self, data_score, suffix, degradation_score)
 
     rank_text = 'Not available.' if spearman is None else f'Spearman rank coefficient ({side.title()}) = {spearman}.'
     if ratio_sd is not None and ratio_range is not None:
@@ -1064,11 +1053,11 @@ def _adv_boundary_extreme(self, suffix, data_score, spacing, side, section, labe
     degradation_info = score_info_icon('Scoring from 0 to 1<br>Ratio = extreme 20% scaled RMSE / its remaining 80% scaled RMSE.'
                                       '<br>Reward: +1 if \u2264 1.5x, +0.5 at 1.625x, 0 if \u2265 1.75x (linear).'
                                       f'<br>{NO_PENALTY_INFO}')
-    sorted_row = f"""<p style="text-align: justify; margin-top: 0; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}a. Predictions','sorted_cv')}</u> &nbsp;({sorted_label} &nbsp;<img src="file:///{sorted_image}" alt="CheckML Score" style="width: 13%">) {sorted_info}</p>
+    sorted_row = f"""<p style="text-align: justify; margin-top: 0; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}a. Predictions','sorted_cv')}</u> &nbsp;({sorted_label} &nbsp;{sorted_bar}) {sorted_info}</p>
     <p style="text-align: justify; margin-top: 3px; margin-bottom: 0;">{spacing}Scaled RMSE ({side_name}) = {scaled_rmse}%.<br>{spacing}Beyond training range ({side_name}) = {_metric_display(crossing*100)}%.</p>"""
-    rank_row = f"""<p style="text-align: justify; margin-top: {detail_spacing}px; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}b. Spearman rank','spearman')}</u> &nbsp;({rank_label} &nbsp;<img src="file:///{rank_image}" alt="CheckML Score" style="width: 13%">) {rank_info}</p>
+    rank_row = f"""<p style="text-align: justify; margin-top: {detail_spacing}px; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}b. Spearman rank','spearman')}</u> &nbsp;({rank_label} &nbsp;{rank_bar}) {rank_info}</p>
     <p style="text-align: justify; margin-top: 3px; margin-bottom: 0;">{spacing}{rank_text}</p>"""
-    degradation_row = f"""<p style="text-align: justify; margin-top: {detail_spacing}px; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}c. Degradation ratio','degradation')}</u> &nbsp;({degradation_label} &nbsp;<img src="file:///{degradation_image}" alt="CheckML Score" style="width: 13%">) {degradation_info}</p>
+    degradation_row = f"""<p style="text-align: justify; margin-top: {detail_spacing}px; margin-bottom: 0;">{spacing}<u>{docs_heading(f'{section}c. Degradation ratio','degradation')}</u> &nbsp;({degradation_label} &nbsp;{degradation_bar}) {degradation_info}</p>
     <p style="text-align: justify; margin-top: 3px; margin-bottom: 0;">{spacing}{degradation_text}</p>"""
     return [parent + sorted_row, rank_row, degradation_row]
 
@@ -1082,17 +1071,19 @@ def adv_applicability_domain(self,suffix,data_score,spacing):
     """
 
     score_ad = data_score.get(f'applicability_domain_score_{suffix}', 0)
-    score_label,ad_image = score_badge_2(self,data_score,suffix,score_ad)
+    score_label,ad_bar = score_badge_2(self,data_score,suffix,score_ad)
     scaled_rmse_ad = data_score.get(f'scaled_rmse_ad_{suffix}')
 
-    if scaled_rmse_ad is None:
+    if data_score.get(f'leverage_unavailable_reason_{suffix}'):
+        ad_result = 'N/A. The reference descriptor design is rank-saturated.'
+    elif not finite_metric(scaled_rmse_ad):
         ad_result = 'Not available.'
     else:
         ad_result = f'Scaled RMSE (high-leverage 20%) = {scaled_rmse_ad}%.'
 
     score_adv_ad = f'<p style="text-align: justify; margin-top: 3px; margin-bottom: 0px;">{spacing}'
     info = score_info_icon(f'Scoring from 0 to 2<br>{SCALED_RMSE_INFO}<br>{NO_PENALTY_INFO}')
-    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Applic. domain (leverage)','applicability')}</span>&nbsp;<span style="white-space:nowrap;">({score_label} &nbsp;<img src="file:///{ad_image}" alt="CheckML Score" style="width: 13%">)&nbsp;{info}</span></p>
+    column = f"""<p style="text-align: justify; margin-top: 20px; margin-bottom: 0px;">{spacing}<span style="font-weight:bold;">{docs_heading('3. Applic. domain (leverage)','applicability')}</span>&nbsp;<span style="white-space:nowrap;">({score_label} &nbsp;{ad_bar})&nbsp;{info}</span></p>
     {score_adv_ad}{ad_result}</p>
     """
 
@@ -1297,13 +1288,17 @@ def calc_score(dat_files,suffix,pred_type,data_score):
     Calculates the Interpolation and Boundary robustness scores (independent, 0-10 each)
     '''
 
+    from checkml._split_protocol import uses_user_set
+    if uses_user_set():
+        data_score[f'user_defined_set_{suffix}'] = True
+        data_score[f'score_calibrated_{suffix}'] = False
     data_score = get_predict_scores(dat_files['PREDICT'],suffix,pred_type,data_score)
 
     data_score = get_verify_scores(dat_files['VERIFY'],suffix,pred_type,data_score)
 
     if pred_type == 'reg':
         # Interpolation: flawed-model gate + CV + test + train-vs-validation gap +
-        # CV-vs-test consistency + avg SD (max 10: 5 sub-points x 0/2, flawed only subtracts)
+        # CV vs. test gap + avg SD (max 10: 5 sub-points x 0/2, flawed only subtracts)
         interp_score = data_score.get(f'flawed_mod_score_{suffix}', 0) \
                 + data_score.get(f'cv_score_combined_{suffix}', 0) + data_score.get(f'test_score_combined_{suffix}', 0) \
                 + data_score.get(f'train_val_gap_score_{suffix}', 0) + data_score.get(f'diff_scaled_rmse_score_{suffix}', 0) \
@@ -1358,6 +1353,24 @@ def calc_score(dat_files,suffix,pred_type,data_score):
 
         data_score[f'interp_score_{suffix}'] = interp_score
         data_score[f'extrap_score_{suffix}'] = extrap_score
+
+    # The calibrated protocol fixes the evaluation seed as well as CV and splitting.
+    # Saved model metadata takes precedence over a CLI record (including Python-API runs).
+    seed = data_score.get(f'seed_{suffix}')
+    if seed is None:
+        command = next((line for line in dat_files['PREDICT'] if 'Command line used in' in line), '')
+        match = re.search(r"--seed(?:\s+|=)[\"']?(-?\d+)", command)
+        seed = int(match.group(1)) if match else 0
+    data_score[f'seed_{suffix}'] = int(seed)
+    standard_split = 'even' if pred_type == 'reg' else 'stratified'
+    split = str(data_score.get(f'partition_type_{suffix}', 'auto')).lower()
+    if seed != 0:
+        data_score[f'score_calibrated_{suffix}'] = False
+    if (not data_score.get(f'user_defined_set_{suffix}', False)
+            and split not in ('', 'auto', standard_split)):
+        data_score[f'score_available_{suffix}'] = False
+        data_score[f'score_unavailable_reason_{suffix}'] = (
+            data_score.get(f'score_unavailable_reason_{suffix}') or 'split')
 
     protocol_available = data_score.get(f'score_available_{suffix}', True)
     data_score[f'score_protocol_available_{suffix}'] = protocol_available
@@ -1416,6 +1429,10 @@ def get_verify_scores(dat_verify,suffix,pred_type,data_score):
     unclear_tests = 0
     sorted_cv_score = 0
     data_score.pop(f'flawed_zero_mcc_{suffix}', None)
+    from robert._internal._randomization import read_control_summary
+    controls = read_control_summary(dat_verify, suffix)
+    if controls is not None:
+        data_score[f'randomization_controls_{suffix}'] = controls
     for i,line in enumerate(dat_verify):
         # set starting points for No PFI and PFI models
         if suffix == 'No PFI':
@@ -1442,7 +1459,10 @@ def get_verify_scores(dat_verify,suffix,pred_type,data_score):
                     data_score[f'flawed_zero_mcc_{suffix}'] = True
                 failed_threshold = int(line.split('threshold')[0].split()[-3].replace('%',''))
                 unclear_threshold = int(line.split('threshold')[0].split()[-1].replace('%',''))
-                for j in range(i+1,i+5): # y-mean, y-shuffle, onehot and cluster tests
+                # The first diagnostic row is the unscored y-mean/majority
+                # baseline in both legacy and current logs. Its status and
+                # metric never affect penalties or flawed-test failure counts.
+                for j in range(i+2,i+5): # y-shuffle, onehot and cluster only
                     # tests that don't apply (onehot with binary descriptors, cluster in
                     # classification) are logged as N/A without a % difference and aren't scored
                     if ': N/A' in dat_verify[j]:
@@ -1467,6 +1487,12 @@ def get_verify_scores(dat_verify,suffix,pred_type,data_score):
                             unclear_tests += 1
                         continue
                     error_difference = float(dat_verify[j].split(f'% difference.')[0].split()[-1])
+                    if j == i+2 and controls is not None:
+                        # Score the five-metric mean once, using full precision.
+                        cv = controls['cv_score']
+                        mean = controls['y_shuffle']['mean']
+                        error_difference = ((mean/cv - 1) if metric in ('rmse', 'mae')
+                                            else (mean-cv)/abs(cv)) * 100
                     threshold_gap = unclear_threshold - failed_threshold
                     zero_penalty_threshold = unclear_threshold + threshold_gap
                     # Errors increase when a VERIFY test degrades; R2/MCC/ACC/F1 decrease.
@@ -1583,7 +1609,7 @@ def score_overfit(factor):
         return 0.
     if not finite_metric(factor):
         return float('nan')
-    diff_score = _bounded_score(4*(1.75 - factor), 0, 2)
+    diff_score = _bounded_score(4*(TRAIN_VALIDATION_GAP_WORST_RATIO - factor), 0, 2)
     return diff_score
 
 
@@ -1678,6 +1704,10 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                 summary_lines = dat_predict[i:summary_end]
                 data_score['proportion_ratio_print'] = dat_predict[i+2]
                 data_score[f'points_descp_ratio_{suffix}'] = dat_predict[i+4].split()[-1]
+                for detail_line in summary_lines:
+                    if 'Number of descriptors = ' in detail_line:
+                        data_score[f'num_descriptors_{suffix}'] = int(detail_line.split('=')[-1].strip())
+                        break
 
                 # total dataset size (train+validation AND test) - the boundary robustness
                 # Low/High folds are drawn from the whole dataset (see sort_n_load()), not just
@@ -1688,7 +1718,7 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     data_score[f'cv_points_{suffix}'],data_score[f'test_points_{suffix}'] = [val.strip() for val in dat_predict[i+1].split('=')[-1].split(':')]
                     data_score[f'total_points_{suffix}'] = int(data_score[f'cv_points_{suffix}']) + int(data_score[f'test_points_{suffix}'])
 
-                    # the score's thresholds (test_score, CV-vs-test consistency, etc.) were
+                    # the score's thresholds (test_score, CV vs. test gap, etc.) were
                     # calibrated assuming the standard test_set=0.2 split (see the note in
                     # score.rst) - reconstruct what test_select()/prepare_sets() would have
                     # carved out for that split (same round()+4-point-floor formula as
@@ -1702,7 +1732,8 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     n_test = int(data_score[f'test_points_{suffix}'])
                     expected_test_pts = max(round(0.2 * data_score[f'total_points_{suffix}']), 4)
                     data_score[f'n_test_{suffix}'] = n_test
-                    score_available = (n_test == expected_test_pts)
+                    score_available = (data_score.get(f'user_defined_set_{suffix}', False)
+                                       or n_test == expected_test_pts)
                     unavailable_reason = None if score_available else 'test_set'
 
                     # same reasoning, for the other half of "standard conditions" the score was
@@ -1717,10 +1748,8 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     if cv_type_match:
                         actual_repeat_kfolds, actual_kfold = int(cv_type_match.group(1)), int(cv_type_match.group(2))
                         if actual_repeat_kfolds != 10 or actual_kfold != 5:
-                            score_available = False
-                            # a bad test split is the more fundamental issue when both happen at
-                            # once, so it takes priority in the message
-                            unavailable_reason = unavailable_reason or 'cv'
+                            # Keep normal scores/bars; explain calibration limits separately.
+                            data_score[f'score_calibrated_{suffix}'] = False
 
                     data_score[f'score_available_{suffix}'] = score_available
                     data_score[f'score_unavailable_reason_{suffix}'] = unavailable_reason
@@ -1782,8 +1811,13 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     for detail_line in summary_lines:
                         if 'Train fit (in-fold)' in detail_line:
                             rmse_trainfit = float(detail_line.split('RMSE = ')[-1].strip())
+                            data_score[f'rmse_trainfit_{suffix}'] = rmse_trainfit
                             data_score[f'scaled_rmse_trainfit_{suffix}'] = round(_scaled_error(rmse_trainfit, data_score[f'y_range_{suffix}']),2)
-                            factor_trainfit = safe_ratio(data_score[f'scaled_rmse_cv_{suffix}'],data_score[f'scaled_rmse_trainfit_{suffix}'])
+                            factor_trainfit, near_zero_gap = train_validation_gap(
+                                rmse_trainfit, data_score.get(f'rmse_cv_{suffix}'),
+                                data_score[f'y_range_{suffix}'],
+                            )
+                            data_score[f'near_zero_training_gap_{suffix}'] = near_zero_gap
                             data_score[f'factor_trainfit_{suffix}'] = factor_trainfit
                             train_val_gap_score = score_overfit(factor_trainfit)
                             train_val_gap_score = convert_2_decimal(train_val_gap_score)
@@ -1900,6 +1934,12 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     for detail_line in summary_lines:
                         if 'Applicability domain (leverage)' in detail_line:
                             ad_line = detail_line
+                            if re.search(r':\s*N/A\b', ad_line):
+                                reason = ad_line.split('N/A', 1)[1].strip().strip('()')
+                                data_score[f'leverage_unavailable_reason_{suffix}'] = reason or 'Leverage assessment unavailable'
+                                for key in ('rmse_ad', 'rmse_ad_cv', 'scaled_rmse_ad', 'applicability_domain_score'):
+                                    data_score[f'{key}_{suffix}'] = float('nan')
+                                break
                             # Legacy DATs only contain an unlabelled test RMSE.
                             # Keep that test metric for scoring; never substitute
                             # it for a missing partition CV RMSE in the grey box.
@@ -1961,7 +2001,7 @@ def get_predict_scores(dat_predict,suffix,pred_type,data_score):
                     # train-vs-validation gap (interpolation, item 4 - homogenized with
                     # regression's B.3b): compares the in-fold training MCC against the
                     # out-of-fold CV MCC (r2_cv_{suffix} above), same ΔMCC thresholds as
-                    # item 5's CV-vs-test consistency check (see diff_mcc_score below)
+                    # item 5's CV vs. test gap check (see diff_mcc_score below)
                     data_score[f'train_val_gap_score_{suffix}'] = 0
                     for detail_line in summary_lines:
                         if 'Train fit (in-fold)' in detail_line:
@@ -2269,14 +2309,17 @@ def repro_info(modules,model_suffix=''):
     return version_n_date, citation_main, citation_second, command_line, python_version, total_time, dat_files
 
 
-def make_report(report_html, HTML, pdf_name='CheckML_report.pdf'):
+def make_report(report_html, HTML, pdf_name='CheckML_report.pdf', *, front_matter=None):
     """
     Generate a css file that will be used to make the PDF file
     """
 
     css_files = ["report.css"]
     outfile = f"{os.getcwd()}/{pdf_name}"
-    pdf = make_pdf(report_html, HTML, css_files)
+    pdf = (front_matter.render_full() if hasattr(front_matter, 'render_full')
+           else make_pdf(report_html, HTML, css_files))
+    if front_matter is not None and not hasattr(front_matter, 'render_full'):
+        pdf = front_matter.replace(pdf)
     if SCORE_INFO_SCHEME in report_html:
         pdf = add_score_info_popups(pdf)
     with tempfile.NamedTemporaryFile(prefix='.ROBERT-report-', suffix='.pdf',
@@ -2318,15 +2361,13 @@ def make_pdf(html, HTML, css_files):
 
 def css_content(csv_name,robert_version,eval_only=False):
     """
-    Obtain ROBERT version and CSV name to use it on top of the PDF report. eval_only=True
-    (CHECKML reports, scoring a model the user already chose) shows "CheckML Report" in the
-    top-left running header instead of "ROBERT Report" to identify the evaluation route.
-    Both routes use the CheckML logo in print_header().
+    Shared CheckML branding for standalone evaluation and ROBERT workflows.
+    The existing arguments remain available to callers of the report stylesheet.
     """
 
-    report_title = 'CheckML Report' if eval_only else 'ROBERT Report'
+    report_title = 'CheckML Report'
     from checkml._version import __version__
-    software_version = f'CheckML v {__version__} / ROBERT v {robert_version}'
+    software_version = f'CheckML v {__version__}'
 
     css_content = f"""
     body {{
@@ -2451,6 +2492,23 @@ def css_content(csv_name,robert_version,eval_only=False):
     }}
     """
     return css_content
+
+
+def final_analysis_html(value):
+    """Render only the last assessment, without log preambles or indentation."""
+    from html import escape
+
+    lines = [re.sub(r'\s+', ' ', line).strip() for line in str(value or '').splitlines()]
+    assessments = [line for line in lines if re.match(
+        r'^(?:[xo]\s+)?(?:WARNING!|Your data\b|Correlations between variables\b)', line,
+        re.IGNORECASE,
+    )]
+    summary = escape(assessments[-1]) if assessments else 'Analysis not available.'
+    summary = re.sub(r'\bR2\b', 'R<sup>2</sup>', summary)
+    return (
+        '<p style="margin:6px 0 0; padding:0; text-align:left; line-height:1.4;">'
+        f'{summary}</p>'
+    )
 
 
 def format_lines(module_data, max_width=122, cmd_line=False, one_column=False, spacing=''):

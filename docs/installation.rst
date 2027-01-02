@@ -1,44 +1,52 @@
 Installation
 ============
 
-Use Python 3.12 or 3.13 in a fresh environment::
-
-   pip install checkml
-   checkml --version
-   checkml --help
-
-CheckML 1.0 requires ROBERT 2.4.0. Only its minimal scientific/reporting
-dependencies are installed; training, chemistry and desktop packages are optional.
-To open the desktop interface, install ``pip install 'checkml[desktop]'``.
-
-PDF system libraries
---------------------
-
-WeasyPrint needs Pango and related native libraries. With conda, a portable
-installation path is::
-
-   conda create -n checkml python=3.12
-   conda activate checkml
-   conda install -c conda-forge pango glib
-   pip install checkml
-
-On Ubuntu, install ``libpango-1.0-0``, ``libpangoft2-1.0-0``,
-``libharfbuzz-subset0`` and ``fonts-dejavu-core``. Follow the
-`WeasyPrint installation guide <https://doc.courtbouillon.org/weasyprint/stable/first_steps.html#installation>`_
-for operating-system-specific setup. These are native rendering libraries,
-not extra Python package dependencies.
-
-Python and terminal use
------------------------
-
-.. code-block:: python
-
-   from checkml import checkml
-   evaluation = checkml(csv_name="final.csv", names="Name", y="Target_values")
+Use Python 3.14 in a fresh environment:
 
 .. code-block:: shell
 
-   checkml --csv_name final.csv --names Name --y Target_values
+   conda create -n checkml -y python=3.14
+   conda activate checkml
+   python -m pip install checkml
 
-``python -m checkml`` remains available. Legacy ``from robert.checkml import
-checkml`` and ``robert --checkml`` delegate to this installed package.
+The environment provides terminal and Python API evaluation. To add the optional
+desktop interface after activating it, run:
+
+.. code-block:: shell
+
+   python -m pip install "checkml[desktop]"
+   checkml
+
+If you are new to Python environments, follow :doc:`users_no_python`.
+
+Conda environment file (optional)
+----------------------------------
+
+Download :download:`env_checkml.yaml <../environment/env_checkml.yaml>` from the
+CheckML repository. Open an Anaconda Prompt (Windows) or terminal (macOS/Linux)
+in the folder containing the downloaded file, then run:
+
+.. code-block:: shell
+
+   conda env create -f env_checkml.yaml
+   conda activate checkml
+
+The environment provides terminal and Python API evaluation. To add the optional
+desktop interface after activating it, run:
+
+.. code-block:: shell
+
+   python -m pip install "checkml[desktop]"
+   checkml
+
+Update the program
+------------------
+
+With your CheckML environment active, run:
+
+.. code-block:: shell
+
+   python -m pip install --upgrade checkml
+
+For the optional desktop interface, use
+``python -m pip install --upgrade "checkml[desktop]"`` instead.

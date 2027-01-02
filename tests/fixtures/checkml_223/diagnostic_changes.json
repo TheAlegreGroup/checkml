@@ -134,7 +134,7 @@
     ]
   },
   "underfit_svr": {
-    "reason": "Structured diagnostics preserve the SHAP relevance warning that the 2.2.3 log parser overwrote when reading PFI (4b5b87a). Warning thresholds and scores are unchanged.",
+    "reason": "Structured diagnostics preserve the SHAP relevance warning that the 2.2.3 log parser overwrote when reading PFI (4b5b87a). Warning thresholds and scores are unchanged. Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
     "changes": [
       {
         "operation": "replace",
@@ -168,11 +168,52 @@
           "Slightly uneven y distribution (Section C)",
           "Low-relevance descriptor(s) detected, try removing them (Section D)"
         ]
+      },
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Predictions do not rank the points in the lower half of the y range (Section B.6)",
+          "Predictions do not rank the points in the upper half of the y range (Section B.6)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Predictions do not rank the points in the lower half of the y range (Section B.6)",
+          "Predictions do not rank the points in the upper half of the y range (Section B.6)",
+          "Slightly uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ],
+        "reason": "Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
+        "response_gap_check": {
+          "largest_gap_fraction": 0.1295526447467072,
+          "left_count": 41,
+          "right_count": 1,
+          "minimum_side_count": 8,
+          "triggered": false
+        }
       }
     ]
   },
   "reg_correlated_noise": {
-    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json. The unscored MVL comparison is evaluated for regularized linear estimators as well; its existing 15% warning is retained alongside the constant baseline. Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
     "changes": [
       {
         "path": [
@@ -198,11 +239,73 @@
           "Low-relevance descriptor(s) detected, try removing them (Section D)",
           "Highly correlated features (Section D)"
         ]
+      },
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)",
+          "Highly correlated features (Section D)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)",
+          "Highly correlated features (Section D)"
+        ]
+      },
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)",
+          "Highly correlated features (Section D)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Uneven y distribution (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)",
+          "Highly correlated features (Section D)"
+        ],
+        "reason": "Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
+        "response_gap_check": {
+          "largest_gap_fraction": 0.10967434289648265,
+          "left_count": 3,
+          "right_count": 72,
+          "minimum_side_count": 15,
+          "triggered": false
+        }
       }
     ]
   },
   "reg_binary_interactions": {
-    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json.",
+    "reason": "Unscored classification sorted-target fields were replaced by leverage validation; structured diagnostics also preserve the low-relevance warning instead of overwriting it while parsing PFI. Scoring differences are handled separately in scoring_policy_changes.json. Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
     "changes": [
       {
         "path": [
@@ -230,6 +333,41 @@
           "Response may have two separate groups, classification might fit better (Section C)",
           "Low-relevance descriptor(s) detected, try removing them (Section D)"
         ]
+      },
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs similarly (Section B.1), consider trying MVL with the same descriptors",
+          "Weak CV predictions (Section B.2)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Weak test-set predictions (Section B.3)",
+          "Poor extrapolation to descriptors very different from training (Section B.3)",
+          "Low-relevance descriptor(s) detected, try removing them (Section D)"
+        ],
+        "reason": "Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
+        "response_gap_check": {
+          "largest_gap_fraction": 0.05300650872394093,
+          "left_count": 148,
+          "right_count": 2,
+          "minimum_side_count": 30,
+          "triggered": false
+        }
       }
     ]
   },
@@ -850,6 +988,83 @@
           "pass",
           "pass",
           "pass"
+        ]
+      }
+    ]
+  },
+  "regularized_ridge": {
+    "reason": " The unscored MVL comparison is evaluated for regularized linear estimators as well; its existing 15% warning is retained alongside the constant baseline. Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)"
+        ]
+      },
+      {
+        "operation": "replace",
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "before": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Response may have two separate groups, classification might fit better (Section C)",
+          "Slightly uneven y distribution (Section C)"
+        ],
+        "after": [
+          "Difficult to extrapolate new predictions in the upper zone (Section B.1)",
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Difficult to extrapolate new predictions in the lower zone (Section B.2)",
+          "Slightly uneven y distribution (Section C)"
+        ],
+        "reason": "Classification advice now requires a recorded response gap; a failed cluster-baseline comparison alone is insufficient on continuous/random targets. Numerical scores and frozen pip results are unchanged.",
+        "response_gap_check": {
+          "largest_gap_fraction": 0.14469307944051052,
+          "left_count": 1,
+          "right_count": 41,
+          "minimum_side_count": 8,
+          "triggered": false
+        }
+      }
+    ]
+  },
+  "reg_uniform_linear": {
+    "reason": " The unscored MVL comparison is evaluated for regularized linear estimators as well; its existing 15% warning is retained alongside the constant baseline.",
+    "changes": [
+      {
+        "path": [
+          "No PFI",
+          "warnings",
+          "moderate"
+        ],
+        "operation": "replace",
+        "before": [
+          "Slightly uneven y distribution (Section C)",
+          "More than 5% of points are outliers, check and explain them (Section E)"
+        ],
+        "after": [
+          "A simpler MVL model performs better (Section B.1), consider trying MVL with the same descriptors",
+          "Slightly uneven y distribution (Section C)",
+          "More than 5% of points are outliers, check and explain them (Section E)"
         ]
       }
     ]

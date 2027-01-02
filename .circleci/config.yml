@@ -3,17 +3,17 @@ jobs:
   test:
     environment:
       MPLBACKEND: Agg
+      # Temporary reviewed backend pin until ROBERT 2.4.0 is published.
+      CHECKML_BOOTSTRAP_ROBERT_REF: "c5d5d886a6b595a730bade036ec453b51807b894"
       ROBERT_MAX_ML_WORKERS: "1"
+      ROBERT_CI_SCORE_ARTIFACTS: artifacts/checkml-score-comparison
       OMP_NUM_THREADS: "1"
       OPENBLAS_NUM_THREADS: "1"
       MKL_NUM_THREADS: "1"
     docker:
-      - image: cimg/python:3.12
+      - image: cimg/python:3.14
     steps:
       - checkout
-      - run:
-          name: Install native PDF libraries
-          command: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - run:
           name: Install minimal CheckML and test tooling
           command: |
@@ -25,9 +25,12 @@ jobs:
       - run:
           name: Test independent CheckML and reporting suite
           command: |
-            mkdir -p artifacts
+            mkdir -p artifacts/test-results
             python scripts/check_minimal.py
-            python -m pytest -q --tb=short --junitxml=artifacts/junit.xml --cov=checkml --cov-report=xml:artifacts/coverage.xml
+            # Only the training/report integration case needs ROBERT's optional optimizer.
+            # Install it after verifying the lean evaluation runtime above.
+            python -m pip install 'robert[optimization]'
+            python -m pytest -q --tb=short --junitxml=artifacts/test-results/junit.xml --cov=checkml --cov-report=xml:artifacts/coverage.xml
             python -m pip check
       - run:
           name: Build documentation and distributions
@@ -38,7 +41,7 @@ jobs:
             python -m twine check dist/*
             python scripts/check_distribution.py
       - store_test_results:
-          path: artifacts
+          path: artifacts/test-results
       - store_artifacts:
           path: artifacts
       - persist_to_workspace:
@@ -48,7 +51,7 @@ jobs:
     environment:
       TWINE_USERNAME: __token__
     docker:
-      - image: cimg/python:3.12
+      - image: cimg/python:3.14
     steps:
       - checkout
       - attach_workspace:

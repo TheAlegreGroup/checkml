@@ -1,21 +1,25 @@
 """Freeze published 2.2.3 scores and compare real Python/CLI CheckML workflows.
 
-No reference values are computed with the version under test. See the fixture
-README and regenerate.py for the isolated pip-wheel reference procedure.
+Published references remain immutable. Audited policy/library transitions are
+listed separately; see the fixture README for provenance and causal checks.
 """
 
 import copy
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
 import os
 from pathlib import Path
+import re
+import statistics
 import subprocess
 import sys
 
 import pytest
 
 from checkml._workflow import checkml
+from checkml._split_protocol import CUSTOM_SEED_WARNING
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -76,6 +80,16 @@ def _legacy_assessment(payload, case_id):
             result['score_available'] and result['model_type'] == 'reg' and result['score_boundary'] is not None)
         raw['score_protocol_available'] = raw['score_available']
         raw['flawed_metric'] = 'rmse' if result['model_type'] == 'reg' else 'mcc'
+        # These fixtures explicitly request seed 17; it is not the default seed.
+        raw['seed'] = MANIFEST['options']['seed']
+        raw['score_calibrated'] = False
+        raw['partition_type'] = 'even' if result['model_type'] == 'reg' else 'stratified'
+        names = {'Interpolation': 'Interpolation (1-6)',
+                 'Extrapol. high y values': 'Extrapolation to higher y values (1)',
+                 'Extrapol. low y values': 'Extrapolation to lower y values (2)',
+                 'Extrapol. descriptor-space': 'Descriptor-space extrapolation (3)'}
+        for row in result['cv_test']:
+            row['check'] = names.get(row['check'], row['check'])
         if result['model_type'] == 'reg':
             # The old JSON stores four times this SD. No new-version value is
             # used to supply an expected metric, score, threshold or warning.
@@ -117,7 +131,7 @@ def _legacy_assessment(payload, case_id):
     if policy:
         value = payload['No PFI']
         assert value['model_type'] == 'clas' and value['raw']['r2_cv'] == 0.
-        assert policy['applicable_tests'] == ['y_mean', 'y_shuffle', 'onehot']
+        assert policy['applicable_tests'] == ['y_shuffle', 'onehot']
         penalty = -2. * len(policy['applicable_tests'])
         assert policy['expected_flawed'] == penalty
         assert value['subscores']['flawed'] == value['raw']['flawed_mod_score'] == policy['original_flawed']
@@ -128,7 +142,147 @@ def _legacy_assessment(payload, case_id):
         value['score_interpolation'] = value['raw']['interp_score'] = total
         value['raw']['flawed_zero_mcc'] = True
         value['warnings']['severe'].insert(0, 'CV MCC is zero (Section B.1)')
+    # This later policy removes the constant-baseline term and its diagnostic
+    # counts. The old pip payload remains frozen, including previously floored totals.
+    constant_policy = _read_json(FIXTURES / 'constant_baseline_policy_changes.json')['cases'].get(case_id)
+    if constant_policy:
+        value = payload['No PFI']
+        raw = value['raw']
+        penalty = value['subscores']['flawed'] - constant_policy['removed_penalty']
+        penalty = float(Decimal(str(penalty)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP))
+        value['subscores']['flawed'] = raw['flawed_mod_score'] = penalty
+        raw['failed_tests'] -= constant_policy['removed_failed']
+        raw['unclear_tests'] -= constant_policy['removed_unclear']
+        # Reconstruct the unfloored total: adding to a previously floored zero
+        # would overstate the increase for weak models.
+        total = penalty + sum(value['subscores'][key] for key in ('cv', 'test', 'train_val_gap', 'cv_vs_test', 'stability'))
+        total = max(0., float(Decimal(str(total)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP)))
+        value['score_interpolation'] = raw['interp_score'] = total
+        if constant_policy['baseline_failed']:
+            warnings = value['warnings']['severe']
+            preceding = [i for i, message in enumerate(warnings) if message in (
+                'Failing required tests (Section B.1)', 'CV MCC is zero (Section B.1)')]
+            position = max(preceding, default=-1) + 1
+            warnings.insert(position, 'No meaningful improvement over the constant baseline (Section B.1)')
+    for variant, result in payload.items():
+        if variant != 'schema_version':
+            result['warnings']['moderate'].insert(0, CUSTOM_SEED_WARNING)
     return payload
+
+
+def _current_reference(payload, case_id):
+    """Apply only explicit, audited before/after changes to the immutable baseline."""
+    payload = _legacy_assessment(payload, case_id)
+    policy = _read_json(FIXTURES / 'approved_reference_changes.json')
+    for transition in policy['transitions']:
+        for change in transition['cases'].get(case_id, {}).get('changes', []):
+            path = change['path']
+            assert path[0] == 'No PFI'
+            assert (path[1:] == ['score_interpolation'] or
+                    len(path) == 3 and path[1] in {'raw', 'subscores', 'warnings'})
+            target = payload
+            for key in path[:-1]:
+                target = target[key]
+            key = path[-1]
+            _assert_same(target[key], change['before'], f'{case_id}.approved_before.{path}')
+            if path[1:] == ['warnings', 'moderate']:
+                warning = 'Predictions do not rank the points in the lower half of the y range (Section B.6)'
+                assert warning not in change['before']
+                assert [message for message in change['after'] if message != warning] == change['before']
+                assert change['after'].count(warning) == 1
+            else:
+                assert isinstance(target[key], (int, float)) and not isinstance(target[key], bool)
+                assert type(change['after']) is type(target[key])
+            target[key] = copy.deepcopy(change['after'])
+    return payload
+
+
+def _historical_fields(payload):
+    """Validate new diagnostics and project explicit policy changes to the old formula."""
+    payload = _assessment(payload)
+    warning = 'No meaningful improvement over the X-shuffle baseline (Section B.1)'
+    for variant, result in payload.items():
+        if variant == 'schema_version':
+            continue
+        raw = result['raw']
+        descriptors = raw.pop('num_descriptors')
+        assert descriptors == int(raw['points_descp_ratio'].split(':')[-1])
+        if result['model_type'] == 'reg':
+            train = raw.pop('rmse_trainfit')
+            near_zero = raw.pop('near_zero_training_gap')
+            tolerance = 2 ** -26 * abs(raw['y_range'])
+            ratio = (0. if max(train, raw['rmse_cv']) <= tolerance else
+                     raw['rmse_cv'] / train if train > 0 else math.inf)
+            assert raw['factor_trainfit'] == pytest.approx(ratio)
+            assert near_zero is (train <= tolerance and raw['rmse_cv'] > tolerance and ratio >= 1.75)
+
+            def points(value):
+                value = max(0., min(2., 4 * (1.75 - value)))
+                return float(Decimal(str(value)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP))
+
+            new_points = points(ratio)
+            assert raw['train_val_gap_score'] == new_points
+            assert result['subscores']['train_val_gap'] == new_points
+            # Reconstruct the frozen rounded-scaled-error policy independently
+            # from still-frozen inputs. The raw-error policy is checked above;
+            # other metrics, warnings, scores, and the saved references stay strict.
+            denominator = raw['scaled_rmse_trainfit']
+            numerator = raw['scaled_rmse_cv']
+            historical_ratio = numerator / denominator if denominator > 0 else 0. if numerator == 0 else math.inf
+            historical_points = points(historical_ratio)
+            raw['factor_trainfit'] = historical_ratio
+            raw['train_val_gap_score'] = result['subscores']['train_val_gap'] = historical_points
+            total = raw['flawed_mod_score'] + sum(result['subscores'][key] for key in
+                ('cv', 'test', 'train_val_gap', 'cv_vs_test', 'stability'))
+            total = max(0., float(Decimal(str(total)).quantize(Decimal('.1'), rounding=ROUND_HALF_UP)))
+            raw['interp_score'] = result['score_interpolation'] = total
+            gap_warning = 'Overfitting observed between train and validation (Section B.4)'
+            severe = result['warnings']['severe']
+            assert severe.count(gap_warning) == int(new_points == 0.)
+            if new_points == 0. and historical_points != 0.:
+                severe.remove(gap_warning)
+            elif new_points != 0. and historical_points == 0.:
+                position = next((i for i, message in enumerate(severe)
+                                 if re.search(r'Section B\.[5-9]', message)), len(severe))
+                severe.insert(position, gap_warning)
+        controls = result['raw'].pop('randomization_controls')
+        assert controls['seeds'] == [0, 1, 2, 3, 4]
+        assert controls['metric'] == ('rmse' if result['model_type'] == 'reg' else 'mcc')
+        base = controls['cv_score']
+        assert math.isfinite(base)
+        for name in ('x_shuffle', 'y_shuffle'):
+            measured = controls[name]
+            assert len(measured['values']) == 5
+            assert all(math.isfinite(value) for value in measured['values'])
+            assert measured['mean'] == pytest.approx(statistics.mean(measured['values']), rel=1e-12, abs=1e-12)
+            assert measured['sd'] == pytest.approx(statistics.stdev(measured['values']), rel=1e-12, abs=1e-12)
+            assert measured['scored'] is (name == 'y_shuffle')
+        mean = controls['x_shuffle']['mean']
+        if result['model_type'] == 'reg':
+            status = 'failed' if mean <= base*1.15 else 'unclear' if mean <= base*1.30 else 'passed'
+        else:
+            status = 'failed' if mean >= base-.15*abs(base) else 'unclear' if mean >= base-.30*abs(base) else 'passed'
+        assert controls['x_shuffle']['status'] == status
+        severe = result['warnings']['severe']
+        assert severe.count(warning) == int(status == 'failed')
+        if status == 'failed':
+            severe.remove(warning)
+        # The unscored control and raw-error gap transition are independently
+        # checked above. All unrelated historical fields remain strict.
+    return payload
+
+
+def test_constant_baseline_policy_is_explicit_and_does_not_replace_frozen_results():
+    reference = _read_json(FIXTURES / 'expected.json')
+    untouched = copy.deepcopy(reference)
+    expected = {'underfit_svr': (-6., 0.), 'reg_correlated_noise': (-4.7, 1.),
+                'reg_binary_interactions': (-4., .2), 'clas_no_signal': (-4., 2.)}
+    for case_id, (penalty, total) in expected.items():
+        revised = _legacy_assessment(reference[case_id], case_id)['No PFI']
+        assert revised['subscores']['flawed'] == penalty
+        assert revised['score_interpolation'] == total
+        assert revised['score_boundary'] == reference[case_id]['No PFI']['score_boundary']
+    assert reference == untouched
 
 
 @pytest.fixture(scope='module', params=list(CASES), ids=list(CASES))
@@ -167,7 +321,7 @@ def test_scores_and_warnings_match_published_223(python_assessment, record_prope
     expected = _read_json(FIXTURES / 'expected.json')[case['id']]
     assert expected['No PFI']['robert_version'] == '2.2.3'
     assert expected['No PFI']['score_available'] is True
-    reference = _legacy_assessment(expected, case['id'])
+    reference = _current_reference(expected, case['id'])
     summary = {
         'case': case['id'], 'baseline_version': '2.2.3',
         'current_version': actual['No PFI']['robert_version'],
@@ -182,7 +336,7 @@ def test_scores_and_warnings_match_published_223(python_assessment, record_prope
         artifact.parent.mkdir(parents=True, exist_ok=True)
         artifact.write_text(json.dumps(dict(summary=summary, baseline=expected, expected=reference,
                                            actual=actual), indent=2, allow_nan=False) + '\n', encoding='utf-8')
-    _assert_same(_assessment(actual), reference, case['id'])
+    _assert_same(_historical_fields(actual), reference, case['id'])
 
 
 def test_python_json_matches_full_cli_workflow(python_assessment):
@@ -196,7 +350,8 @@ def test_python_json_matches_full_cli_workflow(python_assessment):
     for key, value in options.items():
         command.extend([f'--{key}', str(value)])
     environment = os.environ.copy()
-    environment.update(PYTHONPATH=str(ROOT), MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen',
+    environment.update(PYTHONPATH=os.pathsep.join(filter(None, [str(ROOT / 'src'), environment.get('PYTHONPATH', '')])),
+                       MPLBACKEND='Agg', QT_QPA_PLATFORM='offscreen',
                        PYTHONIOENCODING='utf-8')
     if sys.platform == 'win32':
         dlls = str(Path(sys.prefix) / 'Library/bin')

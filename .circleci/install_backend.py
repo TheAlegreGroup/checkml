@@ -19,5 +19,6 @@ except HTTPError as error:
     ref = os.environ.get('CHECKML_BOOTSTRAP_ROBERT_REF', 'update-checkml-public-url')
     requirement = f'robert @ git+https://github.com/TheAlegreGroup/robert.git@{ref}'
     print('ROBERT 2.4.0 is unpublished; CI only is testing its coordinated source ref.', flush=True)
-subprocess.run([sys.executable, '-m', 'pip', 'install', requirement], check=True)
-subprocess.run([sys.executable, '-m', 'pip', 'install', '.'], check=True)
+# Resolve the local CheckML package and its backend together, including the
+# first release where neither distribution is available from PyPI yet.
+subprocess.run([sys.executable, '-m', 'pip', 'install', requirement, str(root)], check=True)

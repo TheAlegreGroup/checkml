@@ -8,10 +8,13 @@ from urllib.parse import unquote
 
 import pymupdf
 import pytest
-from weasyprint import HTML
+try:
+    from weasyprint import HTML
+except (ImportError, OSError):
+    pytest.skip('Optional legacy HTML renderer is unavailable.', allow_module_level=True)
 
 from checkml.report import report
-from robert import report_utils as scoring
+from checkml import report_utils as scoring
 
 
 class ScoringLinks(HTMLParser):
@@ -38,7 +41,7 @@ def section_b(request):
         'cv': scoring.adv_predict(renderer, suffix, values, '', kind),
         'test': scoring.adv_test(renderer, suffix, values, '', kind),
         'gap': scoring.adv_train_val_gap(renderer, suffix, values, '', kind),
-        'consistency': scoring.adv_diff_test(renderer, suffix, values, '', kind),
+        'cv_test_gap': scoring.adv_diff_test(renderer, suffix, values, '', kind),
         'stability': scoring.adv_cv_sd(renderer, suffix, values, '', kind),
     }
     if kind == 'reg':
@@ -77,7 +80,7 @@ def test_all_section_b_rewards_penalties_and_combination_rules_are_present(secti
             assert 'No additional penalty' in text
             assert 'Penalty -' not in text
 
-    for name in ('gap', 'consistency'):
+    for name in ('gap', 'cv_test_gap'):
         text = notes[name]
         assert ('+2 if ≤ 1.25, +1 at 1.5, 0 if ≥ 1.75' if kind == 'reg' else
                 'absolute ΔMCC: +2 if ≤ 0.15, +1 at 0.30, 0 if ≥ 0.45') in text

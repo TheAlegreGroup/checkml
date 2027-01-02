@@ -1,90 +1,87 @@
-# CheckML
+![](src/checkml/report/CheckML_logo.jpg)
+# <p align="center"> CheckML: evaluation of machine learning models</p>
 
 [![CircleCI](https://dl.circleci.com/status-badge/img/gh/TheAlegreGroup/checkml/tree/main.svg?style=shield)](https://app.circleci.com/pipelines/github/TheAlegreGroup/checkml)
 [![Read the Docs](https://img.shields.io/readthedocs/checkml?label=Read%20the%20Docs&logo=readthedocs)](https://checkml.readthedocs.io/)
 [![PyPI](https://img.shields.io/pypi/v/checkml)](https://pypi.org/project/checkml/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-CheckML evaluates an existing machine-learning model using its final descriptor
-CSV and exact estimator configuration. It records interpolation and boundary
-robustness scores, validation diagnostics, warnings, and publication-ready PDF
-and editable Word methods reports.
+## Documentation
 
-**Version 1.0** is the first independent CheckML package. Its numerical backend
-is **ROBERT 2.4.0**. Earlier CheckML functionality was distributed inside ROBERT.
+Full documentation with installation instructions, technical details and examples can be found in [Read the Docs](https://checkml.readthedocs.io).
 
-## Installation
+## Web server
 
-Use Python 3.12 or 3.13 in a fresh environment:
+The online interface is available at [checkml.org](https://www.checkml.org).
 
-```shell
-pip install checkml
-checkml --version
-checkml --help
-```
+## Recommended installation (for offline use)
 
-On Linux, PDF generation also needs system libraries, for example on Ubuntu:
+For a pip installation in an environment with Python 3.14:
 
 ```shell
-sudo apt-get install libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
+python -m pip install checkml
 ```
 
-For native PDF dependencies on Windows/macOS, follow the
-[installation guide](https://checkml.readthedocs.io/en/latest/installation.html).
-The optional desktop interface is installed with `pip install 'checkml[desktop]'`;
-running `checkml` without arguments opens it. The CLI/API installation does not
-install Qt, RDKit, Bayesian Optimization, Excel readers or desktop integrations.
+For the optional desktop interface, use `python -m pip install "checkml[desktop]"`.
 
-## Terminal and Python API
+Alternatively, download the [environment file](environment/env_checkml.yaml) and execute:
 
 ```shell
-checkml --csv_name final_descriptors.csv --names Name --y Target_values
-checkml --csv_name final_descriptors.csv --names Name --y Target_values --model_params model_params.csv
+conda env create -f environment/env_checkml.yaml
 ```
 
-The default estimator is MVL (linear regression). For other estimators, supply
-their scikit-learn class and exact hyperparameters in `model_params.csv`, or a
-trusted saved model using `--model_file`. Add `--type clas` for classification.
+## Terminal commands and Python API
 
-```python
-from checkml import checkml
+See the [terminal guide](https://checkml.readthedocs.io/en/latest/CheckML/checkml_command_line.html) and
+[CheckML Python guide](https://checkml.readthedocs.io/en/latest/CheckML/checkml_python.html).
 
-evaluation = checkml(csv_name="final_descriptors.csv", names="Name", y="Target_values")
-print(evaluation.score_interpolation, evaluation.score_boundary)
-print(evaluation.warnings)
-```
+## Update the program
 
-PDF and `*_methods.docx` files are written together. Complete the yellow-marked
-author fields in the Word report and include its sections in a publication's
-Supporting Information. See the [feature selection and leakage guidance](https://checkml.readthedocs.io/en/latest/CheckML/checkml_data_leakage.html).
+Update to the latest version: `python -m pip install --upgrade checkml`.
 
-## Dependencies and project boundaries
+## Developers and help desk
 
-CheckML declares **only `robert==2.4.0`** as its required distribution dependency.
-ROBERT owns a single dependency catalog and automatically derives the minimal
-base and optional optimization, desktop and chemistry groups from it. Future
-base requirements are inherited without copying a dependency list into CheckML.
-SHAP and its Numba dependency are retained for the complete evaluation.
+List of main developers and contact emails:
 
-This repository owns the CheckML workflow, PDF renderer (`report.py` and
-`report_utils.py`), Word methods renderer, report assets, documentation and tests.
-ROBERT supplies the shared numerical/validation routines, result schema and
-selection provenance. ROBERT's reporting extra depends on CheckML; CheckML
-depends on ROBERT's base, so the optional dependency does not recursively request
-ROBERT's full extra.
-
-The online interface is a separate project:
-[checkml-server](https://github.com/TheAlegreGroup/checkml-server), deployed at
-[checkml.org](https://www.checkml.org). Model training/selection remains in
-[ROBERT](https://github.com/TheAlegreGroup/robert).
-
-## Development and releases
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for tests, coordinated source installs,
-CircleCI, Read the Docs and the first PyPI release. The service badges become
-active after the repository is connected to those services.
+- [ ] [Juan V. Alegre-Requena](https://orcid.org/0000-0002-0769-7168). Contact: [jv.alegre@csic.es](mailto:jv.alegre@csic.es)
+- [ ] [David Dalmau Ginesta](https://orcid.org/0000-0002-2506-6546). Contact: [ddalmau@unizar.es](mailto:ddalmau@unizar.es)
 
 ## License
 
-MIT; see [LICENSE](LICENSE). The original ROBERT copyright notice is retained
-for transferred source files.
+CheckML is freely available under an [MIT](https://opensource.org/licenses/MIT) License.
+
+## Acknowledgements
+
+The program was a coordinated effort including insightful discussions with **Matthew Sigman** (University of Utah) and **Abigail Doyle** (UCLA).
+
+We really THANK all the testers for their feedback and for participating in the development tests, including:
+
+* **Jamie A. Cadge** (2026, University of Bath)
+* **Wojtek Treyde** (2026, University of Oxford)
+* **J. Pablo Martínez** (2026, University of Warsaw)
+* **Daniel E. Trujillo-Gonzalez** (2026, University of Warsaw)
+* **Rawan Alshehri** (2026, KAUST)
+* **Ziyun Zhang** (2026, KAUST)
+* **Lucía Morán-González** (2026, University of Oslo)
+* **Alexandra P. Platt** (2026, Colorado State University)
+* **Ruben Laplaza** (2026, IIQ-CSIC, Universidad de Sevilla)
+* **Lukas M. Sigmund** (2026, AstraZeneca, Gothenburg)
+* **Jules Schleinitz** (2026, California Institute of Technology)
+* **Arslan Ahmad** (2026, Universitat de Girona)
+* **Basile Parmelli** (2026, PSL University)
+* **Javier Alfonso-Ramos** (2026, PSL University)
+* **Albert Poater** (2026, Universitat de Girona)
+* **Thijs Stuyver** (2026, PSL University)
+* **David Balcells** (2026, University of Oslo)
+* **Anat Milo** (2026, Ben-Gurion University of the Negev)
+* **Fernanda Duarte** (2026, University of Oxford)
+* **Sarah E. Reisman** (2026, California Institute of Technology)
+* **Robert S. Paton** (2026, Colorado State University)
+* **Luigi Cavallo** (2026, KAUST)
+
+## How to cite CheckML
+
+Please, include these two citations that made the initiative possible:
+
+* Dalmau, D.; Alegre Requena, J. V. ROBERT: Bridging the Gap between Machine Learning and Chemistry. *Wiley Interdiscip. Rev. Comput. Mol. Sci.* **2024**, *14*, e1733.
+* CheckML publication coming soon

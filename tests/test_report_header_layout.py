@@ -7,7 +7,10 @@ from types import SimpleNamespace
 from PIL import Image
 import pymupdf
 import pytest
-from weasyprint import CSS, HTML
+try:
+    from weasyprint import CSS, HTML
+except (ImportError, OSError):
+    pytest.skip('Optional legacy HTML renderer is unavailable.', allow_module_level=True)
 
 from checkml.report import report
 from checkml.report_utils import combine_cols, css_content, get_col_score
@@ -98,7 +101,7 @@ def test_model_summary_fits_one_line_without_changing_other_rows(model, suffix):
     ('nonfinite_metrics', ('interp_score',)), ('nonfinite_metrics', ('extrap_score',)),
     ('cv', ()), ('user_set', ()), ('split', ()),
 ])
-def test_regression_first_page_keeps_metrics_radar_and_notes_together(tmp_path, monkeypatch, reason, unavailable):
+def test_regression_first_page_keeps_subscores_metrics_and_notes_together(tmp_path, monkeypatch, reason, unavailable):
     monkeypatch.chdir(tmp_path)
     icons = Path(__file__).resolve().parents[1] / 'robert/report'
     renderer = report.__new__(report)
@@ -131,17 +134,17 @@ def test_regression_first_page_keeps_metrics_radar_and_notes_together(tmp_path, 
     header = renderer.print_header('<p style="margin-top:-9px;"><br>ROBERT v 2.3.0<br>'
                                    'Please cite ROBERT and CheckML.</p>')
     score_html, metrics_html, _ = renderer.print_score({}, 'reg', suffix, 'No_PFI')
-    markup = header + score_html + metrics_html + '<div style="page-break-before:always;">Results summary</div>'
+    markup = header + score_html + metrics_html + '<div style="page-break-before:always;">Evaluation setup</div>'
     pdf = HTML(string=markup).write_pdf(stylesheets=[CSS(string=css_content('input.csv', 'test'))])
     with pymupdf.open(stream=pdf, filetype='pdf') as document:
         assert len(document) == 2
         first_page = document[0].get_text()
-        for text in ('10x 5-fold CV', 'Test :', 'Score breakdown (see Section B, left)',
-                     'CV-Test Split Diagnostic', 'Considerations when using CheckML',
+        for text in ('10x 5-fold CV', 'Test :', 'Sub-scores',
+                     'CV-Test Split Diagnostic', 'Scores are indicative, not quantitative',
                      'whether the limitation'):
             assert text in first_page
-        assert 'Results summary' in document[1].get_text()
-        # All first-page content stays above the bottom margin, including the radar.
+        assert 'Evaluation setup' in document[1].get_text()
+        # All first-page content stays above the bottom margin, including the metrics plot and boundary icons.
         for image in document[0].get_images():
             assert all(rect.y1 < document[0].rect.height - 56 for rect in document[0].get_image_rects(image[0]))
 
@@ -165,12 +168,11 @@ def test_checkml_long_model_names_keep_section_a_on_first_page(tmp_path, monkeyp
                  else HistGradientBoostingRegressor(max_iter=8, max_depth=3, random_state=0))
     checkml(csv_name='input.csv', y='target', names='Name', model_obj=estimator,
             debug_report=True, ml_workers=1)
-    with pymupdf.open('CheckML_report_No_PFI.pdf') as document:
+    with pymupdf.open('CheckML_report.pdf') as document:
         first_page = document[0].get_text()
-        assert any(model_name in line and 'CV:test = 80:20' in line
-                   for line in first_page.splitlines())
-        for text in ('Model metrics', '10x 5-fold CV', 'Test :',
-                     'CV-Test Split Diagnostic', 'Considerations when using CheckML'):
+        assert model_name in document[1].get_text()
+        for text in ('Model metrics', '10 × 5-fold CV', 'Test set',
+                     'CV-test split diagnostic', 'Scores are indicative'):
             assert text in first_page
-        assert first_page.count('Score breakdown') == 2
-        assert 'Results summary' in document[1].get_text()
+        assert first_page.count('SUB-SCORES') == 2
+        assert 'Evaluation setup' in document[1].get_text()

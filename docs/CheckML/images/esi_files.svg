@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="330" viewBox="0 0 1000 330" role="img" aria-labelledby="title desc">
+  <title id="title">From CheckML evaluation to publication ESI</title>
+  <desc id="desc">An evaluation creates a PDF report and a DOCX methods document. Keep these with the evaluated dataset CSV and the hyperparameters CSV when used. Complete the methods document and upload all applicable files to the publication Electronic Supporting Information.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10Z" fill="#245b80"/></marker>
+  </defs>
+  <rect width="1000" height="330" rx="12" fill="#fff"/>
+  <g font-family="Arial, sans-serif" fill="#15354d" text-anchor="middle">
+    <rect x="12" y="105" width="205" height="110" rx="10" fill="#eaf2f8" stroke="#245b80" stroke-width="2"/>
+    <text x="114" y="151" font-size="23" font-weight="bold">Run CheckML</text>
+    <text x="114" y="181" font-size="18">Evaluate your model</text>
+    <path d="M227 160H269" stroke="#245b80" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="282" y="24" width="417" height="281" rx="10" fill="#f7fafc" stroke="#b9cddc" stroke-width="2"/>
+    <text x="490" y="58" font-size="21" font-weight="bold">Reports + evaluated inputs</text>
+    <g font-size="20">
+      <rect x="299" y="78" width="181" height="75" rx="6" fill="#eaf2f8"/>
+      <text x="389" y="109" font-weight="bold">PDF</text><text x="389" y="136" font-size="18">Report</text>
+      <rect x="500" y="78" width="181" height="75" rx="6" fill="#eaf2f8"/>
+      <text x="590" y="109" font-weight="bold">DOCX</text><text x="590" y="136" font-size="18">Methods</text>
+      <rect x="299" y="170" width="181" height="75" rx="6" fill="#fff" stroke="#b9cddc"/>
+      <text x="389" y="200" font-weight="bold">CSV</text><text x="389" y="228" font-size="18">Dataset</text>
+      <rect x="500" y="170" width="181" height="75" rx="6" fill="#fff" stroke="#b9cddc"/>
+      <text x="590" y="197" font-weight="bold">CSV</text><text x="590" y="221" font-size="17">Hyperparameters</text><text x="590" y="239" font-size="14">when used</text>
+    </g>
+    <text x="490" y="281" font-size="17">Complete the highlighted DOCX prompts</text>
+    <path d="M709 160H751" stroke="#245b80" stroke-width="3" marker-end="url(#arrow)"/>
+    <rect x="765" y="105" width="221" height="110" rx="10" fill="#eaf2f8" stroke="#245b80" stroke-width="2"/>
+    <text x="875" y="146" font-size="22" font-weight="bold">Publication ESI</text>
+    <text x="875" y="177" font-size="18">Upload the files</text>
+    <text x="875" y="201" font-size="18">together</text>
+  </g>
+</svg>

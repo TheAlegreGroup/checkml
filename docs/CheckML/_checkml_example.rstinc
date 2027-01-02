@@ -14,5 +14,7 @@ three rows are shown below. Use the complete downloaded CSV for the evaluation.
    "3", "0.860667495", "112.0635071", "88.85021973"
 
 For your own model, include all original training, validation, and test points,
-and only the name, target, and descriptors used by that model. See
+and the name, target, and final descriptors used by that model. Optional ``Set``
+and ``SMILES``/``SMILES_SUFFIX`` columns are excluded from descriptors
+automatically. See
 :doc:`checkml_database` for the complete dataset requirements.

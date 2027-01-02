@@ -1,0 +1,5 @@
+/* Preserve the supplied figure files and composite transparent areas on white. */
+.checkml-white-background img,
+img.checkml-white-background {
+    background-color: #fff;
+}
